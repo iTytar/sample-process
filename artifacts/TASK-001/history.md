@@ -104,3 +104,12 @@
   Первый git-коммит выполнен: TASK-001: 02-development round-01
   (включает все артефакты с начала задачи — репозиторий создан в T-01).
   Дальше — ARCHITECTURE_REVIEW.
+
+## 2026-11-29T13:55:00Z — architecture_review round-01
+- Роль: architect
+- Статус: DONE, вердикт: APPROVED
+- Файлы: 01-architecture/review.md
+- Вопросы: нет
+- Комментарий: все 8 пунктов проверки пройдены; замечания без блокировки:
+  эквивалент T-06 через -am, транзитивный tomcat-embed-el, JDK 25 в среде
+  (release 21), DEC-011 процессное. Дальше — TESTING (round-01).
