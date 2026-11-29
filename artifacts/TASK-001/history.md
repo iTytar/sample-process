@@ -124,3 +124,12 @@
   (WebTestClient, Netty RANDOM_PORT); дефектов нет. Примечание: в Boot 4.2.0
   @AutoConfigureWebTestClient удалена — использована ручная привязка
   WebTestClient (зафиксировано в test-report.md). Дальше — 04-acceptance.
+
+## 2026-11-29T14:20:00Z — 04-acceptance
+- Роль: manager
+- Статус: DONE, вердикт: ACCEPTED
+- Файлы: 04-acceptance/{checklist,decision,step}.md|json; manifest.json (DONE)
+- Вопросы: нет
+- Комментарий: все AC закрыты (5/5), review APPROVED, tests PASS,
+  дефектов blocker/major 0, сборка зелёная. Задача TASK-001 завершена: DONE.
+  Финальный коммит: TASK-001: 04-acceptance.

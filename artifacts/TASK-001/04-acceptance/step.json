@@ -1,0 +1,22 @@
+{
+  "task_id": "TASK-001",
+  "step": "04-acceptance",
+  "round": 1,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "ACCEPTED",
+  "inputs": [
+    "00-intake/requirements.md",
+    "01-architecture/review.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "02-development/round-01/self-check.md"
+  ],
+  "outputs": [
+    "04-acceptance/checklist.md",
+    "04-acceptance/decision.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-11-29T14:12:00Z",
+  "finished_at": "2026-11-29T14:20:00Z"
+}
