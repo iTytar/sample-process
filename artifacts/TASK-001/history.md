@@ -113,3 +113,14 @@
 - Комментарий: все 8 пунктов проверки пройдены; замечания без блокировки:
   эквивалент T-06 через -am, транзитивный tomcat-embed-el, JDK 25 в среде
   (release 21), DEC-011 процессное. Дальше — TESTING (round-01).
+
+## 2026-11-29T14:10:00Z — 03-testing round-01
+- Роль: tester
+- Статус: DONE, вердикт: PASS
+- Файлы: 03-testing/round-01/{test-plan,test-report,defects,questions-to-manager,step}.md|json,
+  process-gateway/src/test/java/.../GatewayWebIT.java, src/test/resources/it/.gitkeep
+- Вопросы: нет
+- Комментарий: AC-01..AC-05 — 5/5 подтверждены; unit 5/5 + IT 2/2
+  (WebTestClient, Netty RANDOM_PORT); дефектов нет. Примечание: в Boot 4.2.0
+  @AutoConfigureWebTestClient удалена — использована ручная привязка
+  WebTestClient (зафиксировано в test-report.md). Дальше — 04-acceptance.

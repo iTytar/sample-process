@@ -1,0 +1,30 @@
+{
+  "task_id": "TASK-001",
+  "step": "03-testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "01-architecture/design.md",
+    "01-architecture/review.md",
+    "02-development/round-01/changes.md",
+    "02-development/round-01/self-check.md",
+    "pom.xml",
+    "process-gateway/pom.xml",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md"
+  ],
+  "outputs": [
+    "03-testing/round-01/test-plan.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "03-testing/round-01/questions-to-manager.md",
+    "03-testing/round-01/step.json",
+    "process-gateway/src/test/java/net/tyt/process/gateway/GatewayWebIT.java",
+    "process-gateway/src/test/resources/it/.gitkeep"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-11-29T17:58:00Z",
+  "finished_at": "2026-11-29T18:12:00Z"
+}
