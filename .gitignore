@@ -1,0 +1,9 @@
+# Сборочный мусор
+target/
+*.log
+
+# IDE / ОС
+.idea/
+*.iml
+.vscode/
+.DS_Store

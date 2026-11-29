@@ -1,0 +1,30 @@
+{
+  "task_id": "TASK-001",
+  "step": "02-development",
+  "round": 1,
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "01-architecture/design.md",
+    "01-architecture/tasks.md",
+    "01-architecture/adr/ADR-001-типы-модулей.md",
+    "01-architecture/adr/ADR-002-независимость-модулей.md",
+    "01-architecture/adr/ADR-003-spring-boot-4-x.md",
+    "01-architecture/adr/ADR-004-gateway-отдаёт-ui-статикой.md",
+    "01-architecture/adr/ADR-005-root-pom-starter-parent.md",
+    "01-architecture/adr/ADR-006-spring-cloud-gateway.md",
+    "00-intake/requirements.md",
+    "00-intake/decisions.md"
+  ],
+  "outputs": [
+    "02-development/round-01/plan.md",
+    "02-development/round-01/changes.md",
+    "02-development/round-01/self-check.md",
+    "02-development/round-01/questions-to-manager.md",
+    "02-development/round-01/step.json"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-11-29T10:52:00Z",
+  "finished_at": "2026-11-29T11:05:58Z"
+}

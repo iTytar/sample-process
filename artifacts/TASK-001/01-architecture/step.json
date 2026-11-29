@@ -1,0 +1,30 @@
+{
+  "task_id": "TASK-001",
+  "step": "01-architecture",
+  "round": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "READY_FOR_DEVELOPMENT",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "00-intake/questions.md",
+    "AGENTS.md",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md",
+    ".opencode/skills/project-rules/references/artifact-contract.md"
+  ],
+  "outputs": [
+    "01-architecture/design.md",
+    "01-architecture/adr/ADR-001-типы-модулей.md",
+    "01-architecture/adr/ADR-002-независимость-модулей.md",
+    "01-architecture/adr/ADR-003-spring-boot-4-x.md",
+    "01-architecture/adr/ADR-004-gateway-отдаёт-ui-статикой.md",
+    "01-architecture/adr/ADR-005-root-pom-starter-parent.md",
+    "01-architecture/adr/ADR-006-spring-cloud-gateway.md",
+    "01-architecture/tasks.md",
+    "01-architecture/questions-to-manager.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-11-29T11:00:00Z",
+  "finished_at": "2026-11-29T13:00:00Z"
+}
