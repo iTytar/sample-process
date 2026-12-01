@@ -1,38 +1,51 @@
 {
   "task_id": "TASK-002",
-  "step": "01-architecture",
+  "step": "architecture_review",
   "round": 2,
-  "revision": 2,
   "role": "architect",
+  "basis": "development round-02 (DEC-014; design.md ревизия 2, ADR-006/007/008, согласован DEC-016)",
   "status": "DONE",
-  "verdict": "READY_FOR_REAPPROVAL",
-  "basis": "DEC-014 (согласование архитектуры, итерация 1 из 3)",
+  "verdict": "APPROVED",
   "inputs": [
-    "01-architecture/design.md (ревизия 1)",
-    "01-architecture/adr/ADR-001..ADR-005 (ревизия 1)",
+    "01-architecture/design.md (ревизия 2)",
+    "01-architecture/tasks-round-02.md (T-07..T-12)",
+    "01-architecture/adr/ADR-002..ADR-008 (ADR-001 — SUPERSEDED)",
     "00-intake/requirements.md",
-    "00-intake/decisions.md (DEC-001..DEC-014)",
-    "02-development/round-01/changes.md",
-    "02-development/round-01/self-check.md",
-    "process-model/** (код round-01: domain, dto, service, controller, pom.xml, application.yml)",
-    "references/stacks/java-spring.md",
-    "референс: activity-analizer/aa-domain/.../domain/jira/entity (JiraIssueEntity, JiraLinkEntity) + .../jira/dto (JiraIssue, JiraLink)"
+    "00-intake/decisions.md (DEC-001..DEC-018)",
+    "02-development/round-02/plan.md",
+    "02-development/round-02/changes.md",
+    "02-development/round-02/self-check.md",
+    "02-development/round-02/questions-to-manager.md",
+    "02-development/round-02/step.json",
+    "process-model/pom.xml",
+    "process-model/src/main/resources/application.yml",
+    "process-model/src/main/java/net/tyt/process/model/** (domain, repository, dto, service, controller, exception, config, ModelApplication, ModuleInfo)",
+    "process-model/src/test/java/net/tyt/process/model/** (TaskServiceTest, TaskDtoTest, TaskStateDtoTest, ModuleInfoTest)",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md"
   ],
   "outputs": [
-    "01-architecture/design.md (ревизия 2)",
-    "01-architecture/adr/ADR-001-миграции-flyway-vs-schema-sql.md (SUPERSEDED)",
-    "01-architecture/adr/ADR-002-история-состояний-отдельная-таблица.md (часть superseded → ADR-006)",
-    "01-architecture/adr/ADR-003-даты-instant-utc.md (замечание, решение без изменений)",
-    "01-architecture/adr/ADR-005-process-model-boot-приложение-mvc.md (замечание: зависимости)",
-    "01-architecture/adr/ADR-006-uuid-id-записей-состояний-и-порядок-seq.md (новый)",
-    "01-architecture/adr/ADR-007-схема-бд-hibernate-ddl-auto-update-вместо-flyway.md (новый)",
-    "01-architecture/adr/ADR-008-dto-по-одному-на-сущность-toDto-fromDto.md (новый)",
-    "01-architecture/tasks-round-02.md (T-07..T-12)",
-    "01-architecture/tasks.md (баннер: round-01 исполнен, см. tasks-round-02.md)",
-    "01-architecture/approval.md (итерация 1, вердикт DESIGN_REVISION — по поручению менеджера)",
-    "01-architecture/questions-to-manager.md (раздел ревизии 2)"
+    "01-architecture/review.md (8 пунктов по регламенту; blocking: нет; non-blocking: NB-01..NB-04)",
+    "01-architecture/step.json (шаг architecture_review, round 2)"
+  ],
+  "checked": [
+    "1. Доменная модель и схема: TaskState (UUID PK app-generated, seq, UNIQUE (task_id, seq) uq_task_state_task_seq, FK task_id CASCADE @OnDelete из org.hibernate.annotations — DEC-017), Task (UUID, createdAt из Clock), Flyway/миграции отсутствуют, ddl-auto=update — СООТВЕТСТВУЕТ",
+    "2. REST-контракт: 5 эндпоинтов §7.1, 201+Location, история — JSON-массив TaskState[] по seq ASC, тела — ровно 2 DTO (dto/ — Task, TaskState, ApiError), системные поля из тел игнорируются сервисом — СООТВЕТСТВУЕТ",
+    "3. Слои и DI: конструкторный DI, тонкий контроллер, toDto()/fromDto() в сущностях (зеркальный, fromDto(null)->null, detached-ссылка Task), mapper/ и 6 старых DTO удалены, конвенция импортов §8 — СООТВЕТСТВУЕТ",
+    "4. Транзакции §6.3: write на createTask/changeState, readOnly на прочтениях, seq=max+1, конфликт UNIQUE (task_id, seq) -> DataIntegrityViolationException -> 500 — СООТВЕТСТВУЕТ",
+    "5. Обработчик ошибок ADR-004: 400 (валидация с fields, нечитаемое тело, некорректный UUID), 404, 500 generic с фиксированным сообщением и ERROR-логом; DataIntegrityViolationException -> 500 — СООТВЕТСТВУЕТ",
+    "6. application.yml: 8081, jdbc:h2:file:./data/h2/tasks;DB_CLOSE_DELAY=-1 (без in-memory), ddl-auto: update, без spring.flyway, open-in-view: false, actuator health/info, process-model.task.initial-state — СООТВЕТСТВУЕТ",
+    "7. Unit-тесты §14.1: TaskServiceTest 15 (все 5 публичных методов, фиксированный Clock, seq=1/max+1, ASC-порядок, игнор системных полей, конфликт UNIQUE), TaskDtoTest 6, TaskStateDtoTest 5, без Spring-контекста — СООТВЕТСТВУЕТ",
+    "8. Качество java-spring.md: нет System.out.println/TODO/закомментированного кода/секретов; surefire+failsafe в root pom; dependency:tree — shell недоступен, верифицировано по pom.xml (flyway-* нет) + self-check.md (выполнено разработчиком)"
+  ],
+  "blocking_findings": 0,
+  "non_blocking_findings": 4,
+  "non_blocking_ids": ["NB-01", "NB-02", "NB-03", "NB-04"],
+  "developer_questions_closed": [
+    "Q-DEV-01 (round-02): закрыт DEC-017 (@OnDelete из org.hibernate.annotations — принято), реализация принята"
+  ],
+  "deviations_accepted": [
+    "Служебный пакетно-приватный конструктор Task(UUID, ...) для fromDto/detached-ссылки (changes.md, отклонение 2) — соответствует намерению ADR-008, принят"
   ],
   "open_questions": 0,
-  "started_at": "2026-12-01T06:30:00Z",
-  "finished_at": "2026-12-01T08:00:00Z"
+  "next_step": "TESTING (IT — зона тестировщика, *IT.java, файловый H2 в @TempDir, AC-01..AC-06)"
 }

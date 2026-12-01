@@ -136,3 +136,16 @@
   БД: схема task + task_state, 5 эндпоинтов, персистентность (AC-05).
   Менеджер проверил step.json, TaskState, TaskController. Дальше —
   ARCHITECTURE_REVIEW (round-02).
+
+## 2026-12-01T08:10:00Z — architecture_review round-02
+- Роль: architect
+- Статус: DONE, вердикт: APPROVED
+- Файлы: 01-architecture/review.md (8 пунктов), step.json (architecture_review, round 2)
+- Вопросы: новых нет (Q-DEV-01 round-02 → DEC-017)
+- Замечания (все non-blocking): NB-01 лишний публичный конструктор Task(3 арг.)
+  с Instant.now() — убрать в ближайшей ревизии; NB-02 избыточный
+  @JoinColumn(nullable=false); NB-03 log.warn(ex.getMessage()) при нечитаемом
+  теле — риск PII в логе (код round-01, в отдельную задачу); NB-04 (процессное)
+  — shell ревьюеру недоступен, dependency:tree верифицирован по артефактам.
+- Комментарий: менеджер проверил review.md. Дальше — TESTING round-02
+  (IT-тесты, AC-01..AC-06).
