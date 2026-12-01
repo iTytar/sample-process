@@ -33,7 +33,19 @@
 - [ ] `tasks.md` содержит задачи `T-...` с критериями готовности и ожидаемыми тестами.
 - [ ] Нет открытых вопросов, блокирующих разработку.
 
-## 3. Development gate
+## 3. Architecture approval gate
+
+Проверяет менеджер. Выполняется после Architecture gate и перед DEVELOPMENT.
+
+- [ ] Пользователю показана сводка по `design.md` + ADR (цель, ключевые решения, модель данных, API, риски).
+- [ ] Ответ пользователя зафиксирован в `01-architecture/approval.md` (сводка, ответ, итерация, вердикт).
+- [ ] Решение зафиксировано в `00-intake/decisions.md` как `DEC-...`.
+- [ ] `step.json` шага `architecture_approval` с вердиктом `APPROVED_BY_USER`.
+- [ ] Если запрашивались правки — `design.md`/ADR содержат новую ревизию с основанием `DEC-...`, итерация согласования не превысила **3**; при превышении — статус `BLOCKED` и сводный вопрос пользователю.
+
+Без `APPROVED_BY_USER` переход к DEVELOPMENT запрещён.
+
+## 4. Development gate
 
 Проверяет менеджер, затем архитектор.
 
@@ -45,7 +57,7 @@
 - [ ] Секретов в коде и конфигурации нет.
 - [ ] `self-check.md` содержит команды и результаты.
 
-## 4. Architecture review gate
+## 5. Architecture review gate
 
 Проверяет архитектор, подтверждает менеджер.
 
@@ -55,7 +67,7 @@
 - [ ] Нарушения перечислены с файлами и строками.
 - [ ] `review.md` имеет вердикт `APPROVED` или `REWORK`.
 
-## 5. Testing gate
+## 6. Testing gate
 
 Проверяет тестировщик, подтверждает менеджер.
 
@@ -68,11 +80,12 @@
 - [ ] `test-report.md` содержит команды, окружение и доказательства.
 - [ ] Вердикт `PASS` или `FAIL` выставлен явно.
 
-## 6. Acceptance gate
+## 7. Acceptance gate
 
 Проверяет менеджер.
 
 - [ ] `checklist.md` закрыт по всем `AC-...`.
+- [ ] `approval.md` — `APPROVED_BY_USER`.
 - [ ] `review.md` — `APPROVED`.
 - [ ] `test-report.md` — `PASS`.
 - [ ] Нет открытых `blocker`/`major`.
@@ -85,7 +98,8 @@
 
 | Вердикт | Значение | Переход |
 |---|---|---|
-| `READY_FOR_DEVELOPMENT` | дизайн принят | DEVELOPMENT |
+| `READY_FOR_DEVELOPMENT` | дизайн принят (гейт architecture) | ARCHITECTURE_APPROVAL |
+| `APPROVED_BY_USER` | пользователь согласовал дизайн | DEVELOPMENT |
 | `READY_FOR_REVIEW` | разработка завершена | ARCHITECTURE_REVIEW |
 | `APPROVED` | соответствие дизайну подтверждено | TESTING |
 | `PASS` | приёмка подтверждена тестами | ACCEPTANCE |

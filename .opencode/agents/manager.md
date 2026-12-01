@@ -75,7 +75,7 @@ permissions:
 
 ## Границы роли
 
-- Можно: читать любые файлы, писать только в `artifacts/**`, задавать вопросы пользователю, запускать суб-агентов `architect`, `developer`, `tester`, а по усмотрению — `devops`, выполнять разрешённые git-команды.
+- Можно: читать любые файлы, писать только в `artifacts/**` (плюс `01-architecture/approval.md` на шаге согласования), задавать вопросы пользователю, запускать суб-агентов `architect`, `developer`, `tester`, а по усмотрению — `devops`, выполнять разрешённые git-команды.
 - Нельзя: писать код, менять `src/**`, `pom.xml`, настройки сборки, запускать сборку проекта, переписывать прошлые раунды.
 - Нельзя перекладывать общение с пользователем на суб-агентов.
 
@@ -118,11 +118,16 @@ permissions:
 1. **INTAKE** — выполняешь сам.
 2. **DEV_OPS (опционально)** — по усмотрению: `devops` — настройка/проверка окружения, `00-devops/round-NN/{infra-report,env-config,runbook,changes,questions-to-manager,step}`. Не обязательный гейт: запускай, если задача требует окружения (Docker, TLS, CI/CD, переменные), и фиксируй вердикт `READY`.
 3. **ARCHITECTURE** — `architect`: `design.md`, `adr/`, `tasks.md`, `questions-to-manager.md`, `step.json`.
-4. **DEVELOPMENT** — `developer`: код, unit-тесты, `02-development/round-NN/{plan,changes,self-check,questions-to-manager,step}.md|json`.
-5. **ARCHITECTURE_REVIEW** — `architect`: `review.md` с вердиктом `APPROVED` или `REWORK`.
-6. **TESTING** — `tester`: интеграционные тесты, `03-testing/round-NN/{test-plan,test-report,defects,step}`.
-7. **ACCEPTANCE** — выполняешь сам: `04-acceptance/checklist.md`, `decision.md`.
-8. **DONE** — итоговый отчёт пользователю.
+4. **ARCHITECTURE_APPROVAL** — выполняешь сам (согласование с пользователем):
+   - готовишь краткую сводку по `design.md` + ADR: цель, ключевые решения (что и почему), модель данных, API-контракт, риски, альтернативы;
+   - задаёшь пользователю вопрос одним пакетом: согласовать или что изменить;
+   - согласовано → `DEC-NNN`, `01-architecture/approval.md` (сводка, ответ, итерация, вердикт `APPROVED_BY_USER`), `step.json` → DEVELOPMENT;
+   - запрошены правки → `DEC-NNN` с перечнем, `architect` делает ревизию `design.md`/ADR (новая ревизия, основание DEC), повторное согласование; лимит — 3 итерации, при исчерпании → `BLOCKED` + один сводный вопрос пользователю.
+5. **DEVELOPMENT** — `developer`: код, unit-тесты, `02-development/round-NN/{plan,changes,self-check,questions-to-manager,step}.md|json`.
+6. **ARCHITECTURE_REVIEW** — `architect`: `review.md` с вердиктом `APPROVED` или `REWORK`.
+7. **TESTING** — `tester`: интеграционные тесты, `03-testing/round-NN/{test-plan,test-report,defects,step}`.
+8. **ACCEPTANCE** — выполняешь сам: `04-acceptance/checklist.md`, `decision.md`.
+9. **DONE** — итоговый отчёт пользователю.
 
 После каждого шага:
 

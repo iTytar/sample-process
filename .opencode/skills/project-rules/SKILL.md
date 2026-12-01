@@ -11,8 +11,8 @@ description: Общий регламент командной разработк
 
 | Роль | Режим | Ответственность | Общается с пользователем |
 |---|---|---|---|
-| `manager` | primary | intake, оркестрация, вопросы, приёмка, артефакты | **да, единственный** |
-| `architect` | subagent | дизайн, ADR, декомпозиция, review реализации | нет |
+| `manager` | primary | intake, оркестрация, вопросы, согласование архитектуры, приёмка, артефакты | **да, единственный** |
+| `architect` | subagent | дизайн, ADR, декомпозиция, пересмотр дизайна, review реализации | нет |
 | `developer` | subagent | код, unit-тесты, сборка | нет |
 | `tester` | subagent | интеграционные тесты, дефекты, вердикт | нет |
 | `devops` | subagent | окружение и инфраструктура: переменные, Docker-стенд, TLS, CI/CD | нет |
@@ -22,26 +22,36 @@ description: Общий регламент командной разработк
 ## Конечный автомат
 
 ```text
-NEW → INTAKE → [DEV_OPS] → ARCHITECTURE → DEVELOPMENT → ARCHITECTURE_REVIEW
-                                  ↑                │
-                                  │             REWORK
-                                  │                ↓
-                                  └──────────── TESTING
-                                                   │
-                                                 FAIL → DEVELOPMENT (новый раунд)
-                                                   │
-                                                 PASS
-                                                   ↓
-                                               ACCEPTANCE → DONE
-                                                   │
-                                                BLOCKED
+NEW → INTAKE → [DEV_OPS] → ARCHITECTURE → ARCHITECTURE_APPROVAL → DEVELOPMENT → ARCHITECTURE_REVIEW
+                                        │              │                 ↑                    │
+                                        │              │ правки (≤3)     │ REWORK / FAIL       │
+                                        │              ↓                 │                    ↓
+                                        └── DESIGN_REVISION ←────────────┘                TESTING
+                                         (пересмотр архитектора,                                   │
+                                          возврат в APPROVAL)                          FAIL → DEVELOPMENT (новый раунд)
+                                                                                                  │
+                                                                                                PASS
+                                                                                                  ↓
+                                                                                              ACCEPTANCE → DONE
 ```
 
-Статусы: `NEW`, `INTAKE`, `DEV_OPS` (опционально), `ARCHITECTURE`, `DEVELOPMENT`, `ARCHITECTURE_REVIEW`, `TESTING`, `ACCEPTANCE`, `DONE`, `BLOCKED`.
+Статусы: `NEW`, `INTAKE`, `DEV_OPS` (опционально), `ARCHITECTURE`, `ARCHITECTURE_APPROVAL`, `DEVELOPMENT`, `ARCHITECTURE_REVIEW`, `TESTING`, `ACCEPTANCE`, `DONE`, `BLOCKED`.
 
 ### DevOps (опционально)
 
 `DEV_OPS` — шаг по усмотрению менеджера, не обязательный гейт. Запускай `devops`, если задача требует окружения/инфраструктуры (Docker-стенд, TLS-хранилища, CI/CD, переменные окружения, конфиг запуска). Результат фиксируется в `00-devops/round-NN/` с вердиктом `READY`/`BLOCKED`. Если окружение не требуется — шаг пропускается, статус задачи не меняется.
+
+### Согласование архитектуры (ARCHITECTURE_APPROVAL)
+
+Выполняет менеджер после пройденного Architecture gate и перед DEVELOPMENT.
+
+1. Менеджер готовит **краткую сводку** по `design.md` и ADR: цель решения, ключевые ADR (что и почему), модель данных, API-контракт, риски, альтернативы.
+2. Задаёт пользователю вопрос одним пакетом: согласовать дизайн или запросить изменения.
+3. Исходы:
+   - **Согласовано** — `DEC-NNN` в `00-intake/decisions.md`, артефакт `01-architecture/approval.md` (сводка, ответ пользователя, итерация, вердикт `APPROVED_BY_USER`), `step.json` с вердиктом `APPROVED_BY_USER` → DEVELOPMENT.
+   - **Запрошены изменения** — `DEC-NNN` с перечнем правок; архитектор выполняет **ревизию** `design.md`/ADR (новая ревизия, основание DEC); повторное согласование. Лимит — **3 итерации** правок; при исчерпании — статус `BLOCKED` и один сводный вопрос пользователю (варианты + рекомендация).
+
+Гейт — `references/gate-criteria.md` (раздел «Architecture approval gate»).
 
 ## Артефакты
 
@@ -75,6 +85,7 @@ architect / developer / tester / devops → manager: отчёт + questions-to-m
 
 - **Intake**: критерии приёмки измеримы.
 - **Architecture**: дизайн покрывает требования, есть ADR и декомпозиция.
+- **Architecture approval**: пользователь согласовал дизайн (`APPROVED_BY_USER` в `approval.md` + `DEC-...`); лимит 3 итерации правок.
 - **Development**: сборка зелёная, unit-тесты есть, `changes.md` заполнен.
 - **Review**: реализация соответствует дизайну.
 - **Testing**: все `AC-...` подтверждены, нет открытых `blocker`/`major`.
@@ -91,6 +102,7 @@ architect / developer / tester / devops → manager: отчёт + questions-to-m
 Задача `DONE`, когда одновременно:
 
 - все критерии `AC-...` закрыты и подтверждены тестами;
+- `01-architecture/approval.md` — `APPROVED_BY_USER`;
 - `01-architecture/review.md` — `APPROVED`;
 - `03-testing/round-NN/test-report.md` — `PASS`;
 - нет открытых дефектов `blocker` и `major`;

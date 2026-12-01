@@ -19,6 +19,7 @@ artifacts/
     │   ├── adr/
     │   │   └── ADR-001-<имя>.md
     │   ├── tasks.md
+    │   ├── approval.md            # шаг ARCHITECTURE_APPROVAL (пишет менеджер)
     │   ├── review.md
     │   ├── questions-to-manager.md
     │   └── step.json
@@ -78,6 +79,7 @@ artifacts/
   "gates": {
     "intake": "passed",
     "architecture": "pending",
+    "architecture_approval": "pending",
     "development": "pending",
     "review": "pending",
     "testing": "pending",
@@ -137,6 +139,7 @@ artifacts/
 | `00-intake` | manager | `READY_FOR_ARCHITECTURE`, `BLOCKED` |
 | `00-devops` | devops | `READY`, `BLOCKED` |
 | `01-architecture` | architect | `READY_FOR_DEVELOPMENT`, `REWORK`, `BLOCKED` |
+| `architecture_approval` | manager | `APPROVED_BY_USER`, `DESIGN_REVISION`, `BLOCKED` |
 | `02-development` | developer | `READY_FOR_REVIEW`, `BLOCKED` |
 | `architecture_review` | architect | `APPROVED`, `REWORK`, `BLOCKED` |
 | `03-testing` | tester | `PASS`, `FAIL`, `BLOCKED` |
@@ -182,9 +185,11 @@ TASK-001: 02-development round-01
 |---|---|---|---|---|---|
 | `00-intake/**` | запись | чтение | чтение | чтение | чтение |
 | `00-devops/**` | чтение | чтение | чтение | чтение | запись |
-| `01-architecture/**` | чтение | запись | чтение | чтение | чтение |
+| `01-architecture/**` | чтение¹ | запись | чтение | чтение | чтение |
 | `02-development/**` | чтение | чтение | запись | чтение | чтение |
 | `03-testing/**` | чтение | чтение | чтение | запись | чтение |
 | `04-acceptance/**`, `manifest.json`, `history.md` | запись | чтение | чтение | чтение | чтение |
 
 Попытка писать в чужой каталог блокируется permissions. Если роли нужен файл вне её зоны — она просит менеджера расширить задачу или делает вопрос.
+
+¹ Исключение: `01-architecture/approval.md` записывает менеджер на шаге `ARCHITECTURE_APPROVAL` (остальное в каталоге — зона архитектора).

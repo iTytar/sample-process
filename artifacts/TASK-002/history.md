@@ -61,3 +61,17 @@
   review.md/step.json не написаны. Прогресс сохраняется: intake/architecture/
   development passed, код и артефакты закоммичены (b3d6965). Возобновление —
   с шага ARCHITECTURE_REVIEW (`/resume TASK-002`).
+
+## 2026-12-01T05:30:00Z — регламент: новый шаг ARCHITECTURE_APPROVAL
+- Роль: manager
+- Статус: ARCHITECTURE_APPROVAL (задача возобновлена с этого шага)
+- Файлы: .opencode/skills/project-rules/SKILL.md (автомат, статус, раздел
+  шага, гейты, готовность), references/gate-criteria.md (новый гейт §3,
+  вердикт APPROVED_BY_USER, чек-лист acceptance), references/artifact-contract.md
+  (approval.md, gates.manifest, вердикты, матрица доступа),
+  .opencode/agents/manager.md (шаг 4 оркестрации), AGENTS.md (роли),
+  manifest.json (gate architecture_approval), decisions.md (DEC-013)
+- Вопросы: нет (решено на плановой сессии: 3 итерации правок; ретро — да)
+- Комментарий: DEC-013. Согласование выполняется ретроспективно — дизайн
+  уже реализован (development passed); после `APPROVED_BY_USER` —
+  architecture_review → testing → acceptance.
