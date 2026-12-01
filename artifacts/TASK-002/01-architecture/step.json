@@ -1,51 +1,52 @@
 {
   "task_id": "TASK-002",
   "step": "architecture_review",
-  "round": 2,
+  "round": 3,
   "role": "architect",
-  "basis": "development round-02 (DEC-014; design.md ревизия 2, ADR-006/007/008, согласован DEC-016)",
+  "basis": "DELIVERY_REWORK (DEC-019, замечания пользователя к DELIVERY round-02, итерация сдачи 1/3); design.md ревизия 3 (актуализирована по DEC-019)",
   "status": "DONE",
   "verdict": "APPROVED",
   "inputs": [
-    "01-architecture/design.md (ревизия 2)",
-    "01-architecture/tasks-round-02.md (T-07..T-12)",
-    "01-architecture/adr/ADR-002..ADR-008 (ADR-001 — SUPERSEDED)",
-    "00-intake/requirements.md",
-    "00-intake/decisions.md (DEC-001..DEC-018)",
-    "02-development/round-02/plan.md",
-    "02-development/round-02/changes.md",
-    "02-development/round-02/self-check.md",
-    "02-development/round-02/questions-to-manager.md",
-    "02-development/round-02/step.json",
-    "process-model/pom.xml",
+    "00-intake/decisions.md (DEC-019, DEC-016, DEC-017)",
+    "04-delivery/round-02/delivery-report.md (замечания)",
+    "01-architecture/design.md (ревизия 3)",
+    "01-architecture/adr/ (ADR-002..ADR-008; ADR-001 — SUPERSEDED)",
+    "02-development/round-03/plan.md",
+    "02-development/round-03/changes.md (аудит DEC-019.3)",
+    "02-development/round-03/self-check.md",
+    "02-development/round-03/questions-to-manager.md",
+    "02-development/round-03/step.json",
+    "process-model/src/main/java/net/tyt/process/model/** (ModelApplication, TaskProperties, domain, repository, dto, service, controller, exception)",
+    "process-model/src/test/java/net/tyt/process/model/** (TaskServiceTest, TaskDtoTest, TaskStateDtoTest; *IT — только чтение)",
     "process-model/src/main/resources/application.yml",
-    "process-model/src/main/java/net/tyt/process/model/** (domain, repository, dto, service, controller, exception, config, ModelApplication, ModuleInfo)",
-    "process-model/src/test/java/net/tyt/process/model/** (TaskServiceTest, TaskDtoTest, TaskStateDtoTest, ModuleInfoTest)",
     ".opencode/skills/project-rules/references/stacks/java-spring.md"
   ],
   "outputs": [
-    "01-architecture/review.md (8 пунктов по регламенту; blocking: нет; non-blocking: NB-01..NB-04)",
-    "01-architecture/step.json (шаг architecture_review, round 2)"
+    "01-architecture/review.md (раздел round-03; blocking: нет; non-blocking: NB-01..NB-04 round-03, NB-02/NB-03 перенесены из round-02)",
+    "01-architecture/design.md (ревизия 3: §3.2, §8, §14.1, §10.3)",
+    "01-architecture/step.json (шаг architecture_review, round 3)"
+  ],
+  "dec019_checks": [
+    "DEC-019.1: пакет config упразднён; TaskProperties в корневом пакете (аннотация/поведение сохранены); бин Clock (@Bean systemUTC) в ModelApplication; @EnableConfigurationProperties на ModelApplication — ВЫПОЛНЕНО",
+    "DEC-019.2: ModuleInfo + ModuleInfoTest удалены; ссылок в src/** нет (grep 0) — ВЫПОЛНЕНО",
+    "DEC-019.3: аудит исходного кода (changes.md «Аудит»); удалены неиспользуемый конструктор Task(String,Urgency,String) (NB-01 round-02) и .gitkeep; остальное обосновано дизайном — ВЫПОЛНЕНО"
   ],
   "checked": [
-    "1. Доменная модель и схема: TaskState (UUID PK app-generated, seq, UNIQUE (task_id, seq) uq_task_state_task_seq, FK task_id CASCADE @OnDelete из org.hibernate.annotations — DEC-017), Task (UUID, createdAt из Clock), Flyway/миграции отсутствуют, ddl-auto=update — СООТВЕТСТВУЕТ",
-    "2. REST-контракт: 5 эндпоинтов §7.1, 201+Location, история — JSON-массив TaskState[] по seq ASC, тела — ровно 2 DTO (dto/ — Task, TaskState, ApiError), системные поля из тел игнорируются сервисом — СООТВЕТСТВУЕТ",
-    "3. Слои и DI: конструкторный DI, тонкий контроллер, toDto()/fromDto() в сущностях (зеркальный, fromDto(null)->null, detached-ссылка Task), mapper/ и 6 старых DTO удалены, конвенция импортов §8 — СООТВЕТСТВУЕТ",
-    "4. Транзакции §6.3: write на createTask/changeState, readOnly на прочтениях, seq=max+1, конфликт UNIQUE (task_id, seq) -> DataIntegrityViolationException -> 500 — СООТВЕТСТВУЕТ",
-    "5. Обработчик ошибок ADR-004: 400 (валидация с fields, нечитаемое тело, некорректный UUID), 404, 500 generic с фиксированным сообщением и ERROR-логом; DataIntegrityViolationException -> 500 — СООТВЕТСТВУЕТ",
-    "6. application.yml: 8081, jdbc:h2:file:./data/h2/tasks;DB_CLOSE_DELAY=-1 (без in-memory), ddl-auto: update, без spring.flyway, open-in-view: false, actuator health/info, process-model.task.initial-state — СООТВЕТСТВУЕТ",
-    "7. Unit-тесты §14.1: TaskServiceTest 15 (все 5 публичных методов, фиксированный Clock, seq=1/max+1, ASC-порядок, игнор системных полей, конфликт UNIQUE), TaskDtoTest 6, TaskStateDtoTest 5, без Spring-контекста — СООТВЕТСТВУЕТ",
-    "8. Качество java-spring.md: нет System.out.println/TODO/закомментированного кода/секретов; surefire+failsafe в root pom; dependency:tree — shell недоступен, верифицировано по pom.xml (flyway-* нет) + self-check.md (выполнено разработчиком)"
+    "1. Доменная модель и схема: Task/TaskState без изменений; 3-арг. конструктор Task удалён (неиспользуемый); схема БД, колонки, UNIQUE (task_id, seq), FK CASCADE сохранены — СООТВЕТСТВУЕТ",
+    "2. REST-контракт: TaskController/DTO/валидация/игнор системных полей без изменений; поведение API сохранено (22 IT зелёные) — СООТВЕТСТВУЕТ",
+    "3. Слои и DI: TaskProperties (корневой пакет), @Bean Clock в ModelApplication, config/ отсутствует, конструкторный DI, конвенция импортов соблюдена — СООТВЕТСТВУЕТ",
+    "4. Транзакции §6.3: TaskService без изменений, @Transactional/readOnly, seq=max+1, проброс DataIntegrityViolationException→500 — СООТВЕТСТВУЕТ",
+    "5. Обработчик ошибок ADR-004: без изменений; 400/404/500 сохранены — СООТВЕТСТВУЕТ",
+    "6. application.yml: без изменений; 8081, файловый H2, ddl-auto update, open-in-view false, без spring.flyway, process-model.task.initial-state сохранён — СООТВЕТСТВУЕТ",
+    "7. Unit-тесты §14.1: TaskServiceTest 15 (все 5 публичных методов, фикс. Clock), TaskDtoTest 6, TaskStateDtoTest 5 (26 unit), ModuleInfoTest удалён; изменён только импорт TaskProperties — СООТВЕТСТВУЕТ",
+    "8. Качество: нет System.out/TODO/закомментированного кода/секретов; pom не изменялся; surefire+failsafe ок; сборка — по self-check (module verify 26 unit + 22 IT, root verify 5 модулей)"
   ],
   "blocking_findings": 0,
   "non_blocking_findings": 4,
-  "non_blocking_ids": ["NB-01", "NB-02", "NB-03", "NB-04"],
-  "developer_questions_closed": [
-    "Q-DEV-01 (round-02): закрыт DEC-017 (@OnDelete из org.hibernate.annotations — принято), реализация принята"
-  ],
-  "deviations_accepted": [
-    "Служебный пакетно-приватный конструктор Task(UUID, ...) для fromDto/detached-ссылки (changes.md, отклонение 2) — соответствует намерению ADR-008, принят"
-  ],
+  "non_blocking_ids": ["NB-01 (round-03: устаревшие surefire-отчёты в target/)", "NB-02 (перенесён round-02)", "NB-03 (перенесён round-02)", "NB-04 (процессное: shell недоступен, сборка по self-check)"],
+  "developer_questions_closed": [],
+  "deviations": [],
   "open_questions": 0,
-  "next_step": "TESTING (IT — зона тестировщика, *IT.java, файловый H2 в @TempDir, AC-01..AC-06)"
+  "open_question_ids": [],
+  "next_step": "TESTING (повтор; IT — зона тестировщика, AC-01..AC-06)"
 }

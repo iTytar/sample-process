@@ -2,7 +2,8 @@
 
 - Роль: architect
 - Раунд: 01
-- Ревизия: 2 (2026-12-01, основание DEC-014, итерация согласования 1 из 3)
+- Ревизия: 3 (2026-12-01, основание DEC-019 — замечания пользователя к
+  DELIVERY round-02, итерация сдачи 1/3)
 - Входы: `00-intake/requirements.md`, `00-intake/decisions.md`
   (DEC-001..DEC-014), `artifacts/TASK-001/01-architecture/design.md`
   (конвенции проекта, ADR-003/006 про Boot 4.x), корневой `pom.xml`,
@@ -32,6 +33,19 @@
 - Задачи round-02 (реализация ревизии 2 поверх кода round-01):
   `tasks-round-02.md` (T-07..T-12). `tasks.md` — состав round-01,
   сохраняется для истории.
+- **Ревизия 3** (2026-12-01, основание DEC-019 — замечания пользователя
+  к DELIVERY round-02, итерация сдачи 1/3; реализация — development
+  round-03):
+  1. пакет **`config/` упразднён**: `TaskProperties` перенесён в корневой
+     пакет `net.tyt.process.model` (`@ConfigurationProperties` и поведение
+     без изменений); бин `Clock` (`@Bean Clock.systemUTC()`) — в
+     `ModelApplication` (см. §8, §10.3);
+  2. **`ModuleInfo` (+ `ModuleInfoTest`) удалён** (скелет TASK-001, §3.2);
+  3. **аудит исходного кода** (DEC-019.3): удалены неиспользуемый
+     публичный 3-аргументный конструктор `Task(String, Urgency, String)`
+     (NB-01 ревью round-02) и плейсхолдер `src/main/resources/.gitkeep`;
+     остальные классы сохранены — соответствуют дизайну/требованиям
+     (полный разбор — `02-development/round-03/changes.md`).
 
 ## 1. Контекст и цели
 
@@ -122,11 +136,18 @@ Framework 7, JSON-стек — Jackson 3 (`tools.jackson`).
 
 ### 3.2 Что делать со скелетом
 
-- `ModuleInfo.java` — **сохраняется без изменений** (класс-идентификатор
-  модуля; в логику сервиса не включается).
-- `ModuleInfoTest.java` — сохраняется, остаётся зелёным.
+Примечание: в ревизии 2 (`ModuleInfo` сохранялся) скелет был оставлен как
+плейсхолдер; **по ревизии 3 (DEC-019) скелет удалён** — класс-идентификатор
+модуля в логику сервиса не включался и был признан «лишним» по аудиту
+(§2 вне scope, `02-development/round-03/changes.md`).
+
+- `ModuleInfo.java` — **удалён** (DEC-019.2; скелет TASK-001, в логике
+  сервиса не используется).
+- `ModuleInfoTest.java` — **удалён** (вместе с `ModuleInfo`, DEC-019.2).
 - `domain/package-info.java` (плейсхолдер TASK-001) — удалён в round-01;
   новых плейсхолдеров не создавать.
+- `src/main/resources/.gitkeep` (плейсхолдер TASK-001) — удалён по аудиту
+  (DEC-019.3): каталог `resources/` не пуст (в нём `application.yml`).
 
 ## 4. Веб-стек: Spring MVC (ADR-005)
 
@@ -403,11 +424,10 @@ ERROR-лог (ограничение scope, §17). Повтор (retry)/опти
 ```text
 process-model/src/main/java/net/tyt/process/model
 ├── ModelApplication.java        # @SpringBootApplication,
-│                                # @EnableConfigurationProperties(TaskProperties.class)
-├── ModuleInfo.java              # скелет TASK-001, сохраняется (§3.2)
-├── config/
-│   ├── ClockConfiguration.java  # @Bean Clock (round-01)
-│   └── TaskProperties.java      # @ConfigurationProperties("process-model")
+│                                # @EnableConfigurationProperties(TaskProperties.class);
+│                                # @Bean Clock — DEC-019 (бин из упразднённого config/)
+├── TaskProperties.java          # @ConfigurationProperties("process-model")
+│                                # — корневой пакет (DEC-019; ex config/)
 ├── controller/
 │   └── TaskController.java      # REST (§7), без бизнес-логики
 ├── domain/
@@ -432,6 +452,11 @@ process-model/src/main/java/net/tyt/process/model
 Удаляется (round-02, ADR-008): пакет `mapper/` (`TaskMapper`), 6 DTO
 ревизии 1 (`TaskCreateRequest`, `TaskResponse`, `TaskStateChangeRequest`,
 `TaskStateResponse`, `TaskStateEntryResponse`, `TaskHistoryResponse`).
+
+Удаляется (round-03, DEC-019): пакет `config/` (ClockConfiguration,
+TaskProperties — перенесён в корневой пакет), `ModuleInfo.java`,
+`src/main/resources/.gitkeep`; удалён неиспользуемый конструктор
+`Task(String, Urgency, String)` (NB-01 ревью round-02).
 
 Правила (NFR-05, стек): DI только через конструктор; DTO не смешиваются с
 сущностями (отдельный пакет `dto/`), маппинг явный (построчный, без
@@ -536,13 +561,19 @@ management:
 (файловая БД, нет сети). Внешних секретов/ключей у сервиса нет;
 `application-local.yml` не создаётся.
 
-### 10.3 `config/TaskProperties.java`
+### 10.3 `TaskProperties` (корневой пакет; DEC-019 — ex `config/`)
 
 `@ConfigurationProperties(prefix = "process-model")`: одно свойство
 `task.initialState` (String, значение по умолчанию в коде — `СОЗДАНА`,
 DEC-005; в yml задано явно). Активируется
 `@EnableConfigurationProperties(TaskProperties.class)` на
 `ModelApplication`. Россыпи `@Value` не используются (NFR-05).
+
+По ревизии 3 (DEC-019) класс перенесён из пакета `config/` в корневой
+пакет `net.tyt.process.model` (аннотация и поведение без изменений);
+пакет `config/` упразднён. Бин `Clock` (системное время UTC, ADR-003)
+объявлен `@Bean` в `ModelApplication` (ранее — `config/ClockConfiguration`)
+и инжектируется в `TaskService` конструктором (design.md §9).
 
 ## 11. Безопасность и разграничение доступа
 
@@ -610,7 +641,7 @@ DEC-005; в yml задано явно). Активируется
   (`getTask().getId()` совпадает); `toDto` при proxy/отсоединённом `Task`
   выводит `taskId` без инициализации lazy-ссылки.
 - `mapper/TaskMapperTest` — **удаляется** (маппер упразднён, ADR-008).
-- `ModuleInfoTest` — сохраняется без изменений.
+- `ModuleInfoTest` — **удалён** (вместе с `ModuleInfo`, DEC-019.2).
 
 ### 14.2 Интеграционные тесты (контракт для тестировщика, failsafe, `*IT.java`)
 

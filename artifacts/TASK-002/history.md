@@ -184,3 +184,15 @@
   обновить схему пакетов при ревью (передано архитектору).
 - Комментарий: DEC-019 пункты 1..3 закрыты; `./mvnw -B verify` — BUILD SUCCESS
   (26 unit + 22 IT). Менеджер проверил step.json. Дальше — ARCHITECTURE_REVIEW.
+
+## 2026-12-01T10:10:00Z — architecture_review round-03
+- Роль: architect (второй запуск; первый оборван ошибкой провайдера, ничего не записал)
+- Статус: DONE, вердикт: APPROVED
+- Файлы: 01-architecture/review.md (раздел round-03), design.md (ревизия 3:
+  §3.2 ModuleInfo удалён, §8/§10.3 без config/, §14.1 без ModuleInfoTest),
+  step.json (architecture_review, round 3)
+- Замечания (non-blocking): NB-01 (устаревшие surefire-отчёты в target/ —
+  clean verify перед сдачей), NB-02 (@JoinColumn nullable=false), NB-03 (PII
+  в WARN-логе — отдельная задача), NB-04 (сборка по артефактам).
+- Комментарий: DEC-019 (1..3) подтверждён; поведение API/схемы не менялось.
+  Менеджер проверил design.md (ревизия 3). Дальше — TESTING (регрессия).

@@ -270,3 +270,181 @@
 и ADR-006/007/008. Отклонений, нарушающих согласованный дизайн, нет.
 
 **Вердикт: APPROVED.** Переход к шагу TESTING (IT — зона тестировщика).
+
+---
+
+# Review архитектуры: TASK-002, ARCHITECTURE_REVIEW, round-03
+
+- Роль: architect
+- Дата: 2026-12-01
+- Основание: **DELIVERY_REWORK** (DEC-019 — замечания пользователя к
+  DELIVERY round-02, итерация сдачи 1/3); `design.md` **ревизия 3**
+  (актуализирована по DEC-019 в рамках данного ревью).
+- Входы: `02-development/round-03/{plan,changes,self-check,questions-to-manager,step}.md|json`,
+  код `process-model/**` (main: `ModelApplication`, `TaskProperties`,
+  `domain/`, `repository/`, `dto/`, `service/`, `controller/`, `exception/`;
+  test: `TaskServiceTest`, `TaskDtoTest`, `TaskStateDtoTest`; `*IT` —
+  только чтение), `04-delivery/round-02/delivery-report.md`,
+  `00-intake/decisions.md` (DEC-019, DEC-016, DEC-017).
+- Окружение ревью: инструмент shell в сессии ревьюеру **недоступен** —
+  повторный запуск сборки/тестов не выполнялся; принимаются результаты,
+  зафиксированные в `self-check.md` round-03 (module `verify` — BUILD
+  SUCCESS: 26 unit + 22 IT; корневой `verify` — BUILD SUCCESS, 5 модулей),
+  а также результаты round-02 (27 unit + 22 IT на предыдущем раунде).
+  Изменения проверялись прямым чтением кода.
+
+## Вердикт: **APPROVED**
+
+Блокирующих нарушений нет. Все пункты DEC-019 исполнены; поведение API и
+схема БД не изменились. Замечания — non-blocking (NB-01..NB-04 round-03
+ниже; NB-02/NB-03 из round-02 переносятся в круг как не закрытые).
+
+## Целевые требования DEC-019 (что именно ревьюируем)
+
+| Пункт DEC-019 | Требование | Проверка | Результат |
+|---|---|---|---|
+| DEC-019.1 | убрать пакет `config`; `TaskProperties` → корневой пакет (`@ConfigurationProperties` сохранить); бин `Clock` → `ModelApplication` | код | **выполнено** |
+| DEC-019.2 | удалить `ModuleInfo` (+`ModuleInfoTest`) | у‑код/glob | **выполнено** |
+| DEC-019.3 | аудит исходного кода на ненужные классы, убрать лишнее | `changes.md` «Аудит» + код | **выполнено** |
+
+## Пункт 1. Доменная модель и схема (design §5, §6.1)
+
+**Соответствует — без изменений относительно round-02.**
+
+- `domain/Task.java`: сохранены `@Entity`, `@Table("task")`, поля и колонки
+  без изменений. **Удалён** публичный 3-аргументный конструктор
+  `Task(String, Urgency, String)` (NB-01 round-02): в main/test-коде не
+  вызывался (grep — совпадений в `src/**` нет), `createdAt` задаётся
+  только из `Clock` сервиса (design §5.1/§9). Остались: публичный
+  4-аргументный `Task(String, Urgency, String, Instant)` (id — app-
+  generated), `protected Task()` (JPA), пакетно-видимый `Task(UUID,…)`
+  (ADR-008 — `fromDto`/отсоединённая ссылка). ✅
+- `domain/TaskState.java`: сущность, колонки, `UNIQUE (task_id, seq)`,
+  `@OnDelete(CASCADE)` (DEC-017), `seq`/`startedAt` — без изменений.
+  Атрибут `@JoinColumn(..., nullable = false)` остаётся (NB-02 round-02;
+  избыточен, семантики не меняет, — не класс, по DEC-019 не требовалось
+  к удалению). Схема БД не менялась. ✅
+- `ModuleInfo`/`ModuleInfoTest` удалены; в `src/**` ссылок на
+  `config`, `ModuleInfo`, `ClockConfiguration`, `config/` **нет** (grep —
+  0 совпадений). ✅
+
+## Пункт 2. REST-контракт (design §7.1/7.2)
+
+**Соответствует.** `TaskController`, DTO (`dto.Task`, `dto.TaskState`,
+`dto.ApiError`), валидация, игнорирование системных полей сервисом — без
+изменений. Поведение API не изменилось (подтверждено 22 зелёными IT в
+`verify`). ✅
+
+## Пункт 3. Слои и DI (design §8, ADR-008)
+
+**Соответствует.**
+
+- `TaskProperties` — **корневой пакет** `net.tyt.process.model`,
+  `@ConfigurationProperties(prefix = "process-model")`, подгруппа
+  `task.initialState`, дефолт «СОЗДАНА» — содержание идентично
+  round-01/02 (перенос, не переписывание). ✅
+- `ModelApplication`: `@SpringBootApplication` +
+  `@EnableConfigurationProperties(TaskProperties.class)` (один пакет —
+  импорт не требуется); объявлен `@Bean Clock clock()` →
+  `Clock.systemUTC()` (UTC, ADR-003). 🔁
+- Пакет `config/` отсутствует (glob main — нет каталога/файлов
+  `config`); `config/ClockConfiguration` удалён. ✅
+- `TaskService` — DI только через конструктор (4 аргумента, включая
+  `TaskProperties` и `Clock`); импорт `TaskProperties` — из корневого
+  пакета; конвенция импортов §8 соблюдена (`dto.*` simple-name, `domain.*`
+  FQCN). ✅
+- `ModuleInfo` удалён — скелет в логике не использовался (аудит
+  `changes.md`). ✅
+
+## Пункт 4. Транзакции (§6.3)
+
+**Соответствует** — `TaskService` (методы, аннотации `@Transactional`/
+`readOnly`, `seq = max+1`, проброс `DataIntegrityViolationException` → 500)
+без изменений. ✅
+
+## Пункт 5. Обработчик ошибок (ADR-004)
+
+**Соответствует** — `GlobalExceptionHandler`/`TaskNotFoundException` без
+изменений; коды 400/404/500 и единый формат сохранены (22 IT зелёные). ✅
+
+## Пункт 6. `application.yml` / конфигурация (design §10.1/10.3)
+
+**Соответствует.** `application.yml` не изменялся: `server.port: 8081`,
+файловый H2 (`jdbc:h2:file:./data/h2/tasks;DB_CLOSE_DELAY=-1`, без
+in-memory), `ddl-auto: update`, `open-in-view: false`, без `spring.flyway`,
+actuator `health,info`, `process-model.task.initial-state: СОЗДАНА`
+(ключ не тронут — биндинг перенесённого `TaskProperties` сохранён,
+подтверждено unit-тестом `createTaskUsesInitialStateFromTaskProperties`). ✅
+
+## Пункт 7. Unit-тесты (design §14.1)
+
+**Соответствует.**
+
+- `service/TaskServiceTest` — **15 тестов** (все 5 публичных методов,
+  фиксированный `Clock`, `seq=1`/`max+1`, ASC-порядок, игнор системных
+  полей, конфликт `UNIQUE`), без Spring-контекста. Изменён **только**
+  импорт `TaskProperties` (корневой пакет) — сам набор тестов не менялся. ✅
+- `domain/TaskDtoTest` — 6; `domain/TaskStateDtoTest` — 5. ✅
+- `ModuleInfoTest` удалён (glob test — отсутствует). ✅
+- Итог: 26 unit зелёные (`verify` — module), 22 IT зелёные (`verify` —
+  module; корневой `verify` — 5 модулей BUILD SUCCESS). ✅
+
+## Пункт 8. Качество (java-spring.md)
+
+**Соответствует** (в рамках доступного инструмента).
+
+- `System.out.println`/`System.err.println`, закомментированный код,
+  `TODO`/`FIXME` — нет (grep). ✅
+- Секретов/реальных данных — нет; `.gitkeep` удалён (каталог ресурсов не
+  пуст). ✅
+- `pom.xml` (корневой и модуля) — не изменялся; surefire/failsafe
+  настроены ранее. ✅
+- Аудит DEC-019.3 выполнен осмысленно: удалены только действительно
+  неиспользуемые объекты (`ModuleInfo`, неиспользуемый конструктор,
+  `.gitkeep`); все остальные классы обоснованы дизайном/требованиями
+  (`changes.md` «Аудит», таблицы main-сохранено/test). ✅
+
+## Замечания
+
+### Блокирующие
+
+Нет.
+
+### Non-blocking
+
+- **NB-01 (round-03)** — в `process-model/target/surefire-reports/`
+  остаются устаревшие отчёты прошлых раундов (`TaskMapperTest`,
+  `ModuleInfoTest`); файлы-остатки `target/` (не в git, не компилируются,
+  классы удалены, на сборку не влияют). Документировано разработчиком в
+  `self-check.md` §примечание. Рекомендация: `./mvnw clean` перед
+  итоговой сдачей `verify`.
+- **NB-02 (перенесён round-02)** — `domain/TaskState.java`,
+  `@JoinColumn(name = "task_id", nullable = false)` избыточно
+  (`optional = false`). Не класс — по DEC-019 не требовалось. Не
+  блокирует.
+- **NB-03 (перенесён round-02)** — `GlobalExceptionHandler`:
+  `log.warn(..., ex.getMessage())` при нечитаемом теле теоретически
+  может вывести фрагмент тела (риск PII, §11). Не класс; в круг
+  round-03 не входил. Рекомендация — отдельная задача (диагностика/лог
+  без `getMessage()`).
+- **NB-04 (процессное)** — повторная сборка/`dependency:tree` не
+  запускались (shell недоступен ревьюеру); приняты зафиксированные
+  результаты `self-check.md` round-03. Для финальной сдачи рекомендуется
+  менеджеру обеспечить выполнение `clean verify` (см. NB-01).
+
+## Ответы на вопросы разработчика (round-03)
+
+Вопросов нет (`questions-to-manager.md` — 0). Неблокирующее наблюдение из
+round-03 о расхождении `design.md` §8/§10.3 с фактическим размещением
+(пакет `config/`) — **закрыто** в рамках данного ревью ревизией 3
+`design.md`.
+
+## Вывод
+
+Реализация round-03 соответствует дизайн-редакции 3 (после актуализации
+по DEC-019) и закрывает все три пункта DEC-019 без изменений поведения
+API и схемы БД. Отклонений, нарушающих согласованный дизайн
+(DEC-016 + DEC-019), нет.
+
+**Вердикт: APPROVED.** Переход к шагу TESTING (повтор; IT — зона
+тестировщика).
