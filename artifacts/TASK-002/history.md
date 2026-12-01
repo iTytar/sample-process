@@ -75,3 +75,16 @@
 - Комментарий: DEC-013. Согласование выполняется ретроспективно — дизайн
   уже реализован (development passed); после `APPROVED_BY_USER` —
   architecture_review → testing → acceptance.
+
+## 2026-12-01T06:00:00Z — architecture_approval (итерация 1)
+- Роль: manager
+- Статус: DESIGN_REVISION, вердикт: правки запрошены пользователем
+- Файлы: 00-intake/decisions.md (DEC-014), manifest.json (round 2,
+  cycle DESIGN_CHANGE)
+- Комментарий: пользователь запросил правки (итерация 1 из 3):
+  (1) TaskStateHistory → TaskState; (2) все id — UUID;
+  (3) создание/обновление схемы БД — через Hibernate, Flyway убрать;
+  (4) DTO — ровно 2 (по одному на сущность), паттерн референса
+  activity-analizer/aa-domain/.../jira/entity (toDto()/fromDto()).
+  Дальше: ревизия 2 дизайна архитектором → повторное согласование →
+  development round-02.
