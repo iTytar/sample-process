@@ -149,3 +149,22 @@
   — shell ревьюеру недоступен, dependency:tree верифицирован по артефактам.
 - Комментарий: менеджер проверил review.md. Дальше — TESTING round-02
   (IT-тесты, AC-01..AC-06).
+
+## 2026-12-01T08:30:00Z — 03-testing round-02
+- Роль: tester
+- Статус: DONE, вердикт: PASS
+- Файлы: 03-testing/round-02/{test-plan,test-report,defects,questions-to-manager,step};
+  TaskApiIT.java (21 IT), PersistenceIT.java (1 IT), src/test/resources/it/README.md
+- Вопросы: нет. Информационно: в Boot 4.2.0 TestRestTemplate/@AutoConfigureMockMvc
+  отсутствуют — IT на JDK HttpClient (в пределах design §14.2); обновить перечень
+  инструментов IT в references/stacks/java-spring.md — в отдельную задачу.
+- Комментарий: AC-01..AC-06 — 6/6 подтверждены; 27 unit + 22 IT, 0 провалов;
+  `./mvnw -B verify` — BUILD SUCCESS; дефектов нет; ./data/h2/tasks приложения
+  не затронут. Менеджер проверил step.json. Дальше — DELIVERY.
+
+## 2026-12-01T08:40:00Z — 04-delivery round-02 (сдача)
+- Роль: manager
+- Статус: IN_PROGRESS, итерация сдачи 1/3
+- Файлы: 04-delivery/round-02/delivery-report.md
+- Комментарий: задача сдана пользователю (что реализовано, как запустить,
+  AC 6/6, ограничения). Ожидается ответ: принято / замечания.

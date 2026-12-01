@@ -1,0 +1,67 @@
+{
+  "task_id": "TASK-002",
+  "step": "03-testing",
+  "round": 2,
+  "role": "tester",
+  "basis": "design.md (ревизия 2, DEC-016, согласован), review.md (APPROVED), requirements.md (AC-01..AC-06), decisions.md (DEC-005, DEC-007, DEC-014, DEC-016, DEC-017)",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md (AC-01..AC-06)",
+    "00-intake/decisions.md (DEC-001..DEC-018)",
+    "01-architecture/design.md (ревизия 2: §5/§6/§7/§14.2)",
+    "01-architecture/review.md (APPROVED, NB-01..NB-04)",
+    "02-development/round-02/changes.md",
+    "02-development/round-02/self-check.md",
+    "process-model/pom.xml, application.yml, domain/, dto/, service/, controller/, exception/",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md",
+    ".opencode/skills/project-rules/references/gate-criteria.md (Testing gate)"
+  ],
+  "outputs": [
+    "03-testing/round-02/test-plan.md",
+    "03-testing/round-02/test-report.md",
+    "03-testing/round-02/defects.md",
+    "03-testing/round-02/questions-to-manager.md",
+    "03-testing/round-02/step.json",
+    "process-model/src/test/java/net/tyt/process/model/TaskApiIT.java (21 IT)",
+    "process-model/src/test/java/net/tyt/process/model/PersistenceIT.java (1 IT)",
+    "process-model/src/test/resources/it/README.md"
+  ],
+  "tests": {
+    "integration": {
+      "count": 22,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "classes": {
+        "net.tyt.process.model.TaskApiIT": 21,
+        "net.tyt.process.model.PersistenceIT": 1
+      }
+    },
+    "unit_regressed": {
+      "count": 27,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "acceptance": {
+    "AC-01": "confirmed (TaskApiIT: 201+Location+system fields, ignore id/createdAt from body, 400 blank name/missing urgency/invalid urgency/name>255, 400 malformed UUID in path)",
+    "AC-02": "confirmed (TaskApiIT.historyAfterCreateContainsExactlyOneInitialStateRecord: 1 запись «СОЗДАНА», seq=1, startedAt≈now)",
+    "AC-03": "confirmed (TaskApiIT: PUT→seq=2, история 2 записи seq ASC, повтор состояния без дедупликации, повторное чтение стабильно)",
+    "AC-04": "confirmed (TaskApiIT: GET /state = последняя запись истории по всем полям; новая задача — «СОЗДАНА», seq=1)",
+    "AC-05": "confirmed (PersistenceIT: два независимых запуска на jdbc:h2:file:<tmpdir>/it/persist; данные и история видны после повторного запуска; файл БД на диске; идемпотентность ddl-auto=update)",
+    "AC-06": "confirmed (./mvnw -B verify из корня — BUILD SUCCESS, 5 модулей)"
+  },
+  "commands": [
+    "./mvnw -B -pl process-model verify — BUILD SUCCESS (27 unit + 22 IT)",
+    "./mvnw -B verify — BUILD SUCCESS (5 модулей)"
+  ],
+  "defects": 0,
+  "open_questions": 0,
+  "notes": [
+    "Клиент IT — JDK HttpClient: в Boot 4.2.0 TestRestTemplate/@AutoConfigureTestRestTemplate удалены, @AutoConfigureMockMvc отсутствует, WebTestClient недоступен (MVC, нет webflux); mechanism RANDOM_PORT + реальный HTTP (design §14.2 допускает выбор клиента)",
+    "Файловый H2 только в @TempDir; ./data/h2/tasks приложения не затрагивался (проверено по mtime)",
+    "Конфликт UNIQUE (task_id, seq) (500) не воспроизводится — ограничение scope design §6.3/§17 (по заданию тестировать не обязательно)"
+  ],
+  "commit": "не выполнен (делает менеджер)"
+}
