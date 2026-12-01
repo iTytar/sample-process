@@ -103,3 +103,18 @@
   лимит 3 итерации. Применимо к TASK-002 (сдача — после testing round-02).
   Примечание: попытка правок в 06:20 была отклонена permissions; по команде
   пользователя «продолжи» права восстановлены, правки внесены.
+
+## 2026-12-01T07:00:00Z — 01-architecture (ревизия 2) + architecture_approval (итерация 2)
+- Роль: architect + manager
+- Статус: DONE; вердикт согласования: APPROVED_BY_USER (DEC-016)
+- Файлы: 01-architecture/design.md (ревизия 2), adr/ADR-006..008 (новые),
+  ADR-001 superseded, ADR-002/003/005 с пометками, tasks-round-02.md (T-07..T-12),
+  approval.md (итерация 2, APPROVED_BY_USER), step.json; decisions.md (DEC-016)
+- Комментарий: ключевые решения ревизии: порядок записей состояния —
+  служебное `seq` на задачу + UNIQUE (task_id, seq) (ADR-006; следствие:
+  конфликт параллельных changeState → 500, зафиксировано как ограничение);
+  схема — `ddl-auto=update`, Flyway удалён (ADR-007); 2 DTO `Task`/`TaskState`
+  с `toDto()/fromDto()`, TaskMapper упразднён (ADR-008).
+  Опечатка design.md §6.3 («Тип транзаации») не исправлена (инструмент
+  edit не совпал с байтами строки; косметическая, не блокирует).
+  Дальше — development round-02 (T-07..T-12).
