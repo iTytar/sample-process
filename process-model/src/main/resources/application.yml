@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: process-model
+  datasource:
+    url: jdbc:h2:file:./data/h2/tasks;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""            # локальная файловая БД без сети, секретов нет (NFR-04)
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+server:
+  port: 8081                # DEC-006
+
+process-model:
+  task:
+    initial-state: СОЗДАНА  # DEC-005 (переопределяется окружением, см. §10.3)
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info   # §12, как в process-gateway (TASK-001)

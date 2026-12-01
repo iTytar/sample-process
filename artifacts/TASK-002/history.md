@@ -36,3 +36,17 @@
   actuator health/info на 8081.
 - Комментарий: менеджер проверил артефакты (design.md, tasks.md, step.json).
   Дальше — 02-development round-01 (T-01..T-06).
+
+## 2026-12-01T04:40:00Z — 02-development round-01 (завершение)
+- Роль: developer
+- Статус: DONE, вердикт: READY_FOR_REVIEW
+- Файлы: 02-development/round-01/{plan,changes,self-check,questions-to-manager,step};
+  process-model: pom.xml, src/main/** (17 классов + application.yml + V1__init.sql),
+  src/test/** (TaskServiceTest 12, TaskMapperTest 6)
+- Вопросы: Q-DEV-01 (flyway-database-h2 не существует в Central → исключена),
+  Q-DEV-02 (Boot 4: spring-boot-starter-flyway) → DEC-011, DEC-012 (вариант A).
+- Комментарий: T-01..T-06 закрыты; корневой `./mvnw -B verify` — BUILD SUCCESS
+  (19 unit-тестов в process-model); smoke-запуск — 11 проверок OK, файловая
+  персистентность подтверждена (tasks.mv.db остался), data/ в .gitignore.
+  Менеджер проверил step.json, application.yml, TaskController, TaskService.
+  Дальше — ARCHITECTURE_REVIEW.
