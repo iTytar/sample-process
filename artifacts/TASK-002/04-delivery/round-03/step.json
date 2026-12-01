@@ -3,8 +3,8 @@
   "step": "04-delivery",
   "round": 3,
   "role": "manager",
-  "status": "IN_PROGRESS",
-  "verdict": "AWAITING_USER",
+  "status": "DONE",
+  "verdict": "ACCEPTED_BY_USER",
   "inputs": [
     "03-testing/round-03/test-report.md",
     "01-architecture/review.md (round-03)",
@@ -12,8 +12,10 @@
     "04-delivery/round-02/delivery-report.md (DEC-019)"
   ],
   "outputs": [
-    "04-delivery/round-03/delivery-report.md"
+    "04-delivery/round-03/delivery-report.md",
+    "04-delivery/round-03/step.json"
   ],
   "open_questions": 0,
-  "started_at": "2026-12-01T10:40:00Z"
+  "started_at": "2026-12-01T10:40:00Z",
+  "finished_at": "2026-12-01T11:00:00Z"
 }

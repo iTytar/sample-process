@@ -1,0 +1,23 @@
+{
+  "task_id": "TASK-002",
+  "step": "05-acceptance",
+  "round": 3,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "ACCEPTED",
+  "inputs": [
+    "00-intake/requirements.md (AC-01..AC-06)",
+    "01-architecture/approval.md (APPROVED_BY_USER, DEC-016)",
+    "01-architecture/review.md (APPROVED, round-03)",
+    "03-testing/round-03/test-report.md (PASS)",
+    "04-delivery/round-03/delivery-report.md (ACCEPTED_BY_USER, DEC-021)"
+  ],
+  "outputs": [
+    "05-acceptance/checklist.md",
+    "05-acceptance/decision.md",
+    "05-acceptance/step.json"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-01T11:00:00Z",
+  "finished_at": "2026-12-01T11:05:00Z"
+}

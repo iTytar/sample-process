@@ -212,3 +212,21 @@
 - Файлы: 04-delivery/round-03/{delivery-report,step}
 - Комментарий: повторная сдача после доработок DEC-019. Ожидается ответ:
   принято / замечания (итерация 2/3).
+
+## 2026-12-01T11:00:00Z — 04-delivery round-03 (сдача принята)
+- Роль: manager
+- Статус: DONE, вердикт: ACCEPTED_BY_USER (итерация сдачи 2/3)
+- Файлы: 04-delivery/round-03/delivery-report.md (вердикт), step.json;
+  00-intake/decisions.md (DEC-021)
+- Комментарий: пользователь принял задачу (вопрос о TaskProperties закрыт —
+  «оставить как есть»). Дальше — формальная приёмка (05-acceptance).
+
+## 2026-12-01T11:05:00Z — 05-acceptance
+- Роль: manager
+- Статус: DONE, вердикт: ACCEPTED
+- Файлы: 05-acceptance/{checklist,decision,step}; manifest.json (DONE)
+- Комментарий: все AC 6/6, review APPROVED, testing PASS, delivery
+  ACCEPTED_BY_USER, дефектов 0, сборка зелёная. Задача TASK-002 завершена.
+  Open non-blocking (в отдельные задачи): NB-02 (@JoinColumn), NB-03 (PII в
+  WARN-логе), NB-04 (процессное), обновление перечня IT-инструментов
+  (Boot 4.2.0). Финальный коммит.
