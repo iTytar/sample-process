@@ -25,3 +25,14 @@
 - Комментарий: права на коммиты у менеджера уже были (git add/commit/log
   в manager.md); предыдущий отказ был из-за формата команды (`git -C ...`).
   Коммит выполнен в стандартном формате: TASK-002: 00-intake.
+
+## 2026-12-01T02:40:00Z — 01-architecture
+- Роль: architect
+- Статус: DONE, вердикт: READY_FOR_DEVELOPMENT
+- Файлы: 01-architecture/design.md, adr/ADR-001..ADR-005, tasks.md (T-01..T-06),
+  questions-to-manager.md, step.json
+- Вопросы: Q-ARCH-01..03 (не блокирующие) → DEC-008..010:
+  `data/` в корневой .gitignore (менеджер применил); assignee — опциональна;
+  actuator health/info на 8081.
+- Комментарий: менеджер проверил артефакты (design.md, tasks.md, step.json).
+  Дальше — 02-development round-01 (T-01..T-06).

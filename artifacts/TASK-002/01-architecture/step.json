@@ -1,0 +1,34 @@
+{
+  "task_id": "TASK-002",
+  "step": "01-architecture",
+  "round": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "READY_FOR_DEVELOPMENT",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "../TASK-001/01-architecture/design.md",
+    "pom.xml",
+    "process-model/pom.xml",
+    "process-model/src/main/java/net/tyt/process/model/ModuleInfo.java",
+    "process-model/src/test/java/net/tyt/process/model/ModuleInfoTest.java",
+    "AGENTS.md",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md",
+    ".opencode/skills/project-rules/references/artifact-contract.md",
+    ".opencode/skills/project-rules/references/gate-criteria.md"
+  ],
+  "outputs": [
+    "01-architecture/design.md",
+    "01-architecture/adr/ADR-001-миграции-flyway-vs-schema-sql.md",
+    "01-architecture/adr/ADR-002-история-состояний-отдельная-таблица.md",
+    "01-architecture/adr/ADR-003-даты-instant-utc.md",
+    "01-architecture/adr/ADR-004-единый-формат-ошибок.md",
+    "01-architecture/adr/ADR-005-process-model-boot-приложение-mvc.md",
+    "01-architecture/tasks.md",
+    "01-architecture/questions-to-manager.md"
+  ],
+  "open_questions": 3,
+  "started_at": "2026-12-01T01:00:00Z",
+  "finished_at": "2026-12-01T02:30:00Z"
+}

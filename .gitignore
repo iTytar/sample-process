@@ -2,6 +2,9 @@
 target/
 *.log
 
+# Локальные данные (H2-БД, TASK-002)
+data/
+
 # IDE / ОС
 .idea/
 *.iml
