@@ -6,102 +6,113 @@ import java.util.List;
 import java.util.UUID;
 
 import net.tyt.process.model.config.TaskProperties;
-import net.tyt.process.model.domain.Task;
-import net.tyt.process.model.domain.TaskStateHistory;
-import net.tyt.process.model.dto.TaskCreateRequest;
-import net.tyt.process.model.dto.TaskHistoryResponse;
-import net.tyt.process.model.dto.TaskStateEntryResponse;
-import net.tyt.process.model.dto.TaskResponse;
-import net.tyt.process.model.dto.TaskStateChangeRequest;
-import net.tyt.process.model.dto.TaskStateResponse;
+import net.tyt.process.model.dto.Task;
+import net.tyt.process.model.dto.TaskState;
 import net.tyt.process.model.exception.TaskNotFoundException;
-import net.tyt.process.model.mapper.TaskMapper;
 import net.tyt.process.model.repository.TaskRepository;
-import net.tyt.process.model.repository.TaskStateHistoryRepository;
+import net.tyt.process.model.repository.TaskStateRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Сервис задач (design.md §9, §6.3). Публичный интерфейс — контракт
  * unit-тестов (§14.1). Системные времена — через инжектируемый {@link Clock}.
+ *
+ * <p>Конвенция импортов (design.md §8): публичный контракт — simple-name
+ * классов {@code dto.*}; сущности {@code domain.*} в этом классе
+ * обозначаются полностью квалифицированными именами.
  */
 @Service
 public class TaskService {
 
     private final TaskRepository taskRepository;
-    private final TaskStateHistoryRepository historyRepository;
+    private final TaskStateRepository stateRepository;
     private final TaskProperties taskProperties;
     private final Clock clock;
 
     public TaskService(TaskRepository taskRepository,
-                       TaskStateHistoryRepository historyRepository,
+                       TaskStateRepository stateRepository,
                        TaskProperties taskProperties,
                        Clock clock) {
         this.taskRepository = taskRepository;
-        this.historyRepository = historyRepository;
+        this.stateRepository = stateRepository;
         this.taskProperties = taskProperties;
         this.clock = clock;
     }
 
     /**
-     * Создаёт задачу и её начальную запись истории (инвариант:
-     * «СОЗДАНА» из {@link TaskProperties}, design.md §5.2/§6.3) — атомарно (AC-02).
+     * Создаёт задачу и её начальную запись состояния (state —
+     * {@code initialState} из {@link TaskProperties}, {@code seq = 1},
+     * design.md §5.2/§6.3) — атомарно (AC-02). Системные поля
+     * {@code id}/{@code createdAt} из тела запроса игнорируются (§7.2).
      */
     @Transactional
-    public TaskResponse createTask(TaskCreateRequest request) {
+    public Task createTask(Task request) {
         Instant now = clock.instant();
-        Task saved = taskRepository.save(TaskMapper.toEntity(request, now));
-        historyRepository.save(new TaskStateHistory(
-                saved.getId(), taskProperties.getTask().getInitialState(), now));
-        return TaskMapper.toResponse(saved);
+        net.tyt.process.model.domain.Task saved = taskRepository.save(
+                new net.tyt.process.model.domain.Task(
+                        request.name(), request.urgency(), request.assignee(), now));
+        stateRepository.save(new net.tyt.process.model.domain.TaskState(
+                saved, taskProperties.getTask().getInitialState(), now, 1L));
+        return saved.toDto();
     }
 
     /** Возвращает задачу; при отсутствии — {@link TaskNotFoundException} (→ 404). */
     @Transactional(readOnly = true)
-    public TaskResponse getTask(UUID id) {
+    public Task getTask(UUID id) {
         return taskRepository.findById(id)
-                .map(TaskMapper::toResponse)
+                .map(net.tyt.process.model.domain.Task::toDto)
                 .orElseThrow(() -> new TaskNotFoundException(id));
     }
 
-    /** История состояний в хронологическом порядке (AC-03); 404 при отсутствии задачи. */
+    /**
+     * История состояний — по возрастанию {@code seq} (design.md §5.3, AC-03);
+     * 404 при отсутствии задачи.
+     */
     @Transactional(readOnly = true)
-    public TaskHistoryResponse getHistory(UUID id) {
+    public List<TaskState> getHistory(UUID id) {
         if (!taskRepository.existsById(id)) {
             throw new TaskNotFoundException(id);
         }
-        List<TaskStateHistory> history = historyRepository.findByTaskIdOrderByStartedAtAscIdAsc(id);
-        List<TaskStateEntryResponse> states = history.stream().map(TaskMapper::toEntry).toList();
-        return new TaskHistoryResponse(id, states);
+        return stateRepository.findByTaskIdOrderBySeqAsc(id).stream()
+                .map(net.tyt.process.model.domain.TaskState::toDto)
+                .toList();
     }
 
     /**
-     * Текущее состояние — последняя запись истории (FR-03, AC-04).
+     * Текущее состояние — запись с {@code max(seq)} (FR-03, AC-04).
      * Пустая история при существующей задаче — нарушение инварианта
      * (design.md §9) → {@link IllegalStateException} (→ 500).
      */
     @Transactional(readOnly = true)
-    public TaskStateResponse getCurrentState(UUID id) {
+    public TaskState getCurrentState(UUID id) {
         if (!taskRepository.existsById(id)) {
             throw new TaskNotFoundException(id);
         }
-        return historyRepository.findFirstByTaskIdOrderByStartedAtDescIdDesc(id)
-                .map(TaskMapper::toState)
+        return stateRepository.findFirstByTaskIdOrderBySeqDesc(id)
+                .map(net.tyt.process.model.domain.TaskState::toDto)
                 .orElseThrow(() -> new IllegalStateException(
                         "История состояний задачи пуста: " + id));
     }
 
     /**
-     * Добавляет запись в историю (append-only, без дедупликации — DEC-005);
-     * возвращает новое текущее состояние. 404 при отсутствии задачи.
+     * Добавляет запись состояния в историю (append-only, без дедупликации —
+     * DEC-005); {@code seq = max(seq) + 1} (ADR-006); системные поля
+     * {@code id}/{@code taskId}/{@code startedAt}/{@code seq} из тела
+     * запроса игнорируются (§7.2). Возвращает новую запись.
+     * Конфликт {@code UNIQUE (task_id, seq)} (параллельные вызовы) —
+     * {@code DataIntegrityViolationException} → 500 (design.md §6.3, §17).
      */
     @Transactional
-    public TaskStateResponse changeState(UUID id, TaskStateChangeRequest request) {
-        if (!taskRepository.existsById(id)) {
-            throw new TaskNotFoundException(id);
-        }
-        TaskStateHistory saved = historyRepository.save(
-                new TaskStateHistory(id, request.state(), clock.instant()));
-        return TaskMapper.toState(saved);
+    public TaskState changeState(UUID id, TaskState request) {
+        net.tyt.process.model.domain.Task task = taskRepository.findById(id)
+                .orElseThrow(() -> new TaskNotFoundException(id));
+        Long nextSeq = stateRepository.findFirstByTaskIdOrderBySeqDesc(id)
+                .map(net.tyt.process.model.domain.TaskState::getSeq)
+                .orElse(0L) + 1L;
+        Instant now = clock.instant();
+        net.tyt.process.model.domain.TaskState saved = stateRepository.save(
+                new net.tyt.process.model.domain.TaskState(task, request.state(), now, nextSeq));
+        return saved.toDto();
     }
 }

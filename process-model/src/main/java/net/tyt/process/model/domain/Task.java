@@ -16,7 +16,7 @@ import java.util.UUID;
  * <p>{@code id} генерируется приложением ({@link UUID#randomUUID()} в
  * конструкторе — ADR-002); {@code createdAt} присваивается системой.
  * Коллекция истории на сущности не отображается (ADR-002) — чтение
- * истории идёт через {@code TaskStateHistoryRepository} (design.md §5.4).
+ * истории идёт через {@code TaskStateRepository} (design.md §5.4).
  */
 @Entity
 @Table(name = "task")
@@ -54,7 +54,17 @@ public class Task {
      * сервис из инжектированного {@code Clock}, design.md §9).
      */
     public Task(String name, Urgency urgency, String assignee, Instant createdAt) {
-        this.id = UUID.randomUUID();
+        this(UUID.randomUUID(), name, urgency, assignee, createdAt);
+    }
+
+    /**
+     * Создаёт задачу с заданным id — полный зеркальный маппинг из DTO
+     * (ADR-008: {@link #fromDto}) и отсоединённая ссылка на задачу
+     * (только id) в {@code TaskState.fromDto}. Служебный: сервисы
+     * сущности из него не сохраняют.
+     */
+    Task(UUID id, String name, Urgency urgency, String assignee, Instant createdAt) {
+        this.id = id;
         this.name = name;
         this.urgency = urgency;
         this.assignee = assignee;
@@ -79,5 +89,30 @@ public class Task {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    /**
+     * Сущность → {@link net.tyt.process.model.dto.Task} (ADR-008):
+     * полный маппинг всех 5 полей.
+     */
+    public net.tyt.process.model.dto.Task toDto() {
+        return new net.tyt.process.model.dto.Task(
+                id, name, urgency, assignee, createdAt);
+    }
+
+    /**
+     * {@link net.tyt.process.model.dto.Task} → сущность (ADR-008):
+     * полный зеркальный маппинг всех 5 полей ({@code id}/{@code createdAt}
+     * зеркально).
+     *
+     * @param dto DTO (может быть {@code null})
+     * @return сущность или {@code null} для {@code null}-входа
+     */
+    public static Task fromDto(net.tyt.process.model.dto.Task dto) {
+        if (dto == null) {
+            return null;
+        }
+        return new Task(dto.id(), dto.name(), dto.urgency(),
+                dto.assignee(), dto.createdAt());
     }
 }

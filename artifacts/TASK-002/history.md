@@ -118,3 +118,21 @@
   Опечатка design.md §6.3 («Тип транзаации») не исправлена (инструмент
   edit не совпал с байтами строки; косметическая, не блокирует).
   Дальше — development round-02 (T-07..T-12).
+
+## 2026-12-01T07:40:00Z — 02-development round-02 (завершение)
+- Роль: developer
+- Статус: DONE, вердикт: READY_FOR_REVIEW
+- Файлы: 02-development/round-02/{plan,changes,self-check,questions-to-manager,step};
+  процесс: TaskState (UUID + seq, UNIQUE (task_id, seq)), TaskStateRepository,
+  dto/Task + dto/TaskState (toDto/fromDto), сервис/контроллер на 2 DTO,
+  27 unit-тестов; удалены: TaskStateHistory*, TaskMapper*, 6 старых DTO,
+  V1__init.sql + db/migration, flyway-зависимости; application.yml:
+  ddl-auto: update
+- Вопросы: Q-DEV-01 (round-02): @OnDelete из org.hibernate.annotations
+  (jakarta-аннотации нет в JPA 3.2) → DEC-017 (принято).
+- Дополнительно: DEC-018 — исправлен permissions-паттерн разработчика
+  (artifacts/TASK-*/02-development/**).
+- Комментарий: `./mvnw -B verify` из корня — BUILD SUCCESS; smoke на чистой
+  БД: схема task + task_state, 5 эндпоинтов, персистентность (AC-05).
+  Менеджер проверил step.json, TaskState, TaskController. Дальше —
+  ARCHITECTURE_REVIEW (round-02).

@@ -38,7 +38,7 @@ permissions:
     resource: "**/pom.xml"
     effect: allow
   - action: edit
-    resource: "artifacts/02-development/**"
+    resource: "artifacts/TASK-*/02-development/**"
     effect: allow
   - action: shell
     resource: "*"

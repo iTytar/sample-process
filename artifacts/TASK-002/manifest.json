@@ -1,19 +1,19 @@
 {
   "task_id": "TASK-002",
   "title": "Реализация сервиса process-model: сущность Task с историей состояний, хранение в H2 (./data/h2/tasks)",
-  "status": "DEVELOPMENT",
-  "current_step": "02-development",
+  "status": "ARCHITECTURE_REVIEW",
+  "current_step": "architecture_review",
   "round": 2,
   "max_rounds": 3,
   "stack": "java-spring",
   "auto_commit": true,
   "created_at": "2026-12-01T00:00:00Z",
-  "updated_at": "2026-12-01T07:00:00Z",
+  "updated_at": "2026-12-01T07:40:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
     "architecture_approval": "passed",
-    "development": "pending",
+    "development": "passed",
     "review": "pending",
     "testing": "pending",
     "delivery": "pending",
@@ -27,5 +27,5 @@
       "started_at": "2026-12-01T06:00:00Z"
     }
   ],
-  "note": "Согласование закрыто: APPROVED_BY_USER (DEC-016, итерация 2/3; ревизия 2 дизайна). Дальше — development round-02 по tasks-round-02.md (T-07..T-12), затем review → testing → DELIVERY (сдача пользователю) → acceptance."
+  "note": "development round-02 завершён (T-07..T-12, 27 unit, smoke OK). Дальше — architecture_review → testing → DELIVERY (сдача пользователю) → acceptance."
 }

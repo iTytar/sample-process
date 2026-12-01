@@ -34,30 +34,14 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
-    <!-- В Boot 4.x автоконфигурация Flyway вынесена в отдельный модуль
-         spring-boot-flyway (в Boot 3 достаточно было flyway-core в classpath —
-         предположение design.md §3.1 неприменимо). Стартер подключает
-         FlywayAutoConfiguration: миграции применяются до валидации Hibernate.
-         Расхождение зафиксировано в changes.md и questions-to-manager.md (Q-DEV-02). -->
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-flyway</artifactId>
-    </dependency>
     <dependency>
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
       <scope>runtime</scope>
     </dependency>
-    <dependency>
-      <groupId>org.flywaydb</groupId>
-      <artifactId>flyway-core</artifactId>
-    </dependency>
-    <!-- design.md §3.1 предполагал отдельный модуль flyway-database-h2; в
-         Flyway 12.11.0 (версия flyway-core из BOM Boot 4.2.0) поддержка H2
-         входит в flyway-core (проверено: классы org.flywaydb.core.internal.
-         database.h2.* внутри jar; артефакта flyway-database-h2 в Maven
-         Central не существует). Расхождение зафиксировано в
-         02-development/round-01/changes.md и questions-to-manager.md (Q-DEV-01). -->
+    <!-- ADR-007 (DEC-014): Flyway (spring-boot-starter-flyway, flyway-core)
+         и SQL-миграции удалены — схема БД создаётся/обновляется Hibernate'ом
+         (spring.jpa.hibernate.ddl-auto=update). -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
