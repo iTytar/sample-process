@@ -1,0 +1,74 @@
+{
+  "task_id": "TASK-002",
+  "step": "03-testing",
+  "round": 3,
+  "role": "tester",
+  "basis": "DELIVERY_REWORK (DEC-019, замечания пользователя к DELIVERY round-02, итерация 1/3); design.md (ревизия 3); 01-architecture/review.md (round-03, APPROVED); requirements.md (AC-01..AC-06); decisions.md (DEC-019, DEC-017, DEC-005, DEC-007)",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md (AC-01..AC-06)",
+    "00-intake/decisions.md (DEC-019, DEC-017, DEC-005, DEC-007)",
+    "01-architecture/design.md (ревизия 3)",
+    "01-architecture/review.md (round-03, APPROVED, NB-01..NB-04)",
+    "02-development/round-03/{changes,self-check,step}.md|json",
+    "03-testing/round-02/{test-plan,test-report,step}.md|json",
+    "process-model/src/test/java/net/tyt/process/model/TaskApiIT.java",
+    "process-model/src/test/java/net/tyt/process/model/PersistenceIT.java",
+    "process-model/src/main/java/net/tyt/process/model/{ModelApplication,TaskProperties}.java"
+  ],
+  "outputs": [
+    "03-testing/round-03/test-plan.md",
+    "03-testing/round-03/test-report.md",
+    "03-testing/round-03/defects.md",
+    "03-testing/round-03/questions-to-manager.md",
+    "03-testing/round-03/step.json"
+  ],
+  "scope": "regression",
+  "it_modified": false,
+  "tests": {
+    "unit": {
+      "count": 26,
+      "failures": 0,
+      "errors": 0,
+      "classes": {
+        "net.tyt.process.model.service.TaskServiceTest": 15,
+        "net.tyt.process.model.domain.TaskDtoTest": 6,
+        "net.tyt.process.model.domain.TaskStateDtoTest": 5
+      }
+    },
+    "integration": {
+      "count": 22,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "classes": {
+        "net.tyt.process.model.TaskApiIT": 21,
+        "net.tyt.process.model.PersistenceIT": 1
+      }
+    }
+  },
+  "acceptance": {
+    "AC-01": "confirmed (повторный прогон TaskApiIT: 201+Location+системные поля, игнор id/createdAt из тела, 400: пустое name/отсутствующая urgency/urgency=SUPER/name>255, 400 некорректный UUID в пути)",
+    "AC-02": "confirmed (historyAfterCreateContainsExactlyOneInitialStateRecord: 1 запись «СОЗДАНА», seq=1, taskId, id UUID, startedAt≈now)",
+    "AC-03": "confirmed (changeState→seq=2, история 2 записи seq ASC; повтор состояния без дедупликации seq=3; чтение стабильно)",
+    "AC-04": "confirmed (GET /state = последняя запись истории по всем полям; новая задача — «СОЗДАНА», seq=1)",
+    "AC-05": "confirmed (PersistenceIT: два независимых запуска на файловом H2 <tmpdir>/it/persist; данные/история видны после повторного запуска; файл persist.mv.db на диске; идемпотентность ddl-auto=update)",
+    "AC-06": "confirmed (./mvnw -B clean verify из корня — BUILD SUCCESS, 5 модулей, 26 unit + 22 IT)"
+  },
+  "acceptance_confirmed": "6/6",
+  "commands": [
+    "./mvnw -B -pl process-model clean verify — BUILD SUCCESS (26 unit + 22 IT)",
+    "./mvnw -B clean verify — BUILD SUCCESS (5 модулей)"
+  ],
+  "defects": 0,
+  "open_questions": 0,
+  "notes": [
+    "Регрессия после DEC-019 (round-03): поведение API и схема БД не изменились — подтверждено повторным прогоном существующих IT round-02 (правок в *IT.java и src/test/resources/it/** не вносилось)",
+    "DEC-019.1/2/3 подтверждены чтением кода и grep: пакет config/ отсутствует; TaskProperties в корневом пакете (@ConfigurationProperties сохранён); @Bean Clock в ModelApplication; ModuleInfo/ModuleInfoTest удалены; неиспользуемый конструктор Task удалён; .gitkeep удалён; ссылок на удалённые классы в src/** нет",
+    "NB-01 ревью round-03 закрыт: после mvn clean в target/surefire-reports/ остались только актуальные отчёты (TaskMapperTest/ModuleInfoTest отсутствуют)",
+    "Неблокирующие наблюдения: WARN-лог при невалидном enum (NB-03 ревью, риск PII, отдельная задача) и предупреждение Mockito/JVM при запуске unit-тестов",
+    "./data/h2/tasks приложения не затрагивалось (IT — файловый H2 в @TempDir)"
+  ],
+  "commit": "не выполнен (делает менеджер)"
+}

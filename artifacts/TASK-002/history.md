@@ -196,3 +196,19 @@
   в WARN-логе — отдельная задача), NB-04 (сборка по артефактам).
 - Комментарий: DEC-019 (1..3) подтверждён; поведение API/схемы не менялось.
   Менеджер проверил design.md (ревизия 3). Дальше — TESTING (регрессия).
+
+## 2026-12-01T10:20:00Z — 03-testing round-03
+- Роль: tester
+- Статус: DONE, вердикт: PASS
+- Файлы: 03-testing/round-03/{test-plan,test-report,defects,questions-to-manager,step}
+- Комментарий: регрессия — `./mvnw -B clean verify` → BUILD SUCCESS
+  (process-model: 26 unit + 22 IT, 0 провалов; 5 модулей); AC-01..AC-06 — 6/6;
+  дефектов нет; NB-01 закрыт (clean); IT round-02 совместимы с ревизией 3.
+  Дальше — DELIVERY (итерация 2/3).
+
+## 2026-12-01T10:40:00Z — 04-delivery round-03 (сдача, итерация 2/3)
+- Роль: manager
+- Статус: IN_PROGRESS
+- Файлы: 04-delivery/round-03/{delivery-report,step}
+- Комментарий: повторная сдача после доработок DEC-019. Ожидается ответ:
+  принято / замечания (итерация 2/3).
