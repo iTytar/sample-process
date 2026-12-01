@@ -88,3 +88,18 @@
   activity-analizer/aa-domain/.../jira/entity (toDto()/fromDto()).
   Дальше: ревизия 2 дизайна архитектором → повторное согласование →
   development round-02.
+
+## 2026-12-01T06:30:00Z — регламент: шаг DELIVERY (сдача задачи)
+- Роль: manager
+- Статус: DONE
+- Файлы: .opencode/skills/project-rules/SKILL.md (автомат + статус DELIVERY,
+  раздел шага, гейты, готовность), references/gate-criteria.md (Delivery gate
+  §7, Acceptance → §8 + чек ACCEPTED_BY_USER, вердикты), references/artifact-contract.md
+  (04-delivery/round-NN, 05-acceptance, gates.manifest, вердикты, матрица),
+  .opencode/agents/manager.md (шаг 8 оркестрации, цикл DELIVERY_REWORK),
+  AGENTS.md (роль менеджера), decisions.md (DEC-015)
+- Комментарий: DELIVERY — сдача задачи пользователю после TESTING (PASS);
+  замечания → полный цикл доработок (DEV → REVIEW → TESTING → DELIVERY),
+  лимит 3 итерации. Применимо к TASK-002 (сдача — после testing round-02).
+  Примечание: попытка правок в 06:20 была отклонена permissions; по команде
+  пользователя «продолжи» права восстановлены, правки внесены.

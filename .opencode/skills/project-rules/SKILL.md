@@ -11,7 +11,7 @@ description: Общий регламент командной разработк
 
 | Роль | Режим | Ответственность | Общается с пользователем |
 |---|---|---|---|
-| `manager` | primary | intake, оркестрация, вопросы, согласование архитектуры, приёмка, артефакты | **да, единственный** |
+| `manager` | primary | intake, оркестрация, вопросы, согласование архитектуры, сдача задачи, приёмка, артефакты | **да, единственный** |
 | `architect` | subagent | дизайн, ADR, декомпозиция, пересмотр дизайна, review реализации | нет |
 | `developer` | subagent | код, unit-тесты, сборка | нет |
 | `tester` | subagent | интеграционные тесты, дефекты, вердикт | нет |
@@ -23,19 +23,27 @@ description: Общий регламент командной разработк
 
 ```text
 NEW → INTAKE → [DEV_OPS] → ARCHITECTURE → ARCHITECTURE_APPROVAL → DEVELOPMENT → ARCHITECTURE_REVIEW
-                                        │              │                 ↑                    │
-                                        │              │ правки (≤3)     │ REWORK / FAIL       │
-                                        │              ↓                 │                    ↓
-                                        └── DESIGN_REVISION ←────────────┘                TESTING
-                                         (пересмотр архитектора,                                   │
-                                          возврат в APPROVAL)                          FAIL → DEVELOPMENT (новый раунд)
-                                                                                                  │
-                                                                                                PASS
-                                                                                                  ↓
-                                                                                              ACCEPTANCE → DONE
+                                         │            │                 ↑                    │
+                                         │            │ правки (≤3)     │ REWORK / FAIL       │
+                                         │            ↓                 │                    ↓
+                                         └─ DESIGN_REVISION ←───────────┘                TESTING
+                                          (пересмотр,                                             │
+                                           возврат в APPROVAL)                            FAIL → DEVELOPMENT (новый раунд)
+                                                                                                    │
+                                                                                                  PASS
+                                                                                                    ↓
+                                                                                                DELIVERY
+                                                                                                 (сдача пользователю)
+                                                                                                    │
+                                                                                       замечания (≤3 итерации) → полный цикл:
+                                                                                       DEVELOPMENT → REVIEW → TESTING → DELIVERY (повтор)
+                                                                                                    │
+                                                                                       принята (ACCEPTED_BY_USER)
+                                                                                                    ↓
+                                                                                               ACCEPTANCE → DONE
 ```
 
-Статусы: `NEW`, `INTAKE`, `DEV_OPS` (опционально), `ARCHITECTURE`, `ARCHITECTURE_APPROVAL`, `DEVELOPMENT`, `ARCHITECTURE_REVIEW`, `TESTING`, `ACCEPTANCE`, `DONE`, `BLOCKED`.
+Статусы: `NEW`, `INTAKE`, `DEV_OPS` (опционально), `ARCHITECTURE`, `ARCHITECTURE_APPROVAL`, `DEVELOPMENT`, `ARCHITECTURE_REVIEW`, `TESTING`, `DELIVERY`, `ACCEPTANCE`, `DONE`, `BLOCKED`.
 
 ### DevOps (опционально)
 
@@ -52,6 +60,18 @@ NEW → INTAKE → [DEV_OPS] → ARCHITECTURE → ARCHITECTURE_APPROVAL → DEVE
    - **Запрошены изменения** — `DEC-NNN` с перечнем правок; архитектор выполняет **ревизию** `design.md`/ADR (новая ревизия, основание DEC); повторное согласование. Лимит — **3 итерации** правок; при исчерпании — статус `BLOCKED` и один сводный вопрос пользователю (варианты + рекомендация).
 
 Гейт — `references/gate-criteria.md` (раздел «Architecture approval gate»).
+
+### Сдача задачи (DELIVERY)
+
+Выполняет менеджер после Testing (вердикт `PASS`) и перед ACCEPTANCE.
+
+1. Менеджер готовит **отчёт о сдаче** `04-delivery/round-NN/delivery-report.md`: что реализовано, как запустить/использовать, подтверждение критериев приёмки (тесты, сборка, артефакты), известные ограничения.
+2. Сдаёт задачу пользователю одним вопросом: **принять** или **замечания**.
+3. Исходы:
+   - **Принята** — `DEC-NNN`, вердикт `ACCEPTED_BY_USER` в `delivery-report.md`, `step.json` → ACCEPTANCE.
+   - **Замечания** — `DEC-NNN` с перечнем; **полный цикл доработок**: DEVELOPMENT (новый раунд `round-NN+1`, причина `DELIVERY_REWORK`) → ARCHITECTURE_REVIEW → TESTING → DELIVERY (повтор). Лимит — **3 итерации**; при исчерпании — статус `BLOCKED` и один сводный вопрос пользователю (варианты + рекомендация).
+
+Гейт — `references/gate-criteria.md` (раздел «Delivery gate»).
 
 ## Артефакты
 
@@ -89,7 +109,8 @@ architect / developer / tester / devops → manager: отчёт + questions-to-m
 - **Development**: сборка зелёная, unit-тесты есть, `changes.md` заполнен.
 - **Review**: реализация соответствует дизайну.
 - **Testing**: все `AC-...` подтверждены, нет открытых `blocker`/`major`.
-- **Acceptance**: чек-лист закрыт, вердикты `APPROVED` и `PASS`.
+- **Delivery**: задача сдана пользователю (`ACCEPTED_BY_USER` в `delivery-report.md`); замечания → полный цикл доработок, лимит 3 итерации.
+- **Acceptance**: чек-лист закрыт, вердикты `APPROVED`, `PASS`, `ACCEPTED_BY_USER`.
 
 Цикл: `FAIL`/`REWORK` → новый раунд разработки → повторная проверка. Лимит — `max_rounds` (по умолчанию 3). При исчерпании — `BLOCKED` и один сводный вопрос пользователю от менеджера.
 
@@ -106,7 +127,8 @@ architect / developer / tester / devops → manager: отчёт + questions-to-m
 - `01-architecture/review.md` — `APPROVED`;
 - `03-testing/round-NN/test-report.md` — `PASS`;
 - нет открытых дефектов `blocker` и `major`;
-- `04-acceptance/decision.md` — `ACCEPTED`;
+- задача сдана пользователем: `04-delivery/round-NN/delivery-report.md` — `ACCEPTED_BY_USER`;
+- `05-acceptance/decision.md` — `ACCEPTED`;
 - артефакты всех шагов сохранены и закоммичены (если git включён).
 
 `DEV_OPS` не входит в обязательную готовность: артефакты `00-devops/` учитываются только если шаг был выполнен.

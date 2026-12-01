@@ -80,13 +80,26 @@
 - [ ] `test-report.md` содержит команды, окружение и доказательства.
 - [ ] Вердикт `PASS` или `FAIL` выставлен явно.
 
-## 7. Acceptance gate
+## 7. Delivery gate
+
+Проверяет менеджер. Выполняется после Testing (вердикт `PASS`) и перед ACCEPTANCE.
+
+- [ ] Все `AC-...` подтверждены, `test-report.md` — `PASS`, нет открытых `blocker`/`major`.
+- [ ] `review.md` — `APPROVED`.
+- [ ] Подготовлен отчёт о сдаче `04-delivery/round-NN/delivery-report.md`: что реализовано, как запустить/использовать, подтверждение AC, известные ограничения.
+- [ ] Задача сдана пользователю; ответ зафиксирован в `delivery-report.md` и `decisions.md` (`DEC-...`).
+- [ ] При замечаниях: `DEC-...` с перечнем, полный цикл доработок (DEVELOPMENT → REVIEW → TESTING → DELIVERY); итераций сдачи с замечаниями не более **3**; при превышении — статус `BLOCKED` и сводный вопрос пользователю.
+
+Без `ACCEPTED_BY_USER` переход к ACCEPTANCE запрещён.
+
+## 8. Acceptance gate
 
 Проверяет менеджер.
 
 - [ ] `checklist.md` закрыт по всем `AC-...`.
 - [ ] `approval.md` — `APPROVED_BY_USER`.
 - [ ] `review.md` — `APPROVED`.
+- [ ] `delivery-report.md` — `ACCEPTED_BY_USER`.
 - [ ] `test-report.md` — `PASS`.
 - [ ] Нет открытых `blocker`/`major`.
 - [ ] Артефакты всех шагов на месте.
@@ -102,7 +115,9 @@
 | `APPROVED_BY_USER` | пользователь согласовал дизайн | DEVELOPMENT |
 | `READY_FOR_REVIEW` | разработка завершена | ARCHITECTURE_REVIEW |
 | `APPROVED` | соответствие дизайну подтверждено | TESTING |
-| `PASS` | приёмка подтверждена тестами | ACCEPTANCE |
+| `PASS` | приёмка подтверждена тестами | DELIVERY |
+| `ACCEPTED_BY_USER` | пользователь принял задачу по сдаче | ACCEPTANCE |
+| `DELIVERY_REWORK` | замечания к сдаче задачи | полный цикл: DEVELOPMENT (новый раунд) → REVIEW → TESTING → DELIVERY |
 | `REWORK` | нужна доработка | новый раунд DEVELOPMENT |
 | `FAIL` | тесты/критерии не пройдены | новый раунд DEVELOPMENT |
 | `BLOCKED` | нет решения без пользователя | вопрос менеджера пользователю |

@@ -37,11 +37,17 @@ artifacts/
     │       ├── defects.md
     │       ├── questions-to-manager.md
     │       └── step.json
-    └── 04-acceptance/
+    ├── 04-delivery/
+    │   └── round-01/
+    │       ├── delivery-report.md
+    │       └── step.json
+    └── 05-acceptance/
         ├── checklist.md
         ├── decision.md
         └── step.json
 ```
+
+Нумерация `04-delivery`/`05-acceptance` действует для задач, начатых после введения шага DELIVERY (DEC-015); в уже завершённых задачах каталог `04-acceptance` остаётся историческим.
 
 Зона `00-devops/` — проектная (инфраструктура окружения), ведётся отдельно от жизненного цикла задачи: `artifacts/00-devops/` и профильные файлы настройки окружения (`.env.example`, `Dockerfile`, `docker-compose.yml`, `docker/**`, `scripts/**`, `.github/workflows/**`). Внутри — раунды `round-NN/` (инфра-отчёт, конфиг окружения, runbook, изменения).
 
@@ -83,6 +89,7 @@ artifacts/
     "development": "pending",
     "review": "pending",
     "testing": "pending",
+    "delivery": "pending",
     "acceptance": "pending"
   },
   "cycles": []
@@ -143,7 +150,8 @@ artifacts/
 | `02-development` | developer | `READY_FOR_REVIEW`, `BLOCKED` |
 | `architecture_review` | architect | `APPROVED`, `REWORK`, `BLOCKED` |
 | `03-testing` | tester | `PASS`, `FAIL`, `BLOCKED` |
-| `04-acceptance` | manager | `ACCEPTED`, `REWORK`, `BLOCKED` |
+| `04-delivery` | manager | `ACCEPTED_BY_USER`, `DELIVERY_REWORK`, `BLOCKED` |
+| `05-acceptance` | manager | `ACCEPTED`, `REWORK`, `BLOCKED` |
 
 ## history.md
 
@@ -160,7 +168,7 @@ artifacts/
 
 ## Неизменяемость
 
-- `00-intake/**`, `01-architecture/**`, `04-acceptance/**` — перезаписываются только при явном пересмотре шага; причина фиксируется в `history.md` и новом `DEC-...`.
+- `00-intake/**`, `01-architecture/**`, `05-acceptance/**` — перезаписываются только при явном пересмотре шага; причина фиксируется в `history.md` и новом `DEC-...`.
 - `02-development/round-NN/**` и `03-testing/round-NN/**` — **неизменяемы** после завершения раунда. Исправления — только в новом раунде.
 - Если нужно поправить опечатку в старом раунде, это делается отдельным коммитом с пометкой в `history.md`.
 
@@ -188,7 +196,8 @@ TASK-001: 02-development round-01
 | `01-architecture/**` | чтение¹ | запись | чтение | чтение | чтение |
 | `02-development/**` | чтение | чтение | запись | чтение | чтение |
 | `03-testing/**` | чтение | чтение | чтение | запись | чтение |
-| `04-acceptance/**`, `manifest.json`, `history.md` | запись | чтение | чтение | чтение | чтение |
+| `04-delivery/**` | запись | чтение | чтение | чтение | чтение |
+| `05-acceptance/**`, `manifest.json`, `history.md` | запись | чтение | чтение | чтение | чтение |
 
 Попытка писать в чужой каталог блокируется permissions. Если роли нужен файл вне её зоны — она просит менеджера расширить задачу или делает вопрос.
 

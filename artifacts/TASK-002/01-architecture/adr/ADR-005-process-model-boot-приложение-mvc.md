@@ -54,6 +54,12 @@ Spring Boot-приложением с REST API на порту 8081. Нужно 
 
 - В `process-model` появляется Tomcat (встроенный) и servlet-стек —
   впервые в проекте; gateway (WebFlux/Netty) не затрагивается.
+
+> **Замечание (ревизия 2, DEC-014, 2026-12-01):** решение о
+> превращении в Boot-приложение и выборе Spring MVC **не изменено**.
+> Изменён набор зависимостей механики (design.md §3.1): Flyway-модули
+> (`spring-boot-starter-flyway`, `flyway-core`) удалены — схема БД
+> управляется Hibernate `ddl-auto=update` (ADR-007).
 - `spring-boot-maven-plugin` теперь и в `process-model`: `mvn package`
   строит fat-jar; для будущих потребителей «process-model как библиотека»
   используется `*.jar.original` (межмодульных потребителей пока нет —

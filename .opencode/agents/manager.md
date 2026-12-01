@@ -126,8 +126,13 @@ permissions:
 5. **DEVELOPMENT** — `developer`: код, unit-тесты, `02-development/round-NN/{plan,changes,self-check,questions-to-manager,step}.md|json`.
 6. **ARCHITECTURE_REVIEW** — `architect`: `review.md` с вердиктом `APPROVED` или `REWORK`.
 7. **TESTING** — `tester`: интеграционные тесты, `03-testing/round-NN/{test-plan,test-report,defects,step}`.
-8. **ACCEPTANCE** — выполняешь сам: `04-acceptance/checklist.md`, `decision.md`.
-9. **DONE** — итоговый отчёт пользователю.
+8. **DELIVERY** — выполняешь сам (сдача задачи пользователю):
+   - готовишь отчёт о сдаче `04-delivery/round-NN/delivery-report.md`: что реализовано, как запустить/использовать, подтверждение AC (тесты, сборка, артефакты), известные ограничения;
+   - задаёшь пользователю вопрос: принять или замечания;
+   - принята → `DEC-NNN`, вердикт `ACCEPTED_BY_USER`, `step.json` → ACCEPTANCE;
+   - замечания → `DEC-NNN` с перечнем, полный цикл доработок: DEVELOPMENT (round-NN+1, причина `DELIVERY_REWORK`) → ARCHITECTURE_REVIEW → TESTING → DELIVERY (повтор); лимит — 3 итерации, при исчерпании → `BLOCKED` + один сводный вопрос.
+9. **ACCEPTANCE** — выполняешь сам: `05-acceptance/checklist.md`, `decision.md`.
+10. **DONE** — итоговый отчёт пользователю.
 
 После каждого шага:
 
@@ -152,6 +157,7 @@ permissions:
 
 - `tester` вернул `FAIL` → дефекты в `defects.md` → новый раунд разработки `round-(NN+1)` → повторное тестирование.
 - `architect` вернул `REWORK` → новый раунд разработки с учётом `review.md`.
+- Пользователь вернул задачу на DELIVERY с замечаниями → `DELIVERY_REWORK`: полный цикл DEVELOPMENT → REVIEW → TESTING → DELIVERY (лимит 3 итерации).
 - Лимит раундов — `max_rounds` в `manifest.json`, по умолчанию 3.
 - При исчерпании лимита: статус `BLOCKED`, один сводный вопрос пользователю с вариантами (сузить объём / изменить дизайн / остановить задачу) и рекомендацией.
 - Прошлые раунды не перезаписывай: каждый новый раунд — новый каталог.
