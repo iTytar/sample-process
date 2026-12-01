@@ -1,0 +1,47 @@
+{
+  "task_id": "TASK-002",
+  "step": "02-development",
+  "round": 3,
+  "role": "developer",
+  "basis": "DELIVERY_REWORK (DEC-019, замечания пользователя к DELIVERY round-02, итерация 1/3)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "00-intake/decisions.md (DEC-019)",
+    "04-delivery/round-02/delivery-report.md (замечания)",
+    "01-architecture/design.md (ревизия 2)",
+    "02-development/round-02/changes.md",
+    "02-development/round-02/self-check.md",
+    "process-model/src/** (round-02)"
+  ],
+  "outputs": [
+    "02-development/round-03/plan.md",
+    "02-development/round-03/changes.md",
+    "02-development/round-03/self-check.md",
+    "02-development/round-03/questions-to-manager.md",
+    "02-development/round-03/step.json",
+    "process-model/src/main/java/net/tyt/process/model/TaskProperties.java",
+    "process-model/src/main/java/net/tyt/process/model/ModelApplication.java",
+    "process-model/src/main/java/net/tyt/process/model/service/TaskService.java",
+    "process-model/src/main/java/net/tyt/process/model/domain/Task.java",
+    "process-model/src/test/java/net/tyt/process/model/service/TaskServiceTest.java"
+  ],
+  "deleted": [
+    "process-model/src/main/java/net/tyt/process/model/config/TaskProperties.java",
+    "process-model/src/main/java/net/tyt/process/model/config/ClockConfiguration.java",
+    "process-model/src/main/java/net/tyt/process/model/config/ (каталог)",
+    "process-model/src/main/java/net/tyt/process/model/ModuleInfo.java",
+    "process-model/src/test/java/net/tyt/process/model/ModuleInfoTest.java",
+    "process-model/src/main/resources/.gitkeep",
+    "domain.Task: конструктор Task(String, Urgency, String) (NB-01, неиспользуемый)"
+  ],
+  "tasks_done": ["DEC-019.1", "DEC-019.2", "DEC-019.3"],
+  "build": {
+    "module_verify": "BUILD SUCCESS (26 unit: TaskServiceTest 15 + TaskDtoTest 6 + TaskStateDtoTest 5; 22 IT: TaskApiIT 21 + PersistenceIT 1)",
+    "root_verify": "BUILD SUCCESS (5 модулей)"
+  },
+  "deviations": [],
+  "open_questions": 0,
+  "open_question_ids": [],
+  "commit": "не выполнен (делает менеджер)"
+}

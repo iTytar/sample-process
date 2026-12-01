@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import net.tyt.process.model.config.TaskProperties;
+import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.domain.Urgency;
 import net.tyt.process.model.dto.Task;
 import net.tyt.process.model.dto.TaskState;

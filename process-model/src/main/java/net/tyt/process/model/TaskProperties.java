@@ -1,9 +1,9 @@
-package net.tyt.process.model.config;
+package net.tyt.process.model;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Свойства сервиса process-model (design.md §10.3).
+ * Свойства сервиса process-model (design.md §10.3; пакет — корневой, DEC-019).
  *
  * <p>Пример: {@code process-model.task.initial-state} (переопределяется
  * переменной окружения {@code PROCESS_MODEL_TASK_INITIAL_STATE}).

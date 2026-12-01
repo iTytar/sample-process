@@ -43,13 +43,6 @@ public class Task {
     }
 
     /**
-     * Создаёт задачу с системным временем создания {@link Instant#now()}.
-     */
-    public Task(String name, Urgency urgency, String assignee) {
-        this(name, urgency, assignee, Instant.now());
-    }
-
-    /**
      * Создаёт задачу с явным системным временем создания (передаёт
      * сервис из инжектированного {@code Clock}, design.md §9).
      */
