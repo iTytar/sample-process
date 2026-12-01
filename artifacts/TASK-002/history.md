@@ -164,7 +164,11 @@
 
 ## 2026-12-01T08:40:00Z — 04-delivery round-02 (сдача)
 - Роль: manager
-- Статус: IN_PROGRESS, итерация сдачи 1/3
-- Файлы: 04-delivery/round-02/delivery-report.md
-- Комментарий: задача сдана пользователю (что реализовано, как запустить,
-  AC 6/6, ограничения). Ожидается ответ: принято / замечания.
+- Статус: DONE, вердикт: DELIVERY_REWORK, итерация сдачи 1/3
+- Файлы: 04-delivery/round-02/{delivery-report,step}
+- Вопросы: замечания пользователя → DEC-019: (1) убрать пакет config
+  (TaskProperties → корневой пакет, бин Clock → ModelApplication);
+  (2) удалить ModuleInfo (+ModuleInfoTest); (3) аудит исходного кода на
+  ненужные классы.
+- Комментарий: полный цикл доработок — development round-03 →
+  architecture_review → testing → delivery (итерация 2/3).

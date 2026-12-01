@@ -1,0 +1,21 @@
+{
+  "task_id": "TASK-002",
+  "step": "04-delivery",
+  "round": 2,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "DELIVERY_REWORK",
+  "inputs": [
+    "03-testing/round-02/test-report.md",
+    "01-architecture/review.md",
+    "01-architecture/design.md (ревизия 2)",
+    "00-intake/decisions.md"
+  ],
+  "outputs": [
+    "04-delivery/round-02/delivery-report.md",
+    "04-delivery/round-02/step.json"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-01T08:40:00Z",
+  "finished_at": "2026-12-01T09:00:00Z"
+}
