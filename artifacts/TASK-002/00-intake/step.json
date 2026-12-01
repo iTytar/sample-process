@@ -1,0 +1,23 @@
+{
+  "task_id": "TASK-002",
+  "step": "00-intake",
+  "round": 1,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "READY_FOR_ARCHITECTURE",
+  "inputs": [
+    "AGENTS.md",
+    "skill:project-rules",
+    "skill:project-rules/references/stacks/java-spring.md",
+    "artifacts/TASK-001/manifest.json",
+    "artifacts/TASK-001/00-intake/requirements.md"
+  ],
+  "outputs": [
+    "00-intake/requirements.md",
+    "00-intake/questions.md",
+    "00-intake/decisions.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-01T00:00:00Z",
+  "finished_at": "2026-12-01T00:30:00Z"
+}
