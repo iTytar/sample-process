@@ -50,3 +50,14 @@
   персистентность подтверждена (tasks.mv.db остался), data/ в .gitignore.
   Менеджер проверил step.json, application.yml, TaskController, TaskService.
   Дальше — ARCHITECTURE_REVIEW.
+
+## 2026-12-01T05:00:00Z — остановка по команде пользователя
+- Роль: manager
+- Статус: BLOCKED (pause), текущий шаг: architecture_review
+- Комментарий: пользователь командой «останови процесс» остановил выполнение.
+  Архитектору отправлена команда остановить review (исполнена, файлы не
+  создавались). Предварительно (без вердикта) расхождений с дизайном кроме
+  подтверждённых DEC-011/DEC-012 и зафиксированных в changes.md не обнаружено.
+  review.md/step.json не написаны. Прогресс сохраняется: intake/architecture/
+  development passed, код и артефакты закоммичены (b3d6965). Возобновление —
+  с шага ARCHITECTURE_REVIEW (`/resume TASK-002`).
