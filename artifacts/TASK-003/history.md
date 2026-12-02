@@ -242,3 +242,19 @@
 - Замечания: 0 blocker, 0 major, 3 minor (основное — устаревший IT).
 - Изменено: review.md (создан), step.json (вердикт APPROVED).
 - Комментарий: review APPROVED. Дальше — TESTING (обновление IT под 4 события).
+
+## 2026-12-03 — 03-testing (round-02) — PASS
+- Роль: tester
+- Статус: DONE, вердикт: **PASS**
+- Актуализирован `ProcessLifecycleEventsIT` под гибрид (4 события): порядок
+  STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED; CloudEvents-контракт AC-05
+  (specversion/id/source/datacontenttype/data), неизменный processInstanceId,
+  taskId: node-null / task-not-null (сверено с id завершаемой user-task).
+- Сборка: `./mvnw -B -pl process-engine verify` → BUILD SUCCESS (surefire 28/28,
+  failsafe 4/4); корневой `./mvnw -B verify` → BUILD SUCCESS (все 5 модулей).
+- Покрытие AC: **6/6** (AC-01..AC-06). Дефектов (blocker/major/minor) — нет.
+  DEF-001/002 (round-01) закрыты.
+- Неблокирующие наблюдения: Q-TEST-01 (ModuleInfo в process-engine — не подтвердилось,
+  класс удалён; относится к другим модулям), Q-TEST-02 (устаревшие комментарии —
+  информ.).
+- Комментарий: TESTING PASS. Дальше — DELIVERY.
