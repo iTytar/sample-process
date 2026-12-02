@@ -2,10 +2,11 @@
 
 - Роль: architect
 - Раунд: 01
-- Ревизия: 3 (2026-12-02, основание DEC-013)
+- Ревизия: 5 (2026-12-02, основание DEC-015/016/017 — пересмотр после Q-DEV-01/02/03)
 - Входы: `00-intake/requirements.md` (FR-01..FR-06, AC-01..AC-06, NFR-01..NFR-06),
-  `00-intake/decisions.md` (DEC-001..DEC-013),
+  `00-intake/decisions.md` (DEC-001..DEC-017),
   `00-intake/questions.md` (Q-MGR-01..05),
+  `02-development/round-01/questions-to-manager.md` (Q-DEV-01/02/03 — факты),
   `artifacts/TASK-001/01-architecture/design.md` (конвенции проекта, ADR-003/005 Boot 4.x),
   `artifacts/TASK-002/01-architecture/design.md` (ревизия 3 — эталон схемы пакетов/
   конвенций Spring Boot-сервиса: `@ConfigurationProperties`, DI конструктором,
@@ -19,49 +20,63 @@
 | Ревизия | Дата | Основание / суть |
 |---|---|---|
 | 1 | 2026-12-02 | Первичный дизайн: **standalone**-интеграция ядра Camunda 7.24 (`camunda-engine` + `camunda-engine-spring`), Boot 4.2.0, ADR-001 в статусе Proposed; вопросы Q-ARCH-01/02/03 менеджеру. |
-| 2 | 2026-12-02 | **Ревизия по результатам ARCHITECTURE_APPROVAL (итерация 1/3), основание DEC-010/011/012.** Переход на вариант **B**: подключение Camunda 7 через **`camunda-bpm-spring-boot-starter` (Camunda 7.24.0)** с **module-level downgrade** `process-engine` на Boot **4.0.x / Jackson 3.1.x** (переопределение BOM только в `process-engine`; остальные модули — на 4.2.0). Это отклонение от NFR-02 для модуля process-engine (DEC-010, ADR-001 → Accepted). Закреплены: REST — **202** (DEC-011, ADR-005), допуск `data.taskId = null` в EXITED (DEC-012, ADR-002). Разделы §0, §3.3, §4, §11, §13–§17 переработаны; §5, §9, §10, ADR-002/003/004 — без изменений по сути (см. примечания). |
-| 3 | 2026-12-02 | **Ревизия по результатам ARCHITECTURE_APPROVAL (итерация 1/3), основание DEC-013.** События переименованы: **ENTERED → STARTED**, **EXITED → COMPLETED**. Коснулось `type` CloudEvents (`com.tyt.process.task.started` / `.completed`), `data.eventType` (STARTED | COMPLETED), enum `TaskEvent`/слушателя и всех текстовых упоминаний («вход» = STARTED, «выход» = COMPLETED). Обновлены §2, §3.2, §9–§10, §12–§17, ADR-002/003, tasks.md, step.json. Остальная семантика (Boot-стартер Camunda 7.24, понижение до Boot 4.0.x, REST 202, `taskId` null) — без изменений. |
+| 2 | 2026-12-02 | **Ревизия по результатам ARCHITECTURE_APPROVAL (итерация 1/3), основание DEC-010/011/012.** Переход на вариант **B**: подключение Camunda 7 через **`camunda-bpm-spring-boot-starter` (Camunda 7.24.0)** с **module-level downgrade** `process-engine` на Boot **4.0.x / Jackson 3.1.x** (переопределение BOM только в `process-engine`; остальные модули — на 4.2.0). Закреплены: REST — **202** (DEC-011, ADR-005), допуск `data.taskId = null` в COMPLETED (DEC-012, ADR-002). |
+| 3 | 2026-12-02 | **Ревизия по результатам ARCHITECTURE_APPROVAL (итерация 1/3), основание DEC-013.** События переименованы: **ENTERED → STARTED**, **EXITED → COMPLETED**; `data.eventType` (STARTED \| COMPLETED), enum `TaskEvent`/слушателя и все текстовые упоминания. |
+| 4 | 2026-12-02 | **Ревизия по результатам ARCHITECTURE_APPROVAL (итерация 2/3), основание DEC-014.** Префикс события `type` исправлен **`com.tyt` → `net.tyt`**: `type` = **`net.tyt.process.task.started` / `.completed`**; `process-engine.kafka.type-prefix` = **`net.tyt.process.task`**. |
+| 5 | 2026-12-02 | **Ревизия после БЛОКЕРА round-01 DEVELOPMENT (Q-DEV-03 → DEC-017).** **Переход с Boot-стартера на STANDALONE-ядро** Camunda 7: `camunda-engine` + `camunda-engine-spring-6` (7.24.0), ручная конфигурация через `SpringProcessEngineConfiguration` в `config/ProcessEngineConfig`; Boot-стартер `camunda-bpm-spring-boot-starter` **отменяется** (его автоконфигурация 7.24.0 ссылается на `org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration` — класс, удалённый в Boot 4.0.x → контекст не стартует). Модуль остаётся на **Boot 4.0.x / Jackson 3.1.x**; BOM-понижение уточнено до `spring-boot-dependencies:4.0.4` (**DEC-015** — даёт jackson-bom 3.1.0 = Jackson 3.1.x). Внесено: §0, §3.2/§3.3, §4 (полностью), §4.3, §11.1/§11.2, §12.1/§12.2, §13–§17, ADR-001 (пересмотрен: вариант A → Accepted), tasks.md (T-01/T-02 переработаны), step.json. Прочее (STARTED/COMPLETED — DEC-013, префикс `net.tyt` — DEC-014, REST 202 — DEC-011, `taskId` null — DEC-012, Kafka — DEC-005/ADR-003) — без изменений по сути. |
 
 ---
 
-## 0. Ключевые факты по совместимости Camunda ↔ Spring Boot (проверено 2026-12-02) — вариант B / DEC-010
+## 0. Ключевые факты по совместимости Camunda ↔ Spring Boot (проверено 2026-12-02)
 
-Это сердце задачи. Ниже — проверенные по официальным источникам факты,
-на которых строится архитектурное решение (ADR-001 **Accepted**, вариант B).
+Это сердце задачи. Ниже — проверенные по официальным источникам и **фактам
+реализации (round-01, Q-DEV-01/02/03)** сведения, на которых строится решение
+(ADR-001 **Accepted**, вариант A — **standalone-ядро**; DEC-017).
 
 | Факт | Источник | Дата достоверности |
 |---|---|---|
 | `camunda-bpm-spring-boot-starter` (Camunda 7) — последний **community** релиз `7.24.0` (в ветке `7.24.1`); мир выложен на Maven Central. | Maven Central (`org.camunda.bpm.springboot`), форум Camunda | 2026-12 |
 | Camunda 7.24 LTS официально поддерживает **Spring Boot 3.5** и (после Environment Update Release, апрель 2026) **Spring Boot 4.0**. | docs.camunda.org/enterprise/announcement | 2026-12 |
+| **Фактическая несовместимость стартера с Boot 4.0.x (Q-DEV-03, проверено на реальном артефакте 7.24.0 из Maven Central):** `camunda-bpm-spring-boot-starter:7.24.0` содержит `CamundaBpmAutoConfiguration` с аннотацией `@AutoConfigureAfter(org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration.class)`. Класс `HibernateJpaAutoConfiguration` существует только в Boot 2.7.x/3.5.x; в **Boot 4.0.x** он **удалён** (JPA-автоконфигурация перенесена в `spring-boot-data-jpa` и переименована). Итог — `ClassNotFoundException`, контекст Boot-приложения **не стартует**. Официальная поддержка Boot 4.0 в стартере не означает его работоспособности на Boot 4.0.x: заявленная в ревизиях 2–4 «поддержка Boot 4.0» **не подтвердилась фактически**. | Аудит локальных артефактов/`dependency:tree` (Q-DEV-03) | 2026-12 |
 | **Поддержка Spring Boot 4.2 — только в «Environment Update Release – April 2027»** (план; на 2026-12-02 недоступно). | docs.camunda.org/enterprise/announcement | 2026-12 |
 | Community-форк CIB seven (совместим с Camunda 7): версия 3.0.0 поддерживает Boot 4.1 + Jackson 3.1.x; прямо сказано «Boot 4.2 и Jackson 3.2 не поддерживаются CIB seven 3.0… поддержка запланирована в 3.1». | docs.cibseven.org — Spring Boot Version Compatibility | 2026-12 |
 | Camunda 8/Zeebe (`io.camunda`, `camunda-spring-boot-4-starter` 8.10) — **распределённый** движок, не встраивается в jar (Q-MGR-01 выбрал встроенный; вариант отклонён). | docs.camunda.io | 2026-12 |
+| `spring-boot-dependencies:4.0.0` тянет **jackson-bom 3.0.2** (Jackson **3.0.x**, не 3.1.x) — противоречит цели «Jackson 3.1.x». **DEC-015:** BOM-понижение — **`spring-boot-dependencies:4.0.4`** (единственный патч линии 4.0.x, фактически дающий jackson-bom 3.1.0 = Jackson 3.1.x; spring-kafka 4.0.4). | Проверка содержимого BOM (Q-DEV-01) | 2026-12 |
+| В Jackson **3** (`tools.jackson`) класс `JsonProcessingException` удалён; `ObjectMapper.writeValueAsString(...)` объявляет `throws tools.jackson.core.JacksonException`. **DEC-016:** в `KafkaTaskEventPublisher` ловим `JacksonException` → `IllegalStateException` (замысел сохранён). | API Jackson 3 (Q-DEV-02) | 2026-12 |
+| **Module-level downgrade через `import` BOM переопределяет не все версии (аудит Q-DEV-03):** понизились `spring-framework` и `jackson-databind`, но `spring-boot` и `spring-kafka` **остались на 4.2.0** (унаследованные от `spring-boot-starter-parent` свойства `<spring-boot.version>`/`<spring-kafka.version>` разрешаются внутри импортированной BOM, перекрывая её версии). Это риск версионного разнобоя — зафиксировано в §16, решается аудитом `dependency:tree` и, при необходимости, явным переопределением версий в модульном pom. | `mvn dependency:tree` (Q-DEV-03) | 2026-12 |
 
-**Вывод (был в ревизии 1):** стартер `camunda-bpm-spring-boot-starter` 7.24.x
-**несовместим** с Boot **4.2.0** (официальная поддержка 4.2 — только с апреля
-2027). Поэтому напрашивалось standalone-ядро (`camunda-engine` +
-`camunda-engine-spring`), сохраняющее модуль на 4.2.0.
+**Вывод (ревизия 1):** стартер `camunda-bpm-spring-boot-starter` 7.24.x
+**несовместим** с Boot **4.2.0** (официальная поддержка 4.2 — только с апреля 2027).
+Поэтому напрашивалось standalone-ядро (`camunda-engine` + `camunda-engine-spring-6`).
 
-**Революция по DEC-010 (ревизия 2, решение пользователя на ARCHITECTURE_APPROVAL):**
-используем всё же **Boot-стартер** — то, что изначально требовал DEC-003
-(ответ Q-MGR-01). Для этого модуль `process-engine` **понижается до Boot 4.0.x /
-Jackson 3.1.x** (модульный даунгрейд BOM — **только** для `process-engine`;
-остальные модули остаются на Boot 4.2.0 / Jackson 3.2.x). Это **осознанное
-отклонение от NFR-02 (унаследованный Boot 4.2.0) для модуля `process-engine`**
-и фиксируется как DEC-010 / ADR-001 (Accepted).
+**Ревизия 2–4 (DEC-010):** пользователь выбрал вариант **B** — Boot-стартер
+`camunda-bpm-spring-boot-starter` c понижением модуля до Boot **4.0.x / Jackson 3.1.x**
+(module-level downgrade BOM только для `process-engine`; остальные модули — 4.2.0).
+ADR-001 переведён в Acceptt (вариант B).
 
-Итоговый стек `process-engine`:
-- Boot **4.0.x** (4.0.0), Spring Framework 6.2.x-линия, Jackson **3.1.x** (`tools.jackson`);
-- Camunda **7.24.0** через `camunda-bpm-spring-boot-starter` (автоконфигурация);
-- остальные модули (`process-model`, `process-gateway`, `process-ui`) — **Boot 4.2.0 / Jackson 3.2.x** (не изменяются).
+**Ревизия 5 (DEC-017, пересмотр после БЛОКЕРА Q-DEV-03):** фактическая проверка
+показала, что автоконфигурация Boot-стартера **7.24.0 несовместима с Boot 4.0.x**
+(ссылка на удалённый класс `HibernateJpaAutoConfiguration`) — контекст не стартует,
+AC-02 и нижележащий контур (AC-03/04/05/06) не выполняются. Пользователь (ответ на
+Q-DEV-03) выбрал **вариант A** — **переход на standalone-ядро**:
 
-### Как выполняется понижение версии (module-level downgrade, DEC-010)
+- подключается **`camunda-engine` + `camunda-engine-spring-6` (7.24.0)** (без
+  автоконфигурации стартера);
+- движок конфигурируется **вручную** через `SpringProcessEngineConfiguration`
+  в `config/ProcessEngineConfig` (`processEngineName=taskEngine`,
+  `databaseSchemaUpdate=true`, `history=HISTORY_AUDIT`, DataSource/TransactionManager);
+- **`camunda-bpm-spring-boot-starter` отменяется** (пересмотр DEC-010/ADR-001:
+  вариант B → A);
+- модуль остаётся на **Boot 4.0.x / Jackson 3.1.x** (DEC-010 сохраняется в части
+  версии), BOM-понижение — **`4.0.4`** (DEC-015).
+
+### Как выполняется понижение версии (module-level downgrade, DEC-010/DEC-015)
 
 Родитель `process-engine` — `process-parent` (наследует `spring-boot-starter-parent:4.2.0`);
 сменить `<parent>` на `spring-boot-starter-parent:4.0.x` **нельзя** (родитель уже
 `process-parent`, иначе модуль выпадает из реактора). Поэтому версии Boot для
-модуля переопределяются через **`import` BOM `spring-boot-dependencies:4.0.x`**
-в собственном `dependencyManagement` модульного pom (вариант B, описан в §3.3):
+модуля переопределяются через **`import` BOM `spring-boot-dependencies:4.0.4`**
+в собственном `dependencyManagement` модульного pom (вариант B, §3.3):
 
 ```xml
 <dependencyManagement>
@@ -69,7 +84,7 @@ Jackson 3.1.x** (модульный даунгрейд BOM — **только** 
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-dependencies</artifactId>
-      <version>4.0.0</version>
+      <version>4.0.4</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -77,14 +92,27 @@ Jackson 3.1.x** (модульный даунгрейд BOM — **только** 
 </dependencyManagement>
 ```
 
+> **DEC-015:** версия BOM уточнена с буквального `4.0.0` (из текста ревизий 2–4) на
+> `4.0.4` — единственный патч линии 4.0.x, фактически дающий требуемую цель
+> «Jackson 3.1.x» (jackson-bom 3.1.0), а не Jackson 3.0.x (как у `4.0.0`).
+
 Правило Maven: `dependencyManagement` в текущем (дочернем) pom **ближе**, чем
-унаследованный от родителя, поэтому версии из импортированной BOM 4.0.x
-**переопределяют** унаследованные 4.2.0 для совпадающих координат. Следствия:
+унаследованный от родителя, поэтому версии из импортированной BOM 4.0.4
+**переопределяют** унаследованные 4.2.0 для совпадающих координат. Ограничение
+(аудит Q-DEV-03): свойства `<spring-boot.version>`/`<spring-kafka.version>`,
+заданные в `spring-boot-starter-parent:4.2.0`, разрешаются **внутри** импортированной
+BOM и могут перекрыть её версии для этих координат — поэтому `spring-boot`/`spring-kafka`
+могут остаться на 4.2.0. Это риск версионного разнобоя (см. §16); на первом
+`dependency:tree` проверяем фактическую картину и, если нужно, задаём
+`<spring-boot.version>`/`<spring-kafka.version>`/`<version>` явно в модульном pom
+(через ADR-вопрос менеджеру, не «чинить молча»).
+
+Следствия (при успешном согласованном понижении):
 
 - все `spring-boot-*` зависимости и Jackson (3.1.x) приводятся к 4.0.x-линии;
 - `spring-boot-maven-plugin` (репак) управляется `pluginManagement` родителя (4.2.0)
   и формально остаётся 4.2.0 — для `repackage` Boot-приложения 4.0.x совместим,
-  но при расхождении может потребоваться явный `<version>4.0.0</version>` у плагина
+  но при расхождении может потребоваться явный `<version>4.0.4</version>` у плагина
   (см. риск §16 — проверяется на первом `./mvnw verify`).
 
 ### Риски разнобоя Boot в реакторе (см. §16, NFR-02a/AC-01)
@@ -95,17 +123,21 @@ Jackson 3.1.x** (модульный даунгрейд BOM — **только** 
   (DEC-006/ADR-004), поэтому версии Boot/Jackson **не смешиваются в одном
   classpath**, реактор собирается независимо по модулям. Риск остается в
   конфликтах транзитивов внутри `process-engine` (см. ниже).
+- **Неполнота import-BOM (Q-DEV-03)**: может оставить `spring-boot`/`spring-kafka`
+  на 4.2.0 — проверяется `dependency:tree`, при конфликте — явные версии (ADR-вопрос).
 - **Jackson 3.1 (engine) vs 3.2 (остальные)**: не пересекаются, т.к. нет общих
   зависимостей между модулями; опасность — только если какой-то общий артефакт
   (например, родительское `dependencyManagement` spring-cloud) попадёт в engine
   класс; у engine нет spring-cloud-зависимостей.
-- **Транзитивы стартера Camunda 7.24** (`netty`, `jackson`, `spring-boot`-скрытые
-  зависимости автоконфигурации) могут тянуть версии, конфликтующие с 4.0.x;
+- **Транзитивы ядра Camunda 7.24** (`camunda-engine-spring-6`, `camunda-commons`,
+  `mybatis`, `groovy` и др.) могут тянуть версии, конфликтующие с 4.0.x;
   решается `dependency:tree`-аудитом при T-01/T-02 и при необходимости явным
   `<version>`/`exclusions` (требует ADR-вопрос, не «чинить молча»).
-- **Формат конфигурации**: Boot-стартер Camunda ожидает свойства `camunda.bpm.*`
-  и читает стандартный `application.yml`/`application.properties` — у нас
-  `application.yml` (см. §11.1), конфликт формата исключён (см. §11).
+- **Совместимость `camunda-engine-spring-6` (Spring Framework 6) ↔ Spring-линия
+  Boot 4.0.x**: Boot 4.0.x построен на Spring Framework **7.0.x**; `camunda-engine-spring-6`
+  ориентировано на Spring **6**. Бинарная совместимость подлежит проверке на первом
+  же `dependency:tree`/smoke-тесте; при несовместимости — ADR-вопрос менеджеру
+  (не «чинить молча»), см. §16 и §17.
 
 ---
 
@@ -120,7 +152,8 @@ Camunda 7** (в том же JVM-процессе), который **публик
 в корне), Maven wrapper 3.9.16, groupId `net.tyt.process`, пакетная база
 `net.tyt.process.engine`. Специфика Boot 4.x (ADR-003 TASK-001): используется
 `spring-boot-starter-webmvc` (не deprecated `starter-web`), Spring Framework 7,
-JSON-стек — **Jackson 3** (`tools.jackson`).
+JSON-стек — **Jackson 3** (`tools.jackson`). **Отклонение для `process-engine`
+(DEC-010)**: модуль — на **Boot 4.0.x / Jackson 3.1.x** (см. §0).
 
 Поскольку `process-engine` — **сервис, а не библиотека**, он наследует схему
 «Boot-приложение + REST + наблюдаемость», аналогичную `process-model`
@@ -142,9 +175,11 @@ JSON-стек — **Jackson 3** (`tools.jackson`).
 
 - `process-engine` как Spring Boot-приложение (pom, main class, `application.yml`,
   `spring-boot-maven-plugin` + `repackage`);
-- встроенный движок Camunda 7.24 (ядро + Spring-интеграция) с собственным
-  H2-хранилищем схемы движка;
-- минимальный `.bpmn` (один user-task) и его автодеплой при старте;
+- встроенный движок Camunda 7.24 — **standalone-ядро** (`camunda-engine` +
+  `camunda-engine-spring-6`) с ручной конфигурацией (`config/ProcessEngineConfig`) и
+  собственным H2-хранилищем схемы движка;
+- минимальный `.bpmn` (один user-task) и его деплой при старте
+  (`config/EngineDeployer` через `RepositoryService`);
 - механизм публикации STARTED/COMPLETED как CloudEvents-сообщений в топик `task-events`;
 - KafkaTemplate-продюсер (spring-kafka, autoconfiguration Boot) + контракт
   для IT на embedded-брокере (`@EmbeddedKafka`, spring-kafka-test);
@@ -159,9 +194,9 @@ JSON-стек — **Jackson 3** (`tools.jackson`).
   (NFR-03); реальный брокер — отдельный (DEV_OPS/деплой);
 - маршрутизация через `process-gateway` — **межмодульных зависимостей не создаём**
   (DEC-005/DEC-006): `process-engine` остаётся независимым со своим REST;
-- Camunda Cockpit/Tasklist Webapp, Camunda REST API (`camunda-bpm-spring-boot-starter-rest`),
-  Camunda-консоль — не подключаем (минимальный движок);
-- миграции схемы движка (Camunda сам создаёт схему через `databaseSchemaUpdate`).
+- Camunda Cockpit/Tasklist Webapp, Camunda REST API, Camunda-консоль — не подключаем
+  (минимальный движок; standalone-ядро не тянет Webapp-автоконфигурацию);
+- миграции схемы движка (Camunda сам создаёт схему через `databaseSchemaUpdate=true`).
 
 ## 3. Архитектура и структура модуля `process-engine`
 
@@ -179,10 +214,11 @@ process-engine/src/main/java/net/tyt/process/engine
 ├── EngineApplication.java          # @SpringBootApplication
 │                                   # @EnableConfigurationProperties(EngineProperties.class)
 ├── EngineProperties.java           # @ConfigurationProperties("process-engine") — только kafka.*
-│                                   # (параметры движка — в camunda.bpm.*, §4.2)
+│                                   # (параметры движка — в ProcessEngineConfig, §4.2)
 ├── config/
-│   └── (не требуется: движок конфигурируется автоконфигурацией camunda-bpm-spring-boot-starter
-│          через camunda.bpm.*; автодеплой *.bpmn — встроенный деплой стартера, §4.3)
+│   ├── ProcessEngineConfig.java    # @Configuration: SpringProcessEngineConfiguration (standalone-ядро, §4.1/§4.2)
+│   │                               # бины ProcessEngine/RepositoryService/RuntimeService/TaskService/HistoryService
+│   └── EngineDeployer.java         # ApplicationRunner: деплой bpmn/*.bpmn через RepositoryService (§4.3)
 ├── controller/
 │   └── ProcessController.java      # POST /api/v1/processes/{processKey}/start (§7)
 ├── service/
@@ -209,6 +245,11 @@ process-engine/src/main/java/net/tyt/process/engine
 работает через собственные объекты `DelegateExecution` — это не домен модуля).
 Валидация входа — Bean Validation; DI через конструктор (NFR-06).
 
+> **Ключевое изменение ревизии 5:** **`config/` теперь обязателен** — при
+> standalone-интеграции (DEC-017) движок конфигурируется вручную
+> (`ProcessEngineConfig`), а `.bpmn` деплоится явно (`EngineDeployer`). В
+> ревизиях 2–4 `config/` был помечен «не требуется» (автоконфигурация стартера).
+
 Замечание (аудит скелета, аналогично TASK-002 ревизия 3): `ModuleInfo.java` и
 `ModuleInfoTest.java` (скелет TASK-001) **удаляются** — идентификатор модуля в
 логике движка не используется (T-08). `service/package-info.java` (плейсхолдер)
@@ -216,34 +257,37 @@ process-engine/src/main/java/net/tyt/process/engine
 
 ### 3.3 Зависимости модуля (все версии — из BOM/без явного `<version>`; ВНИМАНИЕ — версии BOM 4.0.x, см. §0)
 
-> **Ключевое отличие ревизии 2:** модуль `process-engine` собирается на **Boot 4.0.x /
-> Jackson 3.1.x** (понижение через `import` BOM `spring-boot-dependencies:4.0.0`, §0/DEC-010).
-> Все `spring-boot-*`, `spring-kafka`, `h2` — версии из этой (переопределённой) BOM.
-> **Camunda подключается Boot-стартером** (DEC-003/DEC-010), а не standalone-ядром.
+> **Ключевое отличие ревизии 5:** модуль `process-engine` собирается на **Boot 4.0.x /
+> Jackson 3.1.x** (понижение через `import` BOM `spring-boot-dependencies:4.0.4`, §0/DEC-010/DEC-015).
+> **Camunda подключается standalone-ядром** — `camunda-engine` + `camunda-engine-spring-6`
+> (7.24.0), **без** Boot-стартера `camunda-bpm-spring-boot-starter` (DEC-017).
 
 | Зависимость | scope | Назначение |
 |---|---|---|
 | `org.springframework.boot:spring-boot-starter-webmvc` | compile | REST API (MVC/Tomcat; Boot 4 — ADR-003 TASK-001) |
-| `org.springframework.boot:spring-boot-starter-jdbc` | compile | `DataSource` (H2) + `PlatformTransactionManager` для движка Camunda (передаётся стартеру) |
+| `org.springframework.boot:spring-boot-starter-jdbc` | compile | `DataSource` (H2) + `PlatformTransactionManager` — передаются в `SpringProcessEngineConfiguration` (§4.2) |
 | `org.springframework.boot:spring-boot-starter-validation` | compile | Bean Validation (`@Valid`, `@NotBlank`) |
 | `org.springframework.boot:spring-boot-starter-actuator` | compile | health/info (наблюдаемость, §11) |
-| `org.camunda.bpm.springboot:camunda-bpm-spring-boot-starter:7.24.0` | compile | **Boot-стартер Camunda 7** (автоконфигурация движка; версия явно, не из BOM, §0) |
+| `org.camunda.bpm:camunda-engine:7.24.0` | compile | **Ядро Camunda 7** (ProcessEngineConfiguration, ProcessEngine, service-API; версия явно, не из BOM, §0) |
+| `org.camunda.bpm:camunda-engine-spring-6:7.24.0` | compile | **Spring-интеграция ядра** (`SpringProcessEngineConfiguration` для Spring Framework 6-линии, Boot 4.0.x; версия явно) — **замена** стартера (DEC-017) |
 | `com.h2database:h2` | runtime | файловое хранилище движка (ход/история Camunda, §6) |
 | `org.springframework.kafka:spring-kafka` | compile | `KafkaTemplate`, автоконфигурация Boot (продюсер, §8) |
 | `org.springframework.kafka:spring-kafka-test` | test | `@EmbeddedKafka`/`@EmbeddedKafkaBroker` (NFR-03) |
 | `org.springframework.boot:spring-boot-starter-test` | test | JUnit 5 + AssertJ + Mockito |
 
-> Версия Camunda задана явно (`7.24.0`) — в BOM проекта её нет (это не Spring/Cloud
-> артефакт). Фиксируем как `camunda.version=7.24.0` в `<properties>` модульного pom.
-> `camunda-bpm-spring-boot-starter` транзитивно тянет `camunda-engine`,
-> `camunda-bpm-spring-boot-autoconfigure`, `spring-context`/`spring-tx` и др. —
-> версии приводятся к 4.0.x-линии через переопределённую BOM (при конфликте
-> транзитивов — `exclusions`, не «чинить молча», ADR-вопрос менеджеру).
+> Версия Camunda задана явно (`7.24.0`) в `<properties>` (`camunda.version=7.24.0`) —
+> в BOM проекта её нет (это не Spring/Cloud артефакт). **Boot-стартер
+> `camunda-bpm-spring-boot-starter` (и его автоконфигурация) НЕ подключается**
+> (DEC-017) — его автоконфигурация 7.24.0 ссылается на класс, удалённый в Boot 4.0.x,
+> из-за чего контекст не стартует (см. §0, Q-DEV-03). Ядро + `camunda-engine-spring-6`
+> подключаются напрямую. Транзитивы (`camunda-commons`, `mybatis`, `groovy` и др.)
+> приводятся к 4.0.x-линии через переопределённую BOM (при конфликте — `exclusions`,
+> не «чинить молча», ADR-вопрос менеджеру).
 
-### Механизм понижения версии в `process-engine/pom.xml` (DEC-010, §0)
+### Механизм понижения версии в `process-engine/pom.xml` (DEC-010/DEC-015, §0)
 
 Родитель остаётся `process-parent` (чтобы модуль не выпал из реактора),
-Поэтому в `process-engine/pom.xml`:
+поэтому в `process-engine/pom.xml`:
 
 ```xml
 <properties>
@@ -253,11 +297,11 @@ process-engine/src/main/java/net/tyt/process/engine
 
 <dependencyManagement>
   <dependencies>
-    <!-- IMPORT: переопределяет унаследованный от process-parent Boot 4.2.0 -> 4.0.0 -->
+    <!-- IMPORT: переопределяет унаследованный от process-parent Boot 4.2.0 -> 4.0.4 (Dec-015) -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-dependencies</artifactId>
-      <version>4.0.0</version>
+      <version>4.0.4</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -267,65 +311,137 @@ process-engine/src/main/java/net/tyt/process/engine
 
 > Импортированная BOM в собственном `dependencyManagement` **ближе** к модулю, чем
 > унаследованная от родителя — Maven отдаёт ей приоритет для совпадающих координат.
-> Это и есть корректный механизм module-level downgrade (вариант B, DEC-010).
-> Побочное: `spring-boot-maven-plugin` версии 4.2.0 (из `pluginManagement` родителя)
-> продолжает выполнять `repackage` — для Boot 4.0.x приложения работает, но при
-> расхождении фиксируем `<version>4.0.0</version>` у плагина (риск §16).
+> Это и есть корректный механизм module-level downgrade. Побочное: `spring-boot-maven-plugin`
+> версии 4.2.0 (из `pluginManagement` родителя) продолжает выполнять `repackage` —
+> для Boot 4.0.x приложения работает, но при расхождении фиксируем
+> `<version>4.0.4</version>` у плагина (риск §16). Ограничение import-BOM по
+> `spring-boot`/`spring-kafka` — см. §0 (Q-DEV-03, §16).
 
 `spring-boot-maven-plugin` (execution `repackage` уже в pluginManagement
 starter-parent — не дублируем, как TASK-002 §3).
 
-## 4. Встроенный движок Camunda 7 — через Boot-стартер (ADR-001 Accepted, вариант B; FR-01, AC-02)
+## 4. Встроенный движок Camunda 7 — standalone-ядро (`camunda-engine` + `camunda-engine-spring-6`, ADR-001 Accepted, вариант A; FR-01, AC-02)
 
-### 4.1 Boot-стартер вместо standalone-конфигурации
+### 4.1 Standalone-интеграция ядра вместо Boot-стартера (DEC-017)
 
-Из §0 (ревизия 2, DEC-010): подключён **`camunda-bpm-spring-boot-starter` (7.24.0)**,
-который **автоконфигурирует** движок Camunda в Spring-контексте. Собственный
-`config/ProcessEngineConfig` с ручным `SpringProcessEngineConfiguration` **не
-нужен** и **не создаётся**: движок (`ProcessEngine`), `RepositoryService`,
-`RuntimeService`, `TaskService`, `HistoryService` и DataSource/TransactionManager-
-интеграцию создаёт автоконфигурация стартера на основе стандартных Spring-бинов
-`spring-boot-starter-jdbc` и свойств `camunda.bpm.*`. Camunda честно встраивается
-в Spring-транзакции.
+Из §0 (ревизия 5, DEC-017): **Boot-стартер `camunda-bpm-spring-boot-starter`
+отменён** — его автоконфигурация 7.24.0 ссылается на `HibernateJpaAutoConfiguration`
+(класс, удалённый в Boot 4.0.x) и контекст не стартует (Q-DEV-03). Вместо него
+подключено **standalone-ядро**: `camunda-engine` + `camunda-engine-spring-6` (7.24.0).
 
-### 4.2 Конфигурация движка через `camunda.bpm.*` (в `application.yml`, §11.1)
+Движок конфигурируется **вручную** в `config/ProcessEngineConfig.java` через
+`SpringProcessEngineConfiguration` (Spring-интеграция ядра) и стандартные Spring-бины
+`DataSource`/`PlatformTransactionManager` (из `spring-boot-starter-jdbc`). Никакой
+автоконфигурации Camunda нет — движок, `RepositoryService`, `RuntimeService`,
+`TaskService`, `HistoryService` создаются и регистрируются как бины самим
+конфигом и доступны для DI в `service/`, `listener/`, `controller/`.
 
-```yaml
-camunda:
-  bpm:
-    process-engine-name: taskEngine
-    database-schema-update: true
-    history: audit          # HISTORY_AUDIT
-    jdbc-max-active-connections: 10
+```java
+@Configuration
+public class ProcessEngineConfig {
+
+    @Bean
+    public SpringProcessEngineConfiguration springProcessEngineConfiguration(
+            DataSource dataSource, PlatformTransactionManager transactionManager) {
+        SpringProcessEngineConfiguration cfg = new SpringProcessEngineConfiguration();
+        cfg.setProcessEngineName("taskEngine");                 // §4.2
+        cfg.setDataSource(dataSource);
+        cfg.setTransactionManager(transactionManager);
+        cfg.setDatabaseSchemaUpdate(ProcessEngineConfiguration.DB_SCHEMA_UPDATE_TRUE);
+        cfg.setHistory(ProcessEngineConfiguration.HISTORY_AUDIT);
+        cfg.setJdbcMaxActiveConnections(10);
+        // примечание: автодеплой bpmn здесь НЕ делаем — его берёт EngineDeployer (§4.3)
+        return cfg;
+    }
+
+    @Bean
+    public ProcessEngine processEngine(SpringProcessEngineConfiguration cfg) {
+        return cfg.buildProcessEngine();
+    }
+
+    @Bean
+    public RepositoryService repositoryService(ProcessEngine processEngine) {
+        return processEngine.getRepositoryService();
+    }
+    @Bean
+    public RuntimeService runtimeService(ProcessEngine processEngine) {
+        return processEngine.getRuntimeService();
+    }
+    @Bean
+    public TaskService taskService(ProcessEngine processEngine) {
+        return processEngine.getTaskService();
+    }
+    @Bean
+    public HistoryService historyService(ProcessEngine processEngine) {
+        return processEngine.getHistoryService();
+    }
+}
 ```
 
-- `database-schema-update: true` — Camunda создаёт/обновляет собственную схему
-  (`ACT_*`) при старте (для локального/тестового H2 корректно; для прод-БД —
-  `false` + ручные миграции, вне scope).
-- `history: audit` — включается история аудита уровня audit (нужна для задачи и
-  для доступа к Camunda task/history из слушателя/IT).
-- `process-engine-name: taskEngine` — имя движка (по умолчанию `default`).
+- `SpringProcessEngineConfiguration` наследует `ProcessEngineConfiguration` — это
+  «родной» для Spring интеграционный путь ядра (то же, что использует стартер из
+  коробки), но **без** Boot-автоконфигурации/`spring.factories`, ломающейся на
+  Boot 4.0.x. Контекст стартует, движок строится вручную (`buildProcessEngine`).
 - DataSource/`PlatformTransactionManager` — стандартные бины `spring-boot-starter-jdbc`
-  (H2 + `DataSourceTransactionManager`); стартер использует их автоматически.
-  Отдельный `JdbcMaxActiveConnections`-джоб/пул — управляется Boot через
-  HikariCP, при необходимости — свойства `spring.datasource.hikari.*`.
+  (H2 + `DataSourceTransactionManager`); их передаём в конфигурацию явно. Пулом
+  соединений управляет Boot (HikariCP), при необходимости — `spring.datasource.hikari.*`.
+- `camunda-engine-spring-6` тянет `spring-context`, `spring-tx` и др. — версии
+  приводятся к 4.0.x-линии через переопределённую BOM (§3.3).
 
-Стартер **не требует** ядра `camunda-engine` + `camunda-engine-spring` по
-отдельности — всё приходит транзитивно с автоконфигурацией (см. §3.3).
+### 4.2 Конфигурация движка (в Java-конфиге, НЕ в `camunda.bpm.*`)
+
+Параметры движка — **в `config/ProcessEngineConfig`** (Java-конфиг), а не в
+`camunda.bpm.*` в `application.yml` (свойства стартера при standalone-ядре смысла
+не имеют и не читаются):
+
+| Параметр | Значение | Смысл |
+|---|---|---|
+| `processEngineName` | `taskEngine` | имя движка (по умолчанию `default`) |
+| `databaseSchemaUpdate` | `DB_SCHEMA_UPDATE_TRUE` | Camunda создаёт/обновляет собственную схему (`ACT_*`) при старте (для локального/тестового H2 корректно; для прод-БД — `false` + ручные миграции, вне scope) |
+| `history` | `HISTORY_AUDIT` | включается история аудита уровня audit (нужна для задачи и доступа к Camunda task/history из слушателя/IT) |
+| `jdbcMaxActiveConnections` | `10` | пул соединений движка |
+| `dataSource` / `transactionManager` | стандартные Spring-бины | интеграция ядра в Spring-транзакции |
+
+Опционально параметры можно вынести в наш `@ConfigurationProperties`
+(`process-engine.engine.*`), но в рамках задачи фиксируем значения в Java-конфиге
+(минимальность, §2); при необходимости расширяем `EngineProperties` без россыпи
+`@Value` (NFR-06). Значения конфигурации движка **не** попадают в `application.yml`
+(см. §11.1).
 
 ### 4.3 Автодеплой `.bpmn`
 
-Boot-стартер Camunda **автоматически деплоит** BPMN-ресурсы, попадающие под
-встроенный паттерн ресурсов (по умолчанию `classpath*:**/*.bpmn`); при
-необходимости уточняется свойством `camunda.bpm.deployment-resource-pattern`.
-Поэтому отдельный `config/EngineDeployer.java` (**ApplicationRunner**) **не требуется** —
-его роль выполняет встроенный механизм деплоя стартера. Вариант по-прежнему
-допускает явный `@Configuration`-деплой через `RepositoryService` (если нужно
-строгое управление именем деплоя/duplicate-filtering), но на объём задачи
-пользуемся дефолтной автоконфигурацией (минимальность, §2). Либо:
-- положить `bpmn/sample-process.bpmn` в `classpath:/processes/**`
-  (дефолтный путь автодеплоя),
-- либо задать `camunda.bpm.deployment-resource-pattern: classpath*:bpmn/*.bpmn`.
+При standalone-ядре встроенного деплоя Boot-стартера **нет** — деплой `.bpmn`
+выполняем **явно** через `RepositoryService` в конфиге: `config/EngineDeployer.java`
+(реализация `ApplicationRunner`), который при старте контекста создаёт деплой
+ресурса `bpmn/sample-process.bpmn` (с `addClasspathResource` и `deploy()`),
+с фильтрацией дубликатов (повторный деплой по имени ресурса/кэш-ключу — идемпотентно).
+
+```java
+@Component
+public class EngineDeployer implements ApplicationRunner {
+    private final RepositoryService repositoryService;
+    public EngineDeployer(RepositoryService repositoryService) { this.repositoryService = repositoryService; }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        DeploymentBuilder deployment = repositoryService.createDeployment()
+                .name("sample-process-deployment")
+                .addClasspathResource("bpmn/sample-process.bpmn")
+                .enableDuplicateFiltering();       // идемпотентный деплой
+        deployment.deploy();
+    }
+}
+```
+
+Деплой выполняется **при старте контекста** (после создания `RepositoryService`
+в `ProcessEngineConfig`; якорная зависимость от `SpringProcessEngineConfiguration`)
+— это обеспечивает AC-02 (движок поднимается) и AC-06 (запуск процесса из IT,
+когда `sampleProcess` уже задеплоен). Альтернатива — `setDeploymentResources(
+"classpath*:bpmn/*.bpmn")` прямо в `SpringProcessEngineConfiguration` (деплой
+внутри `buildProcessEngine`); принимаем явный `EngineDeployer` как более
+контролируемый (имя деплоя, duplicate-filtering) и лёгкий в тестировании
+(T-02). Паттерн ресурса `classpath*:bpmn/*.bpmn` всегда соответствует
+`src/main/resources/bpmn/`.
 
 Деплой при старте (AC-02: движок поднимается; AC-06: запуск процесса из IT).
 
@@ -360,11 +476,9 @@ Boot-стартер Camunda **автоматически деплоит** BPMN-�
   стандартный способ внедрить DI в слушатель без `new` (NFR-06).
 - `@{...}` бин зарегистрирован в контексте как `taskEventPublishingListener`
   (имя бина по умолчанию = имя класса с маленькой буквы).
-- Автодеплой файла `bpmn/sample-process.bpmn` при старте — **встроенным деплоем
-  Boot-стартера** (`camunda.bpm.deployment-resource-pattern`, дефолт
-  `classpath*:**/*.bpmn`; при использовании каталога `bpmn/` — задать паттерн
-  `classpath*:bpmn/*.bpmn`), см. §4.3. Отдельный `EngineDeployer`/`ApplicationRunner`
-  **не требуется** (AC-02, AC-06).
+- Деплой файла `bpmn/sample-process.bpmn` при старте — **явный `config/EngineDeployer`**
+  через `RepositoryService` (см. §4.3; встроенного деплоя стартера при standalone-ядре
+  нет). Отдельный ресурс-паттерн не требуется — `addClasspathResource` + `deploy()`.
 
 ## 6. Хранилище движка (H2) и транзакционные границы
 
@@ -376,13 +490,14 @@ Boot-стартер Camunda **автоматически деплоит** BPMN-�
   требование NFR-03 касается Kafka (без внешнего брокера), для БД in-memory
   достаточно и не создаёт мусор на машине разработчика.
 - Консоль H2 не включается.
-- Camunda-схема (`ACT_*`) создаётся движком при старте (`databaseSchemaUpdate=true`);
-  это **не** миграции приложения (не через `ddl-auto` JPA — JPA в engine не
+- Camunda-схема (`ACT_*`) создаётся движком при старте (`databaseSchemaUpdate=true`,
+  §4.2); это **не** миграции приложения (не через `ddl-auto` JPA — JPA в engine не
   подключаем, только `spring-boot-starter-jdbc`).
 - Транзакционные границы: запуск процесса и прохождение task-узла выполняются
-  в транзакции Spring, управляемой `PlatformTransactionManager`; слушатель
-  публикует событие **в рамках потока выполнения движка** (см. §9 про
-  опасность потери события при откате — решение в ADR-002).
+  в транзакции Spring, управляемой `PlatformTransactionManager` (передан в
+  `SpringProcessEngineConfiguration`, §4.1); слушатель публикует событие **в рамках
+  потока выполнения движка** (см. §9 про опасность потери события при откате —
+  решение в ADR-002).
 
 ## 7. REST-контракт (порт 8082) — запуск процесса
 
@@ -390,7 +505,7 @@ Boot-стартер Camunda **автоматически деплоит** BPMN-�
 
 | # | Метод | Путь | Описание | Успех | Ошибки |
 |---|---|---|---|---|---|
-| 1 | POST | `/api/v1/processes/{processKey}/start` | Запустить процесс по ключу (деклой `.bpmn` §5). `processKey` — путь (напр. `sampleProcess`) | **202** `Accepted`, тело `StartProcessResponse` (`processInstanceId`) | 400 (пустой/null `processKey`), 404 (процесс не найден), 500 |
+| 1 | POST | `/api/v1/processes/{processKey}/start` | Запустить процесс по ключу (деплой `.bpmn` §5). `processKey` — путь (напр. `sampleProcess`) | **202** `Accepted`, тело `StartProcessResponse` (`processInstanceId`) | 400 (пустой/null `processKey`), 404 (процесс не найден), 500 |
 
 Код ответа — **202 Accepted** (`processInstanceId` в теле): запуск процесса —
 событие «принято к исполнению», продолжение выполнения двигается движком
@@ -434,7 +549,8 @@ TASK-002 §7.3** (единый формат, `fields` для 400, без сте�
   T-07/E); `KafkaTemplate` создаётся **лениво**, подключение к брокеру при
   старте не требуется — smoke-тест обходится без брокера (NFR-03).
 
-`kafka/KafkaTaskEventPublisher.java` (фрагмент):
+`kafka/KafkaTaskEventPublisher.java` (фрагмент; **правка DEC-016** — `JacksonException`
+вместо `JsonProcessingException`):
 
 ```java
 @Service
@@ -455,7 +571,7 @@ public class KafkaTaskEventPublisher implements TaskEventPublisher {
         try {
             String json = objectMapper.writeValueAsString(ce);
             kafkaTemplate.send(props.getKafka().getTopic(), id, json);
-        } catch (JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {   // Jackson 3 (DEC-016)
             throw new IllegalStateException("Не удалось сериализовать CloudEvent", e);
         }
     }
@@ -497,7 +613,7 @@ FR-03/AC-05). В Kafka передаём **structured**-представлени�
   "specversion": "1.0",
   "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
   "source": "process-engine",
-  "type": "com.tyt.process.task.started",
+  "type": "net.tyt.process.task.started",
   "subject": "01a2b3c4-...-uuid:sampleTask",
   "time": "2026-12-02T10:15:30.123Z",
   "datacontenttype": "application/json",
@@ -516,7 +632,7 @@ FR-03/AC-05). В Kafka передаём **structured**-представлени�
 | `specversion` | DEC-008 | `"1.0"` |
 | `id` | DEC-008 | `UUID.randomUUID()` |
 | `source` | DEC-009 | `process-engine` (из `EngineProperties.kafka.source`) |
-| `type` | DEC-008/DEC-013 | `com.tyt.process.task.started` / `com.tyt.process.task.completed` (из `EngineProperties.kafka.typePrefix`) |
+| `type` | DEC-008/DEC-014 | `net.tyt.process.task.started` / `net.tyt.process.task.completed` (из `EngineProperties.kafka.typePrefix`) |
 | `subject` | DEC-009 | `processInstanceId:taskDefinitionKey` |
 | `time` | с | `Instant` ISO-8601 UTC (вход: момент узла) |
 | `datacontenttype` | DEC-008 | `application/json` |
@@ -649,18 +765,11 @@ spring:
 server:
   port: 8082                     # предложено в задании; конфликт с 8081(модель)/8080(gateway) исключён
 
-camunda:
-  bpm:
-    process-engine-name: taskEngine
-    database-schema-update: true
-    history: audit               # HISTORY_AUDIT (нужен для задачи и IT)
-    jdbc-max-active-connections: 10
-
 process-engine:
   kafka:
     topic: task-events
     source: process-engine
-    type-prefix: com.tyt.process.task
+    type-prefix: net.tyt.process.task
 
 management:
   endpoints:
@@ -670,21 +779,22 @@ management:
 ```
 
 `EngineProperties` (`@ConfigurationProperties("process-engine")`, в корневом
-пакете, как TASK-002 ревизия 3): теперь содержит только вложенный **`Kafka`**
-(`topic`, `source`, `type-prefix`); параметры движка (`process-engine-name`,
-`database-schema-update`, `history`, `jdbc-max-active-connections`) **переехали
-в собственные свойства Boot-стартера `camunda.bpm.*`** (не в наш
-`@ConfigurationProperties`). Значения по умолчанию — в коде; россыпи `@Value` не
-используем (NFR-06). Секретов нет (NFR-04). Переопределение при запуске —
-стандартные переменные Boot (`SERVER_PORT`, `SPRING_KAFKA_BOOTSTRAP_SERVERS`,
-`SPRING_DATASOURCE_URL`, `PROCESS_ENGINE_KAFKA_TOPIC`, `CAMUNDA_BPM_*`...).
+пакете, как TASK-002 ревизия 3): теперь содержит **только** вложенный **`Kafka`**
+(`topic`, `source`, `type-prefix`). Параметры движка (`process-engine-name`,
+`database-schema-update`, `history`, `jdbc-max-active-connections`) в `application.yml`
+**отсутствуют** — они заданы в `config/ProcessEngineConfig` (Java-конфиг, §4.2);
+в ревизиях 2–4 они были в `camunda.bpm.*` (свойства Boot-стартера), при
+standalone-ядре **блок `camunda.bpm.*` удалён** (свойства стартера не читаются).
 
-> **Формат конфигурации (важно для Boot-стартера):** стартер Camunda читает
-> свойства `camunda.bpm.*` из стандартного внешнего конфига Spring Boot
-> (`application.yml` / `application.properties`). У нас используется
-> `application.yml` — конфликтов формата нет. Транзитивно стартер тянет свои
-> `spring.factories`/автоконфигурацию, которые регистрируются только при
-> наличии зависимостей Boot — это согласуется с переопределённой BOM 4.0.x.
+Значения по умолчанию — в коде; россыпи `@Value` не используем (NFR-06). Секретов
+нет (NFR-04). Переопределение при запуске — стандартные переменные Boot
+(`SERVER_PORT`, `SPRING_KAFKA_BOOTSTRAP_SERVERS`, `SPRING_DATASOURCE_URL`,
+`PROCESS_ENGINE_KAFKA_TOPIC`...).
+
+> **Актуально для ревизии 5:** конфигурация движка больше **не** через
+> `camunda.bpm.*` и **не** через Boot-автоконфигурацию стартера — блок этого
+> свойства удалён из `application.yml`. Движок настраивается Java-конфигом
+> `ProcessEngineConfig` (см. §4.1/§4.2).
 
 ### 11.2 Тестовый профиль (зона разработчика)
 
@@ -699,16 +809,17 @@ spring:
     password: ""
   kafka:
     bootstrap-servers: localhost:9092   # KafkaTemplate ленив; подключение при старте не происходит
-camunda:
-  bpm:
-    database-schema-update: true
-    history: audit
 process-engine:
   kafka:
     topic: task-events
     source: process-engine
-    type-prefix: com.tyt.process.task
+    type-prefix: net.tyt.process.task
 ```
+
+> Блок `camunda.bpm.*` удалён (standalone-ядро, §4.2). Настройки движка
+> (`database-schema-update=true`, `history=audit`) — в `ProcessEngineConfig` и на
+> оба профиля распространяются из Java-конфига; для тестов **не** требуют
+> отдельного Spring-профиля, т.к. заданы кодом.
 
 ### 11.3 Наблюдаемость (NFR)
 
@@ -725,25 +836,27 @@ process-engine:
 | Тест | Что проверяет |
 |---|---|
 | `CloudEventTest` | `CloudEvent.of(...)`: `specversion="1.0"`, `type` = `...started`/`...completed`, `source="process-engine"`, `subject` = `pi:task`, `datacontenttype=application/json`, `id` — UUID; `data` зеркально (FR-03, AC-05). |
-| `KafkaTaskEventPublisherTest` | mock `KafkaTemplate`: `send(topic, processInstanceId, json)`; json парсится обратно в CloudEvents-объект с нужными полями; `JsonProcessingException` → `IllegalStateException`. |
+| `KafkaTaskEventPublisherTest` | mock `KafkaTemplate`: `send(topic, processInstanceId, json)`; json парсится обратно в CloudEvents-объект с нужными полями; `JacksonException` → `IllegalStateException` (**правка DEC-016**). |
 | `TaskEventPublishingListenerTest` | mock `DelegateExecution` (`getEventName`): `start` → publish(STARTED), `end` → publish(COMPLETED), иные события → без публикации; `payload` содержит `processInstanceId`/`taskDefinitionKey`. |
 | `ProcessServiceTest` | mock `RuntimeService`: возврат `processInstanceId`; `processKey` пустой → `IllegalArgumentException`; нет определения → `ProcessNotFoundException`. |
 | `ProcessControllerTest` | MockMvc + mock `ProcessService`: `POST /.../start` → 202 + `processInstanceId`; пустой `processKey` → 400 (через `GlobalExceptionHandler`). |
-| `EngineApplication` smoke (`EngineApplicationTests.contextLoads`) | `@SpringBootTest` + `@ActiveProfiles("test")` — контекст стартует, движок Camunda инициализируется (AC-02), `KafkaTemplate` создаётся без брокера (NFR-03). |
+| `EngineApplication` smoke (`EngineApplicationTests.contextLoads`) | `@SpringBootTest` + `@ActiveProfiles("test")` — контекст стартует, **движок Camunda инициализируется через `ProcessEngineConfig` (standalone)** (AC-02), `KafkaTemplate` создаётся без брокера (NFR-03). |
 
 ### 12.2 Интеграционные тесты (контракт для тестировщика, failsafe, `*IT.java`)
 
 Механизмы (зона тестировщика): `@SpringBootTest(webEnvironment=RANDOM_PORT)` +
 `@EmbeddedKafka(partitions=1, topics="task-events")`, тестовый профиль (§11.2),
-`KafkaTestUtils`/`@EmbeddedKafkaBroker` для консумера. БД — in-memory H2.
+`KafkaTestUtils`/`@EmbeddedKafkaBroker` для консумера. БД — in-memory H2. Движок
+конфигурируется standalone-конфигом `ProcessEngineConfig` (те же бины, что в
+боевом контексте; `application-test.yml` без `camunda.bpm.*`).
 
 Контракты сценариев:
 
 - AC-03/AC-04/AC-05: старт процесса `POST /api/v1/processes/sampleProcess/start`
   → завершить user-task (`taskService.createTaskQuery().processInstanceId(pi).singleResult()`
   затем `taskService.complete(taskId)`); потребить из топика `task-events`:
-  **два** сообщения — сначала `type=com.tyt.process.task.started`
-  (`eventType=STARTED`), затем `type=com.tyt.process.task.completed`
+  **два** сообщения — сначала `type=net.tyt.process.task.started`
+  (`eventType=STARTED`), затем `type=net.tyt.process.task.completed`
   (`eventType=COMPLETED`); у каждого проверить CloudEvents-контракт AC-05
   (`specversion=1.0`, `id` — UUID, `source=process-engine`,
   `datacontenttype=application/json`, `data` содержит `processInstanceId`,
@@ -763,11 +876,11 @@ process-engine:
 | NFR | Механизм |
 |---|---|
 | NFR-01 (`mvn -B verify` зелёный) | T-08 (корневой `verify`), IT — failsafe (настроен в TASK-001); unit в surefire |
-| NFR-02 (Java 21, Boot 4.2.0) | **Отклонение для `process-engine` (DEC-010):** модуль на Boot **4.0.x / Jackson 3.1.x** (понижение через `import` BOM `spring-boot-dependencies:4.0.0`, §0/§3.3). Остальные модули — на **4.2.0** (не изменены). Аналогия — ADR-001 (Accepted). |
+| NFR-02 (Java 21, Boot 4.2.0) | **Отклонение для `process-engine` (DEC-010):** модуль на Boot **4.0.x / Jackson 3.1.x** (понижение через `import` BOM `spring-boot-dependencies:4.0.4` — **DEC-015**, §0/§3.3). Остальные модули — на **4.2.0** (не изменены). Аналогия — ADR-001 (Accepted). |
 | NFR-02a (корневой `./mvnw -B verify` — целостность реактора при разнице Boot) | §0, ADR-001, ADR-004: модули независимы (нет межмодульных `net.tyt.process`), версии не смешиваются; T-08 проверяет корневой `verify`; риск разнобоя — см. §16 |
 | NFR-03 (тесты без внешнего брокера) | Kafka — `@EmbeddedKafka` (spring-kafka-test); smoke-контекст — ленивый `KafkaTemplate` без брокера |
 | NFR-04 (нет секретов) | пустой пароль локального H2; `data/` в `.gitignore`; лог без PII |
-| NFR-05 (совместимость Camunda ↔ выбранная версия Boot `process-engine` 4.0.x, Camunda 7.24) | **ADR-001 (Accepted)** — подтверждено: Camunda 7.24 поддерживает Boot 4.0; понижение `process-engine` (DEC-010); smoke-тест AC-02 подтверждает старт движка |
+| NFR-05 (совместимость Camunda ↔ выбранная версия Boot `process-engine` 4.0.x, Camunda 7.24) | **ADR-001 (Accepted), вариант A (standalone-ядро, DEC-017):** движок подключается через `camunda-engine` + `camunda-engine-spring-6` и конфигурируется вручную — **без** Boot-автоконфигурации стартера, которая на Boot 4.0.x не стартует (Q-DEV-03). Совместимость взаимодействия standalone-ядра ↔ Boot 4.0.x подтверждается smoke-тестом AC-02 (T-02/T-08); отдельно проверяется совместимость `camunda-engine-spring-6` (линия Spring 6) ↔ Spring-линия Boot 4.0.x (риск §16). Понижение `process-engine` — DEC-010, BOM `4.0.4` — DEC-015 |
 | NFR-06 (правила стека) | DI конструктором, Bean Validation, `@ConfigurationProperties` (EngineProperties для `process-engine.kafka.*`), транзакции на сервисе, `ApiError`/`@RestControllerAdvice`, без `@Value` |
 
 ## 14. Трассировка требований
@@ -782,21 +895,22 @@ process-engine:
 | FR-06 (минимальный bpmn + REST) | §5, §7 | T-03, T-07 |
 | NFR-01..NFR-06 | §13 | T-01..T-08 |
 | AC-01 | §13 (NFR-01), §0 (NFR-02a) | T-08; финал — TESTING |
-| AC-02 (движок стартует) | §4, §12.1 (smoke) | T-02, T-08 |
+| AC-02 (движок стартует) | §4, §4.3, §12.1 (smoke, standalone) | T-02, T-08 |
 | AC-03 (событие на входе) | §9, §12.2 (IT) | T-03..T-06; IT — тестировщик |
 | AC-04 (событие на выходе) | §9, §12.2 (IT) | T-03..T-06; IT — тестировщик |
 | AC-05 (формат CloudEvents) | §9.2, §12.1–12.2 | T-06; IT — тестировщик |
 | AC-06 (REST + сборка) | §7, §12.2 (IT) | T-07; IT — тестировщик |
 
-> Ревизия 2: трассировка FR-05/NFR-02a дополнена деталями module-level downgrade
-> (§0, §3.3, ADR-001 Accepted); AC-05 — с учетом DEC-012 (`taskId` null в COMPLETED)
-> и DEC-013 (типы `started`/`completed`, eventType `STARTED`/`COMPLETED`).
+> Ревизия 5: трассировка FR-01/NFR-05/AC-02 актуализирована под standalone-ядро
+> (ADE-017): AC-02 проверяется через `ProcessEngineConfig`, NFR-05 — через
+> ручную интеграцию ядра (без стартера). DEC-015 (BOM 4.0.4) и DEC-016
+> (`JacksonException`) отражены в §0, §13 (NFR-02/NFR-05), §12.1 (T-05/T-06).
 
 ## 15. ADR
 
 | ADR | Тема | Статус |
 |---|---|---|
-| ADR-001 | Camunda 7 через Boot-стартер (`camunda-bpm-spring-boot-starter` 7.24.0) + понижение `process-engine` до Boot 4.0.x / Jackson 3.1.x (module-level downgrade, DEC-010); отклонение от NFR-02 | **Accepted** |
+| ADR-001 | **Camunda 7 через standalone-ядро** (`camunda-engine` + `camunda-engine-spring-6` 7.24.0) с ручной конфигурацией `SpringProcessEngineConfiguration` в `config/ProcessEngineConfig`; модуль `process-engine` на Boot **4.0.x / Jackson 3.1.x** (module-level downgrade, DEC-010/DEC-015); **отклонение от NFR-02** | **Accepted** (пересмотрен, DEC-017) |
 | ADR-002 | Механизм публикации — ExecutionListener (`start`/`end` → STARTED/COMPLETED, DEC-013) вместо TaskListener/BPMN-event; `data.taskId` — null в COMPLETED (DEC-012) | принято |
 | ADR-003 | Kafka-продюсер (KafkaTemplate, ключ=processInstanceId) + embedded-брокер для тестов (`@EmbeddedKafka`) | принято |
 | ADR-004 | Независимость `process-engine` от `process-model` (DEC-006) | принято |
@@ -807,26 +921,39 @@ process-engine:
 | Риск | Влияние | Снижение |
 |---|---|---|
 | **Разнобой версий Boot в реакторе**: `process-engine` на Boot 4.0.x, остальные (включая `process-parent`) на 4.2.0 (NFR-02a/AC-01, DEC-010) | Риск несогласованности версий транзитивов реактора; корневой `./mvnw -B verify` может упасть при пересечении BOM | Модули независимы (нет межмодульных `net.tyt.process`, ADR-004) → версии Boot/Jackson не смешиваются в одном classpath. Сборка идёт по модулям; `process-engine` собирается отдельно на 4.0.x. Проверка — T-08 корневой `verify` + `mvn dependency:tree` на первом же раунде. Если реактор «не переваривает» разнобой — вопрос менеджеру (не «чинить молча»). |
-| **Spring Boot-стартер Camunda тянет транзитивы**, конфликтующие с BOM 4.0.x (netty, jackson, скрытые spring-зависимости автоконфигурации) | Версии могут поехать; автоконфигурация может не примениться | `mvn dependency:tree`-аудит при T-01/T-02; при конфликте — явные `exclusions`/`<version>` (требует ADR-примечания/вопроса менеджеру, не «чинить молча»); smoke-тест AC-02 (T-02/T-08) выявляет на первом `verify`. |
-| **Jackson 3.1 (engine, Boot 4.0) vs 3.2 (остальные, Boot 4.2)** | Если какой-то артефакт с Jackson попадёт в общий classpath — конфликт десериализации | Общего classpath между модулями нет (ADR-004); в `process-engine` Jackson 3.1.x (из переопределённой BOM). Сериализация `Instant` в 3.1 — см. строку ниже. Проверяется `dependency:tree` и сборкой. |
-| **`spring-boot-maven-plugin` (repackage) версии 4.2.0** (из `pluginManagement` родителя) применяется к приложению 4.0.x | Возможна несовместимость репака Boot-приложения 4.0.x | Если `repackage`/запуск jar не поднимает контекст — явно зафиксировать `<version>4.0.0</version>` у плагина в `process-engine/pom.xml` (риск, проверяется T-01/T-08). |
-| **Формат конфигурации стартера**: `camunda.bpm.*` ожидается в стандартном `application.yml`/`application.properties` | Если использовать `application.properties` там, где ждём `yml` — настройки не применятся | У нас везде `application.yml` (Main и тестовый профиль §11.1/11.2) — конфликт формата исключён; зафиксировано в §11.1. |
-| **Camunda 7.24 поддержка Boot 4.0 — актуальна только на 4.0.x**, при обновлении `process-parent` до нового Boot может «уехать» совместимость | Потенциальные ограничения при апгрейде родителя | Зафиксировано в ADR-001 (Accepted): стек `process-engine` зафиксирован на 4.0.x независимо от остальных; при миграции родителя — пересмотр ADR. |
-| Idempотентность/потеря событий при откате транзакции (слушатель публикует «в потоке» движка) | Событие может «улететь» при откате после слушателя | ADR-002: принимаем «в потоке» (простой сценарий, без ролбэков после узла); outbox/Transactional Outbox — **вне scope**; в IT — только happy-path. |
+| **Неполнота import-BOM (Q-DEV-03)**: `spring-boot`/`spring-kafka` могут остаться на 4.2.0 (свойства `<spring-boot.version>`/`<spring-kafka.version>` из стартер-parent:4.2.0 перекрывают импортированную BOM) | Смешанный класс-путь (Boot 4.2.0 / Spring 7.0.x / Jackson 3.1.x), нецельный стек 4.0.x | `mvn dependency:tree` при T-01; при расхождении — явные `<spring-boot.version>`/`<spring-kafka.version>` или `<version>` в модульном pom (требует ADR-примечания/вопроса менеджеру, не «чинить молча»). Обязательно проверить на первом `verify`. |
+| **Транзитивы ядра Camunda 7.24** (`camunda-engine-spring-6`, `camunda-commons`, `mybatis`, `groovy`...) конфликтуют с BOM 4.0.x | Версии могут поехать; движок может не подняться | `mvn dependency:tree`-аудит при T-01/T-02; при конфликте — явные `exclusions`/`<version>` (требует ADR-примечания/вопроса менеджеру, не «чинить молча»); smoke-тест AC-02 (T-02/T-08) выявляет на первом `verify`. |
+| **Несовместимость `camunda-engine-spring-6` (линия Spring Framework 6) ↔ Spring-линия Boot 4.0.x** (Boot 4.0.x построен на Spring 7.0.x) | Бинарная несовместимость Spring-интеграции ядра; движок не стартует или падает в рантайме | Проверить на первом же `dependency:tree`/smoke (T-02): какая версия Spring Framework резолвится для `camunda-engine-spring-6`. При несовместимости — ADR-вопрос менеджеру (варианты: явное выравнивание Spring-версий, `camunda-engine` + собственная Spring-инициализация, иная интеграция) — не «чинить молча». |
+| **Jackson 3.1 (engine, Boot 4.0) vs 3.2 (остальные, Boot 4.2)** | Если какой-то артефакт с Jackson попадёт в общий classpath — конфликт десериализации | Общего classpath между модулями нет (ADR-004); в `process-engine` Jackson 3.1.x (из переопределённой BOM 4.0.4 — DEC-015). Сериализация `Instant` в 3.1 — см. строку ниже. Проверяется `dependency:tree` и сборкой. |
+| **`spring-boot-maven-plugin` (repackage) версии 4.2.0** (из `pluginManagement` родителя) применяется к приложению 4.0.x | Возможна несовместимость репака Boot-приложения 4.0.x | Если `repackage`/запуск jar не поднимает контекст — явно зафиксировать `<version>4.0.4</version>` у плагина в `process-engine/pom.xml` (риск, проверяется T-01/T-08). |
+| **Сбой ручной конфигурации движка (standalone)**: неверные бины `SpringProcessEngineConfiguration`, потеря интеграции в Spring-транзакции | Движок не поднимается / не участвует в транзакциях сервиса | Конфигурация в `config/ProcessEngineConfig` строго по §4.1 (DataSource/TransactionManager явно, `buildProcessEngine`, регистрация service-бинов); smoke-тест AC-02 (T-02) + unit/IT; расхождения — вопрос менеджеру. |
+| **Потеря/идемпотентность событий при откате транзакции** (слушатель публикует «в потоке» движка) | Событие может «улететь» при откате после слушателя | ADR-002: принимаем «в потоке» (простой сценарий, без ролбэков после узла); outbox/Transactional Outbox — **вне scope**; в IT — только happy-path. |
 | `taskId` в слушателе `end` может быть недоступен (задача уже снята) | `data.taskId` = null в COMPLETED | **DEC-012:** допускаем `null` в COMPLETED (и не-null в STARTED); закреплено в §9.2, §10, §12.2; unit/IT проверяют соответственно. |
+| Каталог `bpmn/sample-process.bpmn` не попадает под деплой | `sampleProcess` не задеплоен → 404 на `POST .../start` и нет событий | `config/EngineDeployer` деплоит явно (`addClasspathResource("bpmn/sample-process.bpmn")`, `enableDuplicateFiltering`, §4.3); IT AC-06 проверяет 202 + запуск, smoke AC-02 — движок поднялся. |
 | Порт 8082 занят | Не влияет на сборку (AC без ручного запуска) | `SERVER_PORT` (§11.1) |
 | Camunda 7 CE после 7.24 больше не развивается (EOL); поддержка Boot 4.0 — фиксированная версия; далее — апрель 2027 | Долгосрочная зависимость от замороженного C7 | Задокументировано в ADR-001; путь миграции — Camunda 8/CIB seven 3.1 или апгрейд до Boot-поддерживаемого окружения (отдельное решение). |
 | Jackson 3 (`tools.jackson`) сериализация `Instant` в CloudEvents (в т.ч. Jackson 3.1 в `process-engine`) | Формат времени отличается от ISO-8601 `Z` | В `CloudEvent`/`TaskEventPayload` поля `Instant`; Jackson 3 c `JavaTimeModule` + запись `Z` (настройка `spring.jackson`/`@JsonFormat`, как ADR-003 TASK-002); unit/IT проверяют ISO-8601 UTC. |
 
 ## 17. Открытые вопросы (см. `questions-to-manager.md`)
 
-- **Q-ARCH-01** → **ЗАКРЫТ (DEC-010)**: выбран вариант B (Boot-стартер + понижение `process-engine` до 4.0.x).
+- **Q-ARCH-01** → **ЗАКРЫТ (DEC-010)**: понижение `process-engine` до Boot 4.0.x / Jackson 3.1.x.
 - **Q-ARCH-02** → **ЗАКРЫТ (DEC-011)**: `POST .../start` → **202**.
 - **Q-ARCH-03** → **ЗАКРЫТ (DEC-012)**: `data.taskId` в COMPLETED допускает `null`.
 - **Q-ARCH-04** → **ЗАКРЫТ (DEC-013, правка пользователя)**: события переименованы
-  **ENTERED → STARTED**, **EXITED → COMPLETED**; `type` = `com.tyt.process.task.started`
-  / `.completed`; `data.eventType` = `STARTED` | `COMPLETED` (внесено в ревизию 3).
+  **ENTERED → STARTED**, **EXITED → COMPLETED**; `type` = `net.tyt.process.task.started`
+  / `.completed` (префикс `net.tyt` — **правка DEC-014**, ревизия 4); `data.eventType` =
+  `STARTED` | `COMPLETED` (внесено в ревизию 3).
+- **Q-ARCH-05** → **ЗАКРЫТ (DEC-014)**: префикс `type` — `net.tyt.process.task`.
+- **Q-DEV-01** → **ЗАКРЫТ (DEC-015)**: BOM-понижение — `spring-boot-dependencies:4.0.4`.
+- **Q-DEV-02** → **ЗАКРЫТ (DEC-016)**: Ловим `tools.jackson.core.JacksonException`.
 
-**Новых открытых вопросов нет.** Возможные вопросы при выявлении конфликтов на
-сборке (transitive/BOM/plugin-версии) разработчик фиксирует в
-`questions-to-manager.md` (не «чинить молча», паттерн round-01 TASK-002).
+**Открытый вопрос менеджеру — Q-ARCH-06** (контекст и варианты — в
+`questions-to-manager.md`): **совместимость `camunda-engine-spring-6` (линия Spring
+Framework 6) ↔ Spring-линия Boot 4.0.x (Spring Framework 7.0.x)**. Потенциальный
+риск бинарной несовместимости standalone-интеграции ядра (DEC-017) с базовой
+версией Spring, на которую переводится модуль (Boot 4.0.x). Блокирует ли — зависит
+от фактического резолва версий Spring Framework для `camunda-engine-spring-6` на
+`dependency:tree`/smoke (T-02); варианты — A) выровнять Spring-версии/проверить
+совместимость, B) `camunda-engine` + собственная Spring-инициализация без
+`camunda-engine-spring-6`, C) прочее решение. Рекомендация — проверить на первом
+`dependency:tree`/smoke (T-02) и, при реальной несовместимости, оформить ADR-вопрос.

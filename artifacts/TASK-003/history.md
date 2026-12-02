@@ -60,4 +60,75 @@
   tasks.md, step.json (revision 3), questions-to-manager (Q-ARCH-04 закрыт).
 - Оставшиеся ENTERED/EXITED — только исторические ссылки в журнале ревизий.
 - Комментарий: ревизия 3 готова. Дальше — ARCHITECTURE_APPROVAL (повторное
-  согласование ревизии 3 с пользователем, итерация 1/3).
+  согласование ревизии 3 с пользователем).
+
+## 2026-12-02T11:30:00Z — 01-architecture (ревизия 4, DEC-014)
+- Роль: architect (ревизия 4) + manager (approval.md)
+- Статус: DONE, вердикт: READY_FOR_DEVELOPMENT (ревизия 4)
+- Правка пользователя (DEC-014, итерация 2/3): префикс события `type` исправлен
+  `com.tyt` → `net.tyt` — `type` = `net.tyt.process.task.started` / `.completed`;
+  `process-engine.kafka.type-prefix` = `net.tyt.process.task`.
+- Изменено: design.md ревизия 4, ADR-002/003, tasks.md, step.json (revision 4),
+  questions-to-manager (Q-ARCH-05 закрыт); intake: decisions.md (DEC-014),
+  requirements.md (AC-05 → net.tyt). Формат `type = typePrefix+"."+typeSuffix()`
+  не меняется — меняется только значение префикса.
+- Комментарий: ревизия 4 готова. Дальше — ARCHITECTURE_APPROVAL (итерация 3/3).
+
+## 2026-12-02T11:30:00Z — 01-architecture (ARCHITECTURE_APPROVAL, утверждено)
+- Роль: manager
+- Статус: APPROVED, вердикт: **APPROVED_BY_USER**
+- Ответ пользователя (итерация 3/3): «Согласовать, к разработке».
+- Решение: дизайн ревизии 4 (ADR-001..005, DEC-010..014) утверждён без изменений;
+  DEC-014 подтверждено. approval.md создан (APPROVED_BY_USER); step.json — вердикт
+  APPROVED_BY_USER.
+- Комментарий: согласование пройдено (лимит итераций 3 использован). Дальше —
+  DEVELOPMENT (round-01).
+- Git-коммит: не выполнен — команда `shell` (git commit) отклонена правами
+  пользователя; файлы записаны на диск (`artifacts/TASK-003/**`). Требуется ручной
+  коммит пользователем (`git add artifacts/TASK-003 && git commit -m "TASK-003: 01-architecture APPROVAL round-01"`).
+
+## 2026-12-02 — 02-development (round-01) — возврат: BLOCKED (Q-DEV-03)
+- Роль: developer
+- Статус: BLOCKED, вердикт: REWORK_BLOCKED_WITH_QUESTIONS
+- Реализованы T-01/03/04/05/06/07 + unit-тесты (19 зелёные); T-02/T-08 (движок,
+  smoke-контекст) — НЕ работают: `camunda-bpm-spring-boot-starter:7.24.0` несовместим
+  с Boot 4.0.x (автоконфигурация ссылается на удалённый в Boot 4.0.x
+  `org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration` →
+  ClassNotFoundException; контекст не стартует). `./mvnw -B verify` → FAILURE.
+- Вопросы: Q-DEV-01 (BOM 4.0.4 ради Jackson 3.1.x → DEC-015), Q-DEV-02
+  (JacksonException вместо JsonProcessingException → DEC-016), **Q-DEV-03 (БЛОКЕР)**.
+- Решение пользователя по Q-DEV-03: **вариант A — standalone-ядро** (camunda-engine +
+  camunda-engine-spring-6, ручная конфигурация). Зафиксировано как DEC-017.
+- Комментарий: возврат на ARCHITECTURE (ревизия 5) для переработки standalone-интеграции.
+
+## 2026-12-02 — 01-architecture (ревизия 5, DEC-017)
+- Роль: architect (ревизия 5) + manager (manifest/history)
+- Статус: DONE, вердикт: READY_FOR_DEVELOPMENT (ревизия 5)
+- Основание: DEC-015/016/017. Переход на standalone-ядро `camunda-engine` +
+  `camunda-engine-spring-6` (7.24.0), ручная конфигурация через
+  `config/ProcessEngineConfig` (`SpringProcessEngineConfiguration`,
+  `processEngineName=taskEngine`, `databaseSchemaUpdate=true`,
+  `history=HISTORY_AUDIT`), явный деплой `.bpmn` через `config/EngineDeployer`
+  (ApplicationRunner). Убраны camunda.bpm.* и автоконфигурация стартера; BOM-понижение
+  4.0.4; ADR-001 пересмотрен (вариант A → Accepted).
+- Изменено: design.md (рев 5), adr/ADR-001.md, tasks.md (рев 5), step.json (revision 5),
+  questions-to-manager (добавлен Q-ARCH-06).
+- Открытый вопрос: Q-ARCH-06 — совместимость camunda-engine-spring-6 ↔ Spring-линия
+  Boot 4.0.x (Spring 7.0.x); не блокирует, проверяется в T-01/T-02.
+- Комментарий: ревизия 5 готова. Дальше — повторное согласование с пользователем.
+
+## 2026-12-02 — 01-architecture (ARCHITECTURE_APPROVAL, ревизия 5 утверждена)
+- Роль: manager
+- Статус: APPROVED, вердикт: **APPROVED_BY_USER** (ревизия 5)
+- Анализ перехода на Camunda 8/Zeebe: отклонён (распределённый движок, не встраивается
+  в jar — противоречит FR-01/DEC-003; не снимает Boot-совместимость; добавляет внешнюю
+  инфраструктуру Zeebe/Operate/Tasklist/Testcontainers).
+- Ответ пользователя: **вариант A — standalone Camunda 7** (camunda-engine +
+  camunda-engine-spring-6, ручная конфигурация ProcessEngineConfig + EngineDeployer);
+  модуль на Boot 4.0.x/Jackson 3.1.x (BOM 4.0.4 — DEC-015).
+- Обновлено: approval.md (ревизия 5 APPROVED_BY_USER), step.json (revision 5, вердикт
+  APPROVED_BY_USER), manifest (design_revision 5), history.
+- Остаточный риск Q-ARCH-06 (совместимость standalone-ядра ↔ Spring-линия Boot 4.0.x) —
+  проверка в T-01/T-02.
+- Комментарий: разработка подтверждена. Дальше — DEVELOPMENT (доработка round-01 по
+  ревизии 5).
