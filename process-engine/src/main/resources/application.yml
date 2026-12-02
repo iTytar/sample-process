@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: process-engine
+  datasource:
+    url: jdbc:h2:file:./data/h2/engine;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""                 # локальное файловое H2, секретов нет (NFR-04)
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+
+server:
+  port: 8082                     # DEC-007 (конфликт с 8081 (модель)/8080 (gateway) исключён)
+
+# Параметры движка Camunda задаются в config/ProcessEngineConfig (Java-конфиг,
+# standalone-ядро, DEC-017, design.md §4.2) — блок camunda.bpm.* НЕ используется
+# (свойства Boot-стартера при standalone-ядре не читаются).
+
+process-engine:
+  kafka:
+    topic: task-events
+    source: process-engine
+    type-prefix: net.tyt.process.task   # DEC-014 (приведение к groupId проекта)
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

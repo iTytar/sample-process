@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn">
+  <process id="sampleProcess" name="Sample process (task event audit)" isExecutable="true"
+           camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="sampleTask"/>
+    <userTask id="sampleTask" name="Sample user task" camunda:assignee="demo">
+      <extensionElements>
+        <camunda:executionListener event="start" delegateExpression="${taskEventPublishingListener}"/>
+        <camunda:executionListener event="end" delegateExpression="${taskEventPublishingListener}"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="flow2" sourceRef="sampleTask" targetRef="endEvent"/>
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

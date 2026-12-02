@@ -15,13 +15,147 @@
   <packaging>jar</packaging>
 
   <name>process-engine</name>
-  <description>Скелет модуля движка процессов (TASK-001)</description>
+  <description>Сервис движка процессов: встроенный Camunda 7, CloudEvents-события в Kafka (task-events) при входе/выходе из task-узла, REST-запуск процесса (порт 8082) (TASK-003)</description>
+
+  <properties>
+    <java.version>21</java.version>
+    <!-- Camunda 7 не входит в Spring/Cloud BOM — версия задаётся явно (ADR-001, DEC-003/DEC-010). -->
+    <camunda.version>7.24.0</camunda.version>
+    <!-- DEC-010/DEC-015: модуль process-engine собирается на Boot 4.0.x / Jackson 3.1.x.
+         Поскольку spring-boot-starter-parent:4.2.0 (родитель) управляет версиями spring-boot-*
+         через свойства, явно фиксируем линию 4.0.4 (иначе импорт BOM 4.0.4 из модульного
+         dependencyManagement не переопределяет spring-boot-*/spring-kafka — они остаются 4.2.0,
+         что даёт разнобой версий, §16). -->
+    <spring-boot.version>4.0.4</spring-boot.version>
+    <spring-kafka.version>4.0.4</spring-kafka.version>
+  </properties>
+  <!-- ADR-001 (DEC-010): module-level downgrade — модуль process-engine собирается на
+       Boot 4.0.x / Jackson 3.1.x (Camunda 7.24 поддерживает Boot 4.0, но не 4.2).
+       Родитель остаётся process-parent (4.2.0); версии переопределяются import-ом BOM
+       spring-boot-dependencies из собственного dependencyManagement (ближе в иерархии ->
+       переопределяет унаследованные 4.2.0 для совпадающих координат).
+       ПРИМЕЧАНИЕ (Q-DEV-01): в design §0/§3.3 указан BOM 4.0.0, но он тянет Jackson 3.0.2
+       (3.0.x), что противоречит зафиксированной цели «Jackson 3.1.x». Взят минимальный
+       патч Boot 4.0.x, дающий Jackson 3.1.0 — spring-boot-dependencies:4.0.4. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-dependencies</artifactId>
+        <version>4.0.4</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!-- DEC-010/DEC-015: цельный стек Boot 4.0.x. Обнаружено (Q-DEV-04): импорт BOM 4.0.4
+           в собственном dependencyManagement НЕ переопределяет версии spring-boot-* —
+           они разрешаются из унаследованной spring-boot-dependencies:4.2.0 родителя
+           (spring-boot-starter-parent:4.2.0), т.е. собирается СМЕШАННЫЙ класс-путь
+           (spring-boot 4.2.0 / jackson 3.1.0 / micrometer 1.16.4) — контекст падает
+           (NoSuchMethodError DefaultMeterObservationHandler.builder). Поэтому версии
+           всех spring-boot-* артефактов фиксируются явно на 4.0.4 (см. §16). -->
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-autoconfigure</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-actuator</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-actuator-autoconfigure</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-health</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-http-converter</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-jackson</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-jdbc</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-kafka</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-micrometer-metrics</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-micrometer-observation</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-persistence</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-servlet</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-sql</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-tomcat</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-transaction</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-validation</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-webmvc</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-web-server</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-logging</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jackson</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-tomcat</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-tomcat-runtime</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-micrometer-metrics</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-kafka</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-test</artifactId><version>4.0.4</version></dependency>
+      <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-test-autoconfigure</artifactId><version>4.0.4</version></dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <!-- ADR-001 (DEC-003/DEC-010/DEC-017): STANDALONE-ЯДРО Camunda 7 — Boot-стартер
+         camunda-bpm-spring-boot-starter ОТМЕНЁН (его автоконфигурация 7.24.0 ссылается
+         на удалённый в Boot 4.0.x класс HibernateJpaAutoConfiguration → контекст не стартует,
+         Q-DEV-03). Подключаются ядро camunda-engine + camunda-engine-spring-6 (Spring-интеграция);
+         движок конфигурируется вручную в config/ProcessEngineConfig (SpringProcessEngineConfiguration),
+         деплой .bpmn — явный config/EngineDeployer (design.md §4.1/§4.3). -->
+    <dependency>
+      <groupId>org.camunda.bpm</groupId>
+      <artifactId>camunda-engine</artifactId>
+      <version>${camunda.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.camunda.bpm</groupId>
+      <artifactId>camunda-engine-spring-6</artifactId>
+      <version>${camunda.version}</version>
+    </dependency>
+    <!-- ADR-004: модуль независим от process-model — межмодульных net.tyt.process зависимостей нет. -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <!-- ADR-003: KafkaTemplate-продюсер. В Boot 4.x Kafka-автоконфигурация вынесена из
+         spring-boot-autoconfigure в отдельный модуль spring-boot-kafka (поставляется через
+         spring-boot-starter-kafka; KafkaAutoConfiguration в spring-boot-autoconfigure 4.x
+         отсутствует — проверено по артефакту 4.2.0). Поэтому подключаем starter, а не только
+         spring-kafka: он даёт автоконфигурацию ProducerFactory/KafkaTemplate по spring.kafka.*. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-kafka</artifactId>
+    </dependency>
+    <!-- ADR-003 / NFR-03: @EmbeddedKafka для интеграционного контура тестировщика (зона тестировщика). -->
+    <dependency>
+      <groupId>org.springframework.kafka</groupId>
+      <artifactId>spring-kafka-test</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
 </project>

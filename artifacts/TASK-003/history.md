@@ -132,3 +132,22 @@
   проверка в T-01/T-02.
 - Комментарий: разработка подтверждена. Дальше — DEVELOPMENT (доработка round-01 по
   ревизии 5).
+
+## 2026-12-02 — 02-development (round-01) — standalone-доработка, DONE
+- Роль: developer
+- Статус: DONE, вердикт: **READY_FOR_REVIEW** (ревизия 5)
+- Standalone-перевод: `process-engine/pom.xml` (camunda-engine + camunda-engine-spring-6
+  7.24.0 вместо Boot-стартера; BOM 4.0.4 — DEC-015; явная фиксация spring-boot-*/spring-kafka
+  на 4.0.4 — Q-DEV-04), `config/ProcessEngineConfig` (SpringProcessEngineConfiguration,
+  taskEngine, databaseSchemaUpdate, HISTORY_AUDIT), `config/EngineDeployer` (ApplicationRunner,
+  деплой bpmn), удалены camunda.bpm.* из конфига.
+- Сборка (проверено менеджером): `./mvnw -B -pl process-engine test` → BUILD SUCCESS
+  (20 тестов, 0 ошибок — smoke AC-02); `./mvnw -B verify` (корень) → BUILD SUCCESS
+  (все 5 модулей, AC-01).
+- Отклонения: Q-DEV-01 (BOM 4.0.4 → DEC-015), Q-DEV-02 (JacksonException → DEC-016),
+  Q-DEV-03 (standalone → DEC-017), Q-DEV-04 (смешанный classpath spring-boot-* → явная
+  фиксация версий 4.0.4), Q-DEV-05 (TTL в BPMN), Q-DEV-06 (spring-boot-starter-kafka),
+  уточнение FQCN org.camunda.bpm.engine.spring.
+- Закрыт Q-ARCH-06 (проверка уровня: standalone-ядро camunda-engine-spring-6 ↔ Spring-линия
+  Boot 4.0.x подтверждена — совместимо).
+- Комментарий: dev DONE. Дальше — ARCHITECTURE_REVIEW (review реализации по ревизии 5).

@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:engine-test-${random.uuid};DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  kafka:
+    bootstrap-servers: localhost:9092   # KafkaTemplate ленив; подключение при старте не происходит (NFR-03)
+# Параметры движка (database-schema-update=true, history=audit) — в config/ProcessEngineConfig
+# (Java-конфиг, standalone-ядро, DEC-017); блок camunda.bpm.* не используется (design.md §11.2).
+process-engine:
+  kafka:
+    topic: task-events
+    source: process-engine
+    type-prefix: net.tyt.process.task
