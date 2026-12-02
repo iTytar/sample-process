@@ -1,15 +1,20 @@
 # Задачи разработки — TASK-003, round-01
 
-Основа: `design.md` (разделы §3–§14, **ревизия 2**), ADR-001/002/003,
-`00-intake/decisions.md` (DEC-001..012). Все команды — **из корня проекта**
+Основа: `design.md` (разделы §3–§14, **ревизия 3**), ADR-001/002/003,
+`00-intake/decisions.md` (DEC-001..013). Все команды — **из корня проекта**
 (NFR-01), через `./mvnw`.
 
 > **Ревизия 2 (DEC-010/011/012):** Camunda подключается **Boot-стартером**
 > (`camunda-bpm-spring-boot-starter` 7.24.0); `process-engine` понижен до
 > **Boot 4.0.x / Jackson 3.1.x** (module-level downgrade BOM, §0/§3.3/§13);
-> REST `start` — **202** (DEC-011); `data.taskId` — null в EXITED (DEC-012).
+> REST `start` — **202** (DEC-011); `data.taskId` — null в COMPLETED (DEC-012).
 > Конфигурация движка — через `camunda.bpm.*` (§4.2), отдельный `ProcessEngineConfig`
 > и `EngineDeployer` **не создаются** (§4.3).
+>
+> **Ревизия 3 (DEC-013):** события переименованы — **ENTERED → STARTED**,
+> **EXITED → COMPLETED**. Коснулось enum `TaskEvent`, `event/CloudEvent.typeSuffix()`
+> (`...started`/`...completed`), `data.eventType` (STARTED|COMPLETED) и всех
+> упоминаний в задачах/IT-контракте. Остальная семантика — без изменений.
 
 ## Зона записи разработчика (строго)
 
@@ -96,7 +101,8 @@ T-05/T-06 могут идти после T-04).
 
 - Зависимости: T-02
 - Действия (design.md §9.2, §10):
-  - `event/TaskEvent.java` — enum `{ENTERED, EXITED}` с `typeSuffix()`.
+  - `event/TaskEvent.java` — enum `{STARTED, COMPLETED}` с `typeSuffix()`
+    (`started` / `completed`, DEC-013).
   - `event/TaskEventPayload.java` — record: `processInstanceId`, `taskId`,
     `taskDefinitionKey`, `eventType`, `timestamp` (`Instant`, данные §9.2).
   - `event/CloudEvent.java` — record CloudEvents-обёртки (`specversion`, `id`,
@@ -118,8 +124,8 @@ T-05/T-06 могут идти после T-04).
 - Действия (design.md §5, §9.1, §10):
   - `listener/TaskEventPublishingListener.java` — `@Component("taskEventPublishingListener")`
     `implements ExecutionListener`: `notify(DelegateExecution)`, определение
-    `TaskEvent` по `execution.getEventName()` (`EVENTNAME_START`→`ENTERED`,
-    `EVENTNAME_END`→`EXITED`; прочее — без публикации); сбор `TaskEventPayload`
+    `TaskEvent` по `execution.getEventName()` (`EVENTNAME_START`→`STARTED`,
+    `EVENTNAME_END`→`COMPLETED`; прочее — без публикации); сбор `TaskEventPayload`
     (`processInstanceId`, `currentActivityId` → `taskDefinitionKey`, `taskId` —
     §9.2/ADR-002, `event`, `Instant.now()`); передача в `TaskEventPublisher.publish`.
   - `service/TaskEventPublisher.java` — интерфейс `void publish(TaskEvent,
@@ -159,11 +165,11 @@ T-05/T-06 могут идти после T-04).
 - Зависимости: T-03, T-04, T-05
 - Действия (design.md §12.1):
   - `event/CloudEventTest` — `CloudEvent.of(...)`: `specversion="1.0"`,
-    `type=...entered/...exited`, `source="process-engine"`, `subject=pi:task`,
+    `type=...started/...completed`, `source="process-engine"`, `subject=pi:task`,
     `datacontenttype=application/json`, `id` — UUID, `data` зеркально
     (FR-03, AC-05).
   - `TaskEventPublishingListenerTest` — mock `DelegateExecution` (`getEventName`):
-    `start`→publish(ENTERED), `end`→publish(EXITED), иные события → без публикации;
+    `start`→publish(STARTED), `end`→publish(COMPLETED), иные события → без публикации;
     `payload` содержит `processInstanceId`/`taskDefinitionKey` (AC-03/04, часть).
   - `KafkaTaskEventPublisherTest` (см. T-05).
 - Критерии готовности:
@@ -229,15 +235,15 @@ T-05/T-06 могут идти после T-04).
 |---|---|---|---|
 | AC-01 | §13 (T-08) | `./mvnw verify` → BUILD SUCCESS | `./mvnw -B verify` → BUILD SUCCESS (финал) |
 | AC-02 | §4.2, §12.1 | `EngineApplicationTests.contextLoads` | @SpringBootTest — движок поднимается |
-| AC-03 | §9, §12.2 | `TaskEventPublishingListenerTest` (trigger) | старт процесса → `entered` в `task-events` |
-| AC-04 | §9, §12.2 | `TaskEventPublishingListenerTest` (trigger) | complete task → `exited` в `task-events` |
+| AC-03 | §9, §12.2 | `TaskEventPublishingListenerTest` (trigger) | старт процесса → `started` в `task-events` |
+| AC-04 | §9, §12.2 | `TaskEventPublishingListenerTest` (trigger) | complete task → `completed` в `task-events` |
 | AC-05 | §9.2, §12.1–12.2 | `CloudEventTest`, `KafkaTaskEventPublisherTest` | контракт CloudEvents в обоих сообщениях (§12.2) |
 | AC-06 | §7, §12.2 | `ProcessControllerTest` | 202 + processInstanceId; 400; 404 (§12.2) |
 
 IT-контракт (зона тестировщика, design.md §12.2): `@SpringBootTest(RANDOM_PORT)` +
 `@EmbeddedKafka(partitions=1, topics="task-events")`, `@ActiveProfiles("test")`,
 in-memory H2; консумер — `KafkaTestUtils`/`@EmbeddedKafkaBroker`; два сообщения
-(ENTERED затем EXITED), неизменный `processInstanceId`, проверка дефолтов
+(STARTED затем COMPLETED), неизменный `processInstanceId`, проверка дефолтов
 CloudEvents (§12.2). Реальные devops-зависимости (внешний Kafka) — вне scope.
 
 ## Запреты на раунд

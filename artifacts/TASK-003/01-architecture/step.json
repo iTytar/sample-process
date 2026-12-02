@@ -5,8 +5,8 @@
   "role": "architect",
   "status": "DONE",
   "verdict": "READY_FOR_DEVELOPMENT",
-  "revision": 2,
-  "basis": "intake: requirements.md (FR-01..06, NFR-01..06, AC-01..06), decisions.md (DEC-001..012), questions.md (Q-MGR-01..05); решения ARCHITECTURE_APPROVAL (DEC-010/011/012); конвенции: TASK-001/TASK-002 01-architecture",
+  "revision": 3,
+  "basis": "intake: requirements.md (FR-01..06, NFR-01..06, AC-01..06), decisions.md (DEC-001..013), questions.md (Q-MGR-01..05); решения ARCHITECTURE_APPROVAL (DEC-010/011/012) + правка пользователя (DEC-013); конвенции: TASK-001/TASK-002 01-architecture",
   "inputs": [
     "00-intake/requirements.md",
     "00-intake/decisions.md",
@@ -17,19 +17,19 @@
     "AGENTS.md"
   ],
   "outputs": [
-    "01-architecture/design.md (ревизия 2 — вариант B: Camunda Boot-стартер + понижение process-engine до Boot 4.0.x)",
+    "01-architecture/design.md (ревизия 3 — вариант B: Camunda Boot-стартер + понижение process-engine до Boot 4.0.x; DEC-013: STARTED/COMPLETED)",
     "01-architecture/adr/ADR-001.md (Accepted, вариант B: Boot-стартер + понижение Boot 4.0.x)",
-    "01-architecture/adr/ADR-002.md (ExecutionListener start/end)",
-    "01-architecture/adr/ADR-003.md (KafkaTemplate + embedded-брокер)",
+    "01-architecture/adr/ADR-002.md (ExecutionListener start/end → STARTED/COMPLETED, DEC-013)",
+    "01-architecture/adr/ADR-003.md (KafkaTemplate + embedded-брокер; STARTED/COMPLETED — DEC-013)",
     "01-architecture/adr/ADR-004.md (независимость от process-model)",
     "01-architecture/adr/ADR-005.md (REST-контракт 202/400/404)",
-    "01-architecture/tasks.md (T-01..T-08, ревизия 2)",
+    "01-architecture/tasks.md (T-01..T-08, ревизия 3 — STARTED/COMPLETED)",
     "01-architecture/questions-to-manager.md (Q-ARCH-01/02/03 закрыты)",
     "01-architecture/step.json"
   ],
   "adr": {
     "ADR-001": "Camunda 7 через camunda-bpm-spring-boot-starter (7.24.0) с понижением process-engine до Spring Boot 4.0.x/Jackson 3.1.x (module-level BOM) — решения пользователя (DEC-010); отклонена standalone-интеграция ядра",
-    "ADR-002": "Публикация ENTERED/EXITED через ExecutionListener (start/end) на task-узле вместо TaskListener/BPMN-event",
+    "ADR-002": "Публикация STARTED/COMPLETED (DEC-013) через ExecutionListener (start/end) на task-узле вместо TaskListener/BPMN-event",
     "ADR-003": "Kafka-продюсер KafkaTemplate<String,String> (ключ=processInstanceId) + @EmbeddedKafka для тестов (NFR-03)",
     "ADR-004": "Модуль process-engine независим от process-model (события — по task-узлам Camunda; DTO в самом движке)",
     "ADR-005": "REST POST /api/v1/processes/{processKey}/start → 202 Accepted + processInstanceId; 400/404; единый ApiError"
@@ -54,7 +54,7 @@
     "AC-02": "design.md §4.2, §12.1; T-02, T-08",
     "AC-03": "design.md §9, §12.2 (IT); T-03..T-06; IT — тестировщик",
     "AC-04": "design.md §9, §12.2 (IT); T-03..T-06; IT — тестировщик",
-    "AC-05": "design.md §9.2, §12.1–12.2; T-06; IT — тестировщик",
+    "AC-05": "design.md §9.2, §12.1–12.2 (type=...started/...completed, eventType=STARTED|COMPLETED — DEC-013); T-06; IT — тестировщик",
     "AC-06": "design.md §7, §12.2 (IT); T-07 (202 — DEC-011); IT — тестировщик"
   },
   "open_questions": 0,
@@ -62,7 +62,8 @@
   "decisions": {
     "DEC-010": "Camunda через camunda-bpm-spring-boot-starter + понижение process-engine до Boot 4.0.x (вариант B) — отклонение от NFR-02 для модуля",
     "DEC-011": "POST start → 202 Accepted",
-    "DEC-012": "data.taskId допускает null для EXITED"
+    "DEC-012": "data.taskId допускает null для COMPLETED",
+    "DEC-013": "События переименованы: ENTERED→STARTED, EXITED→COMPLETED; type=com.tyt.process.task.started/.completed"
   },
   "risks": [
     "Разнобой версий Boot в реакторе (process-engine 4.0.x, остальные 4.2.0) — целостность корневого ./mvnw -B verify/AC-01; адресуется module-level BOM (import spring-boot-dependencies:4.0.x в pom process-engine); рисок конфликта транзитивов (Jackson 3.1 vs 3.2, netty)",
@@ -70,12 +71,12 @@
     "spring-boot-maven-plugin repackage (версия из зависимости, не 4.2) для модуля process-engine — установить согласованную версию плагина",
     "Формат конфигурации: стартер Camunda ожидает application.yml/properties с camunda.bpm.* — согласовать с общим стилем (TASK-002 использует application.yml)",
     "Потеря/идемпотентность события при откате транзакции (публикация «в потоке» движка) — первый раунд: простой сценарий; Transactional Outbox вне scope",
-    "data.taskId может быть null в EXITED (DEC-012) — закреплено в контракте",
+    "data.taskId может быть null в COMPLETED (DEC-012) — закреплено в контракте",
     "Jackson 3 сериализация Instant в ISO-8601 UTC с Z — настроить spring.jackson/@JsonFormat (§16)",
     "Порт 8082 занят — SERVER_PORT (§11.1)",
     "Camunda 7 CE после 7.24 (EOL) — долгосрочная зависимость от замороженного C7"
   ],
-  "next_step": "ARCHITECTURE_APPROVAL: показать пользователю ревизию 2 (вариант B) — согласование/правки (лимит 3 итерации)",
+  "next_step": "ARCHITECTURE_APPROVAL: показать пользователю ревизию 3 (STARTED/COMPLETED по DEC-013 + вариант B) — согласование/правки (лимит 3 итерации)",
   "started_at": "2026-12-02T08:00:00Z",
   "finished_at": "2026-12-02T10:00:00Z"
 }

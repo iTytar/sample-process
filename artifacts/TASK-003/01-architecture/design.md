@@ -2,9 +2,9 @@
 
 - Роль: architect
 - Раунд: 01
-- Ревизия: 2 (2026-12-02, основание DEC-010/011/012)
+- Ревизия: 3 (2026-12-02, основание DEC-013)
 - Входы: `00-intake/requirements.md` (FR-01..FR-06, AC-01..AC-06, NFR-01..NFR-06),
-  `00-intake/decisions.md` (DEC-001..DEC-012),
+  `00-intake/decisions.md` (DEC-001..DEC-013),
   `00-intake/questions.md` (Q-MGR-01..05),
   `artifacts/TASK-001/01-architecture/design.md` (конвенции проекта, ADR-003/005 Boot 4.x),
   `artifacts/TASK-002/01-architecture/design.md` (ревизия 3 — эталон схемы пакетов/
@@ -20,6 +20,7 @@
 |---|---|---|
 | 1 | 2026-12-02 | Первичный дизайн: **standalone**-интеграция ядра Camunda 7.24 (`camunda-engine` + `camunda-engine-spring`), Boot 4.2.0, ADR-001 в статусе Proposed; вопросы Q-ARCH-01/02/03 менеджеру. |
 | 2 | 2026-12-02 | **Ревизия по результатам ARCHITECTURE_APPROVAL (итерация 1/3), основание DEC-010/011/012.** Переход на вариант **B**: подключение Camunda 7 через **`camunda-bpm-spring-boot-starter` (Camunda 7.24.0)** с **module-level downgrade** `process-engine` на Boot **4.0.x / Jackson 3.1.x** (переопределение BOM только в `process-engine`; остальные модули — на 4.2.0). Это отклонение от NFR-02 для модуля process-engine (DEC-010, ADR-001 → Accepted). Закреплены: REST — **202** (DEC-011, ADR-005), допуск `data.taskId = null` в EXITED (DEC-012, ADR-002). Разделы §0, §3.3, §4, §11, §13–§17 переработаны; §5, §9, §10, ADR-002/003/004 — без изменений по сути (см. примечания). |
+| 3 | 2026-12-02 | **Ревизия по результатам ARCHITECTURE_APPROVAL (итерация 1/3), основание DEC-013.** События переименованы: **ENTERED → STARTED**, **EXITED → COMPLETED**. Коснулось `type` CloudEvents (`com.tyt.process.task.started` / `.completed`), `data.eventType` (STARTED | COMPLETED), enum `TaskEvent`/слушателя и всех текстовых упоминаний («вход» = STARTED, «выход» = COMPLETED). Обновлены §2, §3.2, §9–§10, §12–§17, ADR-002/003, tasks.md, step.json. Остальная семантика (Boot-стартер Camunda 7.24, понижение до Boot 4.0.x, REST 202, `taskId` null) — без изменений. |
 
 ---
 
@@ -144,7 +145,7 @@ JSON-стек — **Jackson 3** (`tools.jackson`).
 - встроенный движок Camunda 7.24 (ядро + Spring-интеграция) с собственным
   H2-хранилищем схемы движка;
 - минимальный `.bpmn` (один user-task) и его автодеплой при старте;
-- механизм публикации ENTERED/EXITED как CloudEvents-сообщений в топик `task-events`;
+- механизм публикации STARTED/COMPLETED как CloudEvents-сообщений в топик `task-events`;
 - KafkaTemplate-продюсер (spring-kafka, autoconfiguration Boot) + контракт
   для IT на embedded-брокере (`@EmbeddedKafka`, spring-kafka-test);
 - REST-эндпоинт запуска процесса `POST /api/v1/processes/{processKey}/start`;
@@ -186,13 +187,13 @@ process-engine/src/main/java/net/tyt/process/engine
 │   └── ProcessController.java      # POST /api/v1/processes/{processKey}/start (§7)
 ├── service/
 │   ├── ProcessService.java         # запуск процесса (RuntimeService)
-│   └── TaskEventPublisher.java     # интерфейс (ENTERED/EXITED) — публикация CloudEvents
+│   └── TaskEventPublisher.java     # интерфейс (STARTED/COMPLETED) — публикация CloudEvents
 ├── event/
-│   ├── TaskEvent.java              # enum {ENTERED, EXITED}
+│   ├── TaskEvent.java              # enum {STARTED, COMPLETED}
 │   ├── TaskEventPayload.java       # record: processInstanceId, taskId, taskDefinitionKey, eventType, timestamp
 │   └── CloudEvent.java             # record CloudEvents-обёртки (specversion,id,source,type,subject,time,datacontenttype,data)
 ├── listener/
-│   └── TaskEventPublishingListener.java  # implements ExecutionListener; start→ENTERED, end→EXITED
+│   └── TaskEventPublishingListener.java  # implements ExecutionListener; start→STARTED, end→COMPLETED
 ├── kafka/
 │   └── KafkaTaskEventPublisher.java     # implements TaskEventPublisher; KafkaTemplate<String,String>
 ├── dto/
@@ -471,11 +472,12 @@ public class KafkaTaskEventPublisher implements TaskEventPublisher {
 
 - **TaskListener** (`create`/`complete`) работает **только** для user/external
   tasks — **не покрывает service task**. Отклонён.
-- **BPMN event-подписка/граничные события** — сложнее, семантика «enter/exit»
-  выражается менее естественно, риск дублирования. Отклонён.
-- **ExecutionListener `start`** = вход в узел (ENTERED), **`end`** = завершение
-  узла (EXITED). Покрывает и user, и service task; семантика точно совпадает
-  с DEC-004 («вход = старт узла», «выход = завершение»). **Принят.**
+- **BPMN event-подписка/граничные события** — сложнее, семантика «вход/выход»
+  (start/end) выражается менее естественно, риск дублирования. Отклонён.
+- **ExecutionListener `start`** = вход в узел (STARTED), **`end`** = завершение
+  узла (COMPLETED). Покрывает и user, и service task; семантика точно совпадает
+  с DEC-004 («вход = старт узла» → STARTED, «выход = завершение» → COMPLETED,
+  правка DEC-013). **Принят.**
 
 Слушатель — один Spring-бин `taskEventPublishingListener`, регистрируемый
 через `delegateExpression` (избегаем `class`+`new` — потребовал бы ручного
@@ -495,7 +497,7 @@ FR-03/AC-05). В Kafka передаём **structured**-представлени�
   "specversion": "1.0",
   "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
   "source": "process-engine",
-  "type": "com.tyt.process.task.entered",
+  "type": "com.tyt.process.task.started",
   "subject": "01a2b3c4-...-uuid:sampleTask",
   "time": "2026-12-02T10:15:30.123Z",
   "datacontenttype": "application/json",
@@ -503,7 +505,7 @@ FR-03/AC-05). В Kafka передаём **structured**-представлени�
     "processInstanceId": "01a2b3c4-...-uuid",
     "taskId": "5c8e...-uuid",
     "taskDefinitionKey": "sampleTask",
-    "eventType": "ENTERED",
+    "eventType": "STARTED",
     "timestamp": "2026-12-02T10:15:30.123Z"
   }
 }
@@ -514,7 +516,7 @@ FR-03/AC-05). В Kafka передаём **structured**-представлени�
 | `specversion` | DEC-008 | `"1.0"` |
 | `id` | DEC-008 | `UUID.randomUUID()` |
 | `source` | DEC-009 | `process-engine` (из `EngineProperties.kafka.source`) |
-| `type` | DEC-008 | `com.tyt.process.task.entered` / `com.tyt.process.task.exited` (из `EngineProperties.kafka.typePrefix`) |
+| `type` | DEC-008/DEC-013 | `com.tyt.process.task.started` / `com.tyt.process.task.completed` (из `EngineProperties.kafka.typePrefix`) |
 | `subject` | DEC-009 | `processInstanceId:taskDefinitionKey` |
 | `time` | с | `Instant` ISO-8601 UTC (вход: момент узла) |
 | `datacontenttype` | DEC-008 | `application/json` |
@@ -528,12 +530,12 @@ FR-03/AC-05). В Kafka передаём **structured**-представлени�
 снята — тогда `taskId` = **null**). Для минимального BPMN достаточно
 стабильных полей, перечисленных в AC-05.
 
-**Допустимость `null` в EXITED — решение пользователя (DEC-012):**
-в `data` события **EXITED** поле `taskId` может быть `null` (задача бывает снята
-к моменту завершения узла), а в **ENTERED** — гарантировано не-null. Это
+**Допустимость `null` в COMPLETED — решение пользователя (DEC-012):**
+в `data` события **COMPLETED** поле `taskId` может быть `null` (задача бывает
+снята к моменту завершения узла), а в **STARTED** — гарантировано не-null. Это
 снимает трактовку AC-05 как требования не-null и применяется в unit/IT-контракте
-(см. §12.1–12.2): IT для EXITED проверяет `data.taskId ∈ {null, строка}`, для
-ENTERED — не-null.
+(см. §12.1–12.2): IT для COMPLETED проверяет `data.taskId ∈ {null, строка}`, для
+STARTED — не-null.
 
 `event/CloudEvent.java` (record, Jackson 3):
 
@@ -553,7 +555,7 @@ public record CloudEvent(
             "1.0",
             UUID.randomUUID().toString(),
             props.getKafka().getSource(),
-            props.getKafka().getTypePrefix() + "." + event.typeSuffix(),   // entered / exited
+            props.getKafka().getTypePrefix() + "." + event.typeSuffix(),   // started / completed
             payload.processInstanceId() + ":" + payload.taskDefinitionKey(),
             payload.timestamp(),
             "application/json",
@@ -589,18 +591,18 @@ public class TaskEventPublishingListener implements ExecutionListener {
     @Override
     public void notify(DelegateExecution execution) {
         TaskEvent event = switch (execution.getEventName()) {
-            case ExecutionListener.EVENTNAME_START -> TaskEvent.ENTERED;
-            case ExecutionListener.EVENTNAME_END   -> TaskEvent.EXITED;
+            case ExecutionListener.EVENTNAME_START -> TaskEvent.STARTED;
+            case ExecutionListener.EVENTNAME_END   -> TaskEvent.COMPLETED;
             default -> null;
         };
         if (event == null) return;
-        // taskId: в ENTERED определяется через TaskService по processInstanceId (не-null);
-        // в EXITED может быть не определён (задача снята) -> null (DEC-012).
-        String taskId = ...;   // детальная реализация — §9.2 / ADR-002 (получение через TaskService в ENTERED, null в EXITED)
+        // taskId: в STARTED определяется через TaskService по processInstanceId (не-null);
+        // в COMPLETED может быть не определён (задача снята) -> null (DEC-012).
+        String taskId = ...;   // детальная реализация — §9.2 / ADR-002 (получение через TaskService в STARTED, null в COMPLETED)
         TaskEventPayload payload = new TaskEventPayload(
             execution.getProcessInstanceId(),
             execution.getCurrentActivityId(),   // taskDefinitionKey
-            taskId,                             // taskId — см. §9.2 (в EXITED допускается null, DEC-012)
+            taskId,                             // taskId — см. §9.2 (в COMPLETED допускается null, DEC-012)
             event, Instant.now());
         publisher.publish(event, payload);
     }
@@ -722,9 +724,9 @@ process-engine:
 
 | Тест | Что проверяет |
 |---|---|
-| `CloudEventTest` | `CloudEvent.of(...)`: `specversion="1.0"`, `type` = `...entered`/`...exited`, `source="process-engine"`, `subject` = `pi:task`, `datacontenttype=application/json`, `id` — UUID; `data` зеркально (FR-03, AC-05). |
+| `CloudEventTest` | `CloudEvent.of(...)`: `specversion="1.0"`, `type` = `...started`/`...completed`, `source="process-engine"`, `subject` = `pi:task`, `datacontenttype=application/json`, `id` — UUID; `data` зеркально (FR-03, AC-05). |
 | `KafkaTaskEventPublisherTest` | mock `KafkaTemplate`: `send(topic, processInstanceId, json)`; json парсится обратно в CloudEvents-объект с нужными полями; `JsonProcessingException` → `IllegalStateException`. |
-| `TaskEventPublishingListenerTest` | mock `DelegateExecution` (`getEventName`): `start` → publish(ENTERED), `end` → publish(EXITED), иные события → без публикации; `payload` содержит `processInstanceId`/`taskDefinitionKey`. |
+| `TaskEventPublishingListenerTest` | mock `DelegateExecution` (`getEventName`): `start` → publish(STARTED), `end` → publish(COMPLETED), иные события → без публикации; `payload` содержит `processInstanceId`/`taskDefinitionKey`. |
 | `ProcessServiceTest` | mock `RuntimeService`: возврат `processInstanceId`; `processKey` пустой → `IllegalArgumentException`; нет определения → `ProcessNotFoundException`. |
 | `ProcessControllerTest` | MockMvc + mock `ProcessService`: `POST /.../start` → 202 + `processInstanceId`; пустой `processKey` → 400 (через `GlobalExceptionHandler`). |
 | `EngineApplication` smoke (`EngineApplicationTests.contextLoads`) | `@SpringBootTest` + `@ActiveProfiles("test")` — контекст стартует, движок Camunda инициализируется (AC-02), `KafkaTemplate` создаётся без брокера (NFR-03). |
@@ -740,14 +742,14 @@ process-engine:
 - AC-03/AC-04/AC-05: старт процесса `POST /api/v1/processes/sampleProcess/start`
   → завершить user-task (`taskService.createTaskQuery().processInstanceId(pi).singleResult()`
   затем `taskService.complete(taskId)`); потребить из топика `task-events`:
-  **два** сообщения — сначала `type=com.tyt.process.task.entered`
-  (`eventType=ENTERED`), затем `type=com.tyt.process.task.exited`
-  (`eventType=EXITED`); у каждого проверить CloudEvents-контракт AC-05
+  **два** сообщения — сначала `type=com.tyt.process.task.started`
+  (`eventType=STARTED`), затем `type=com.tyt.process.task.completed`
+  (`eventType=COMPLETED`); у каждого проверить CloudEvents-контракт AC-05
   (`specversion=1.0`, `id` — UUID, `source=process-engine`,
   `datacontenttype=application/json`, `data` содержит `processInstanceId`,
   `taskDefinitionKey`, `eventType`, `timestamp`) и неизменный `processInstanceId`
-  в обоих (FR-02/03/04). Проверка `data.taskId` **по DEC-012**: в ENTERED —
-  **не-null**; в EXITED — **допускается `null`** (проверяем «either null, либо
+  в обоих (FR-02/03/04). Проверка `data.taskId` **по DEC-012**: в STARTED —
+  **не-null**; в COMPLETED — **допускается `null`** (проверяем «either null, либо
   корректный идентификатор», не требуем обязательного не-null).
 - AC-06 (часть): `POST .../processes/sampleProcess/start` → **202**, тело —
   `StartProcessResponse` с корректным `processInstanceId`; `POST
@@ -787,14 +789,15 @@ process-engine:
 | AC-06 (REST + сборка) | §7, §12.2 (IT) | T-07; IT — тестировщик |
 
 > Ревизия 2: трассировка FR-05/NFR-02a дополнена деталями module-level downgrade
-> (§0, §3.3, ADR-001 Accepted); AC-05 — с учетом DEC-012 (`taskId` null в EXITED).
+> (§0, §3.3, ADR-001 Accepted); AC-05 — с учетом DEC-012 (`taskId` null в COMPLETED)
+> и DEC-013 (типы `started`/`completed`, eventType `STARTED`/`COMPLETED`).
 
 ## 15. ADR
 
 | ADR | Тема | Статус |
 |---|---|---|
 | ADR-001 | Camunda 7 через Boot-стартер (`camunda-bpm-spring-boot-starter` 7.24.0) + понижение `process-engine` до Boot 4.0.x / Jackson 3.1.x (module-level downgrade, DEC-010); отклонение от NFR-02 | **Accepted** |
-| ADR-002 | Механизм публикации — ExecutionListener (`start`/`end`) вместо TaskListener/BPMN-event; `data.taskId` — null в EXITED (DEC-012) | принято |
+| ADR-002 | Механизм публикации — ExecutionListener (`start`/`end` → STARTED/COMPLETED, DEC-013) вместо TaskListener/BPMN-event; `data.taskId` — null в COMPLETED (DEC-012) | принято |
 | ADR-003 | Kafka-продюсер (KafkaTemplate, ключ=processInstanceId) + embedded-брокер для тестов (`@EmbeddedKafka`) | принято |
 | ADR-004 | Независимость `process-engine` от `process-model` (DEC-006) | принято |
 | ADR-005 | REST-контракт запуска процесса: `POST .../start`, **202** + `StartProcessResponse`, 400/404 (DEC-011) | принято |
@@ -810,7 +813,7 @@ process-engine:
 | **Формат конфигурации стартера**: `camunda.bpm.*` ожидается в стандартном `application.yml`/`application.properties` | Если использовать `application.properties` там, где ждём `yml` — настройки не применятся | У нас везде `application.yml` (Main и тестовый профиль §11.1/11.2) — конфликт формата исключён; зафиксировано в §11.1. |
 | **Camunda 7.24 поддержка Boot 4.0 — актуальна только на 4.0.x**, при обновлении `process-parent` до нового Boot может «уехать» совместимость | Потенциальные ограничения при апгрейде родителя | Зафиксировано в ADR-001 (Accepted): стек `process-engine` зафиксирован на 4.0.x независимо от остальных; при миграции родителя — пересмотр ADR. |
 | Idempотентность/потеря событий при откате транзакции (слушатель публикует «в потоке» движка) | Событие может «улететь» при откате после слушателя | ADR-002: принимаем «в потоке» (простой сценарий, без ролбэков после узла); outbox/Transactional Outbox — **вне scope**; в IT — только happy-path. |
-| `taskId` в слушателе `end` может быть недоступен (задача уже снята) | `data.taskId` = null в EXITED | **DEC-012:** допускаем `null` в EXITED (и не-null в ENTERED); закреплено в §9.2, §10, §12.2; unit/IT проверяют соответственно. |
+| `taskId` в слушателе `end` может быть недоступен (задача уже снята) | `data.taskId` = null в COMPLETED | **DEC-012:** допускаем `null` в COMPLETED (и не-null в STARTED); закреплено в §9.2, §10, §12.2; unit/IT проверяют соответственно. |
 | Порт 8082 занят | Не влияет на сборку (AC без ручного запуска) | `SERVER_PORT` (§11.1) |
 | Camunda 7 CE после 7.24 больше не развивается (EOL); поддержка Boot 4.0 — фиксированная версия; далее — апрель 2027 | Долгосрочная зависимость от замороженного C7 | Задокументировано в ADR-001; путь миграции — Camunda 8/CIB seven 3.1 или апгрейд до Boot-поддерживаемого окружения (отдельное решение). |
 | Jackson 3 (`tools.jackson`) сериализация `Instant` в CloudEvents (в т.ч. Jackson 3.1 в `process-engine`) | Формат времени отличается от ISO-8601 `Z` | В `CloudEvent`/`TaskEventPayload` поля `Instant`; Jackson 3 c `JavaTimeModule` + запись `Z` (настройка `spring.jackson`/`@JsonFormat`, как ADR-003 TASK-002); unit/IT проверяют ISO-8601 UTC. |
@@ -819,7 +822,10 @@ process-engine:
 
 - **Q-ARCH-01** → **ЗАКРЫТ (DEC-010)**: выбран вариант B (Boot-стартер + понижение `process-engine` до 4.0.x).
 - **Q-ARCH-02** → **ЗАКРЫТ (DEC-011)**: `POST .../start` → **202**.
-- **Q-ARCH-03** → **ЗАКРЫТ (DEC-012)**: `data.taskId` в EXITED допускает `null`.
+- **Q-ARCH-03** → **ЗАКРЫТ (DEC-012)**: `data.taskId` в COMPLETED допускает `null`.
+- **Q-ARCH-04** → **ЗАКРЫТ (DEC-013, правка пользователя)**: события переименованы
+  **ENTERED → STARTED**, **EXITED → COMPLETED**; `type` = `com.tyt.process.task.started`
+  / `.completed`; `data.eventType` = `STARTED` | `COMPLETED` (внесено в ревизию 3).
 
 **Новых открытых вопросов нет.** Возможные вопросы при выявлении конфликтов на
 сборке (transitive/BOM/plugin-версии) разработчик фиксирует в
