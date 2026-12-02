@@ -151,3 +151,19 @@
 - Закрыт Q-ARCH-06 (проверка уровня: standalone-ядро camunda-engine-spring-6 ↔ Spring-линия
   Boot 4.0.x подтверждена — совместимо).
 - Комментарий: dev DONE. Дальше — ARCHITECTURE_REVIEW (review реализации по ревизии 5).
+
+## 2026-12-02 — 01-architecture (ARCHITECTURE_REVIEW, APPROVED)
+- Роль: architect
+- Статус: DONE, вердикт: **APPROVED**
+- Сверка реализации round-01 с дизайном ревизии 5 и AC-01..06: соответствие структуры/
+  зависимостей (standalone), ProcessEngineConfig, EngineDeployer, BPMN, CloudEvents-контракт,
+  REST 202/400/404, Kafka, наблюдаемость. Отклонения Q-DEV-04/05/06 и FQCN
+  SpringProcessEngineConfiguration одобрены (согласуются с замыслом) и отражены в дизайне.
+- AC-01..06 подтверждены на уровне round-01 (unit/smoke); Kafka/IT и финальный AC-01 — зона
+  тестировщика. Q-ARCH-06 закрыта (spring-framework 7.0.6, движок стартует).
+- Замечания: 0 blocker, 0 major, 4 minor (не блокируют): заголовок content-type=cloudevents+json
+  у Kafka-записи, ProcessService с проверкой через RepositoryService, GlobalExceptionHandler без
+  MethodArgumentNotValidException, устаревший Javadoc EngineProperties (косметика).
+- Изменено: review.md (создан), design.md (§3.3/§4.1/§5/§8/§16), ADR-001/003, step.json
+  (вердикт APPROVED).
+- Комментарий: review APPROVED. Дальше — TESTING.

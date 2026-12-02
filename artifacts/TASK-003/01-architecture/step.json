@@ -4,7 +4,7 @@
   "round": 1,
   "role": "architect",
   "status": "DONE",
-  "verdict": "READY_FOR_DEVELOPMENT",
+  "verdict": "APPROVED",
   "revision": 5,
   "basis": "intake: requirements.md (FR-01..06, NFR-01..06, AC-01..06), decisions.md (DEC-001..017), questions.md (Q-MGR-01..05); решения ARCHITECTURE_APPROVAL (DEC-010/011/012) + правки пользователя (DEC-013, DEC-014); факты round-01 DEVELOPMENT (Q-DEV-01/02/03) → решения DEC-015/016/017; конвенции: TASK-001/TASK-002 01-architecture",
   "inputs": [
@@ -58,8 +58,8 @@
     "AC-05": "design.md §9.2, §12.1–12.2 (type=net.tyt.process.task.started/.completed — DEC-014; eventType=STARTED|COMPLETED — DEC-013); T-06; IT — тестировщик",
     "AC-06": "design.md §7, §12.2 (IT); T-07 (202 — DEC-011); IT — тестировщик"
   },
-  "open_questions": 1,
-  "open_question_ids": ["Q-ARCH-06"],
+  "open_questions": 0,
+  "open_question_ids": ["Q-ARCH-06 (ЗАКРЫТА — spring-framework=7.0.6, движок стартует; см. review.md)"],
   "decisions": {
     "DEC-010": "Camunda через standalone-ядро + понижение process-engine до Boot 4.0.x / Jackson 3.1.x (вариант изначальный A; в ревизии 2 выбран B — Boot-стартер, пересмотрен DEC-017) — отклонение от NFR-02 для модуля",
     "DEC-011": "POST start → 202 Accepted",
@@ -94,5 +94,22 @@
   },
   "next_step": "DEVELOPMENT (round-01 — ревизия 5): разработчик по tasks.md (T-01..T-08) и design.md (ревизия 5), с проверкой совместимости standalone-ядра ↔ Spring-линия Boot 4.0.x (T-01/T-02, Q-ARCH-06)",
   "started_at": "2026-12-02T08:00:00Z",
-  "finished_at": "2026-12-02T11:00:00Z"
+  "finished_at": "2026-12-02T11:00:00Z",
+  "review": {
+    "step": "ARCHITECTURE_REVIEW",
+    "round": 1,
+    "verdict": "APPROVED",
+    "artifact": "01-architecture/review.md (2026-12-02)",
+    "ac_check": "AC-01..AC-06 — соответствие на уровне round-01 (unit/smoke) подтверждено; AC-03/04/05/06 (Kafka/IT) и финальный AC-01 — зона тестировщика (TESTING)",
+    "deviations_assessed": {
+      "Q-DEV-04": "Одобрено: импорт BOM 4.0.4 недостаточен (spring-boot-*/spring-kafka оставались 4.2.0, смешанный класс-путь, NoSuchMethodError) — версии зафиксированы явно на 4.0.4; замысел DEC-010/015/017 достигнут. Отражено в design §0/§3.3/§16 и ADR-001",
+      "Q-DEV-05": "Одобрено: camunda:historyTimeToLive=30 (Camunda 7.24 + HISTORY_AUDIT требует не-null TTL, иначе ENGINE-12018). Отражено в design §5",
+      "Q-DEV-06": "Одобрено: spring-boot-starter-kafka (в Boot 4.x Kafka-автоконфигурация в spring-boot-kafka; без starter-а нет KafkaTemplate). Отражено в design §3.3/§8 и ADR-003",
+      "FQCN_SpringProcessEngineConfiguration": "Одобрено: корр. пакет org.camunda.bpm.engine.spring (camunda-engine-spring-6). Уточняющая заметка в design §4.1"
+    },
+    "observations_minor": "content-type заголовок Kafka-записи не задаётся (деталь реализации, AC-05 — по JSON); ProcessService с RepositoryService-предварительной проверкой определения (детерминированный 404); Javadoc EngineProperties упоминает camunda.bpm.* (устаревшая формулировка — косметика)",
+    "open_questions": 0,
+    "blockers": 0
+  },
+  "review_finished_at": "2026-12-02T21:00:00Z"
 }

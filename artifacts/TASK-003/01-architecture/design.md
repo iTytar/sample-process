@@ -271,7 +271,7 @@ process-engine/src/main/java/net/tyt/process/engine
 | `org.camunda.bpm:camunda-engine:7.24.0` | compile | **Ядро Camunda 7** (ProcessEngineConfiguration, ProcessEngine, service-API; версия явно, не из BOM, §0) |
 | `org.camunda.bpm:camunda-engine-spring-6:7.24.0` | compile | **Spring-интеграция ядра** (`SpringProcessEngineConfiguration` для Spring Framework 6-линии, Boot 4.0.x; версия явно) — **замена** стартера (DEC-017) |
 | `com.h2database:h2` | runtime | файловое хранилище движка (ход/история Camunda, §6) |
-| `org.springframework.kafka:spring-kafka` | compile | `KafkaTemplate`, автоконфигурация Boot (продюсер, §8) |
+| `org.springframework.boot:spring-boot-starter-kafka` | compile | `KafkaTemplate`, автоконфигурация Boot (продюсер, §8). **Q-DEV-06:** в Boot **4.x** Kafka-автоконфигурация вынесена из `spring-boot-autoconfigure` в отдельный модуль `spring-boot-kafka`; без starter-а (`spring-kafka` сам по себе) бина `KafkaTemplate` нет. (Замечание: в ревизии 5 было указано «только `spring-kafka`» — неверно для Boot 4.x; исправлено по факту реализации, замысел — авто-продюсер `KafkaTemplate` — сохранён.) |
 | `org.springframework.kafka:spring-kafka-test` | test | `@EmbeddedKafka`/`@EmbeddedKafkaBroker` (NFR-03) |
 | `org.springframework.boot:spring-boot-starter-test` | test | JUnit 5 + AssertJ + Mockito |
 
@@ -309,6 +309,21 @@ process-engine/src/main/java/net/tyt/process/engine
 </dependencyManagement>
 ```
 
+> **Q-DEV-04 (отражено, замысел сохранён):** `import` BOM 4.0.4 в собственном
+> `dependencyManagement` **сам по себе НЕ переопределяет** версии `spring-boot-*` и
+> `spring-kafka` — они разрешаются из унаследованного `spring-boot-starter-parent:4.2.0`
+> (свойства `<spring-boot.version>`/`<spring-kafka.version>` родителя перекрывают
+> импортированную BOM). На практике это давало смешанный класс-путь
+> (`spring-boot`/`spring-kafka` = 4.2.0, `spring-framework` = 7.0.6, `jackson` = 3.1.0,
+> `micrometer` = 1.16.4) и падение контекста
+> (`NoSuchMethodError: DefaultMeterObservationHandler.builder`, AC-02). Поэтому в
+> `process-engine/pom.xml` версии **всех** `spring-boot-*` артефактов и `spring-kafka`
+> **зафиксированы явно** на **4.0.4** в `dependencyManagement` (прямые `<version>`;
++> `<spring-boot.version>`/`<spring-kafka.version>` = 4.0.4) — это и есть вариант,
+> который design §16 называл «при расхождении — явные версии в модульном pom».
+> `import` BOM 4.0.4 сохранён (для management `jackson`/`micrometer`/`kafka`).
+> Итоговый стек — цельный Boot **4.0.4 / Jackson 3.1.0 / Spring 7.0.6 / micrometer 1.16.4**.
+>
 > Импортированная BOM в собственном `dependencyManagement` **ближе** к модулю, чем
 > унаследованная от родителя — Maven отдаёт ей приоритет для совпадающих координат.
 > Это и есть корректный механизм module-level downgrade. Побочное: `spring-boot-maven-plugin`
@@ -378,7 +393,8 @@ public class ProcessEngineConfig {
 }
 ```
 
-- `SpringProcessEngineConfiguration` наследует `ProcessEngineConfiguration` — это
+- `SpringProcessEngineConfiguration` (реальный FQCN — **`org.camunda.bpm.engine.spring.SpringProcessEngineConfiguration`**
+  из `camunda-engine-spring-6`) наследует `ProcessEngineConfiguration` — это
   «родной» для Spring интеграционный путь ядра (то же, что использует стартер из
   коробки), но **без** Boot-автоконфигурации/`spring.factories`, ломающейся на
   Boot 4.0.x. Контекст стартует, движок строится вручную (`buildProcessEngine`).
@@ -457,7 +473,8 @@ public class EngineDeployer implements ApplicationRunner {
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
              targetNamespace="http://net.tyt.process/bpmn">
-  <process id="sampleProcess" name="Sample process (task event audit)" isExecutable="true">
+  <process id="sampleProcess" name="Sample process (task event audit)" isExecutable="true"
+           camunda:historyTimeToLive="30">
     <startEvent id="startEvent" name="Start"/>
     <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="sampleTask"/>
     <userTask id="sampleTask" name="Sample user task" camunda:assignee="demo">
@@ -476,6 +493,11 @@ public class EngineDeployer implements ApplicationRunner {
   стандартный способ внедрить DI в слушатель без `new` (NFR-06).
 - `@{...}` бин зарегистрирован в контексте как `taskEventPublishingListener`
   (имя бина по умолчанию = имя класса с маленькой буквы).
+- **Q-DEV-05 (отражено, замысел сохранён):** на `<process>` добавлен
+  `camunda:historyTimeToLive="30"` — Camunda 7.24 с `history=HISTORY_AUDIT` требует
+  не-null `historyTimeToLive`, иначе деплой падает (`ENGINE-12018`, AC-02/AC-06). В
+  ревизии 5 атрибута не было; добавлен по факту реализации как необходимая часть
+  корректного BPMN.
 - Деплой файла `bpmn/sample-process.bpmn` при старте — **явный `config/EngineDeployer`**
   через `RepositoryService` (см. §4.3; встроенного деплоя стартера при standalone-ядре
   нет). Отдельный ресурс-паттерн не требуется — `addClasspathResource` + `deploy()`.
@@ -538,9 +560,11 @@ TASK-002 §7.3** (единый формат, `fields` для 400, без сте�
 
 ## 8. Kafka: продюсер и embedded-брокер (ADR-003)
 
-- Стартер: `spring-kafka` (без отдельного `spring-boot-starter-kafka` — его нет;
-  Boot 4.x автоконфигурирует Kafka при наличии `spring-kafka` и настроек
-  `spring.kafka.*`). Формируются бины `ProducerFactory`/`KafkaTemplate`.
+- **Q-DEV-06 (отражено):** подключается **`spring-boot-starter-kafka`** (а не только
+  `spring-kafka`). **Q-DEV-06:** в Boot **4.x** Kafka-автоконфигурация вынесена из
+  `spring-boot-autoconfigure` в отдельный модуль `spring-boot-kafka`; без starter-а
+  (`spring-kafka` сам по себе) бина `KafkaTemplate` нет. С `spring-boot-starter-kafka`
+  формируются бины `ProducerFactory`/`KafkaTemplate` по `spring.kafka.*`.
 - Топик `task-events` (DEC-005), ключ сообщения — `processInstanceId`
   (для сохранения порядка событий одной задачи; см. ADR-003).
 - Сериализация ключа/значения — `StringSerializer` (мы публикуем готовый
@@ -921,9 +945,9 @@ process-engine:
 | Риск | Влияние | Снижение |
 |---|---|---|
 | **Разнобой версий Boot в реакторе**: `process-engine` на Boot 4.0.x, остальные (включая `process-parent`) на 4.2.0 (NFR-02a/AC-01, DEC-010) | Риск несогласованности версий транзитивов реактора; корневой `./mvnw -B verify` может упасть при пересечении BOM | Модули независимы (нет межмодульных `net.tyt.process`, ADR-004) → версии Boot/Jackson не смешиваются в одном classpath. Сборка идёт по модулям; `process-engine` собирается отдельно на 4.0.x. Проверка — T-08 корневой `verify` + `mvn dependency:tree` на первом же раунде. Если реактор «не переваривает» разнобой — вопрос менеджеру (не «чинить молча»). |
-| **Неполнота import-BOM (Q-DEV-03)**: `spring-boot`/`spring-kafka` могут остаться на 4.2.0 (свойства `<spring-boot.version>`/`<spring-kafka.version>` из стартер-parent:4.2.0 перекрывают импортированную BOM) | Смешанный класс-путь (Boot 4.2.0 / Spring 7.0.x / Jackson 3.1.x), нецельный стек 4.0.x | `mvn dependency:tree` при T-01; при расхождении — явные `<spring-boot.version>`/`<spring-kafka.version>` или `<version>` в модульном pom (требует ADR-примечания/вопроса менеджеру, не «чинить молча»). Обязательно проверить на первом `verify`. |
+| **Неполнота import-BOM**: `spring-boot`/`spring-kafka` остаются на 4.2.0 (свойства `<spring-boot.version>`/`<spring-kafka.version>` из стартер-parent:4.2.0 перекрывают импортированную BOM) | Смешанный класс-путь (Boot 4.2.0 / Spring 7.0.x / Jackson 3.1.x), нецельный стек 4.0.x; падение контекста `NoSuchMethodError` (AC-02) | **Q-DEV-04 — проявился; устранён:** версии всех `spring-boot-*`/`spring-kafka` зафиксированы явно на 4.0.4 в `dependencyManagement` модульного pom (прямые `<version>` + `<spring-boot.version>`/`<spring-kafka.version>`); стек цельный (Boot 4.0.4 / Spring 7.0.6 / Jackson 3.1.0 / micrometer 1.16.4). Проверено `dependency:tree` + `./mvnw verify`. |
 | **Транзитивы ядра Camunda 7.24** (`camunda-engine-spring-6`, `camunda-commons`, `mybatis`, `groovy`...) конфликтуют с BOM 4.0.x | Версии могут поехать; движок может не подняться | `mvn dependency:tree`-аудит при T-01/T-02; при конфликте — явные `exclusions`/`<version>` (требует ADR-примечания/вопроса менеджеру, не «чинить молча»); smoke-тест AC-02 (T-02/T-08) выявляет на первом `verify`. |
-| **Несовместимость `camunda-engine-spring-6` (линия Spring Framework 6) ↔ Spring-линия Boot 4.0.x** (Boot 4.0.x построен на Spring 7.0.x) | Бинарная несовместимость Spring-интеграции ядра; движок не стартует или падает в рантайме | Проверить на первом же `dependency:tree`/smoke (T-02): какая версия Spring Framework резолвится для `camunda-engine-spring-6`. При несовместимости — ADR-вопрос менеджеру (варианты: явное выравнивание Spring-версий, `camunda-engine` + собственная Spring-инициализация, иная интеграция) — не «чинить молча». |
+| **Несовместимость `camunda-engine-spring-6` (линия Spring Framework 6) ↔ Spring-линия Boot 4.0.x** (Boot 4.0.x построен на Spring 7.0.x) | Бинарная несовместимость Spring-интеграции ядра; движок не стартует или падает в рантайме | **Q-ARCH-06 ЗАКРЫТА (round-01/self-check):** фактический резолв `spring-framework` = **7.0.6**, `camunda-engine-spring-6` тянет `spring-context`/`spring-beans`/`spring-tx` = 7.0.6; бинарная совместимость подтверждена эмпирически — smoke `EngineApplicationTests.contextLoads` стартует контекст и создаёт движок `taskEngine`. Риск снят для текущей сборки; при смене версии — перепроверить. |
 | **Jackson 3.1 (engine, Boot 4.0) vs 3.2 (остальные, Boot 4.2)** | Если какой-то артефакт с Jackson попадёт в общий classpath — конфликт десериализации | Общего classpath между модулями нет (ADR-004); в `process-engine` Jackson 3.1.x (из переопределённой BOM 4.0.4 — DEC-015). Сериализация `Instant` в 3.1 — см. строку ниже. Проверяется `dependency:tree` и сборкой. |
 | **`spring-boot-maven-plugin` (repackage) версии 4.2.0** (из `pluginManagement` родителя) применяется к приложению 4.0.x | Возможна несовместимость репака Boot-приложения 4.0.x | Если `repackage`/запуск jar не поднимает контекст — явно зафиксировать `<version>4.0.4</version>` у плагина в `process-engine/pom.xml` (риск, проверяется T-01/T-08). |
 | **Сбой ручной конфигурации движка (standalone)**: неверные бины `SpringProcessEngineConfiguration`, потеря интеграции в Spring-транзакции | Движок не поднимается / не участвует в транзакциях сервиса | Конфигурация в `config/ProcessEngineConfig` строго по §4.1 (DataSource/TransactionManager явно, `buildProcessEngine`, регистрация service-бинов); smoke-тест AC-02 (T-02) + unit/IT; расхождения — вопрос менеджеру. |
