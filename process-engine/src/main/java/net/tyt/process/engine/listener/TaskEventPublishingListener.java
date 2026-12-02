@@ -1,40 +1,39 @@
 package net.tyt.process.engine.listener;
 
 import java.time.Instant;
-import java.util.List;
 
 import net.tyt.process.engine.event.TaskEvent;
 import net.tyt.process.engine.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
-import org.camunda.bpm.engine.TaskService;
 import org.camunda.bpm.engine.delegate.DelegateExecution;
 import org.camunda.bpm.engine.delegate.ExecutionListener;
-import org.camunda.bpm.engine.task.Task;
 import org.springframework.stereotype.Component;
 
 /**
- * ExecutionListener, публикующий событие при входе/выходе из task-узла
- * (design.md §9.1, §10, ADR-002, DEC-013).
+ * ExecutionListener — <b>node-уровневая</b> публикация события при входе/выходе из
+ * task-узла (design.md §9.1, §10, ADR-002, DEC-013/DEC-018, FR-02/FR-04).
  *
  * <p>Регистрируется в BPMN через {@code delegateExpression}
- * {@code ${taskEventPublishingListener}} (start/end), что обеспечивает DI
- * Spring-бином без {@code new} (NFR-06). {@code start} → {@link TaskEvent#STARTED},
- * {@code end} → {@link TaskEvent#COMPLETED}; прочие события игнорируются.
+ * {@code ${taskEventPublishingListener}} ({@code camunda:executionListener}
+ * {@code start}/{@code end}), что обеспечивает DI Spring-бином без {@code new} (NFR-06).
+ * {@code start} → {@link TaskEvent#STARTED}, {@code end} → {@link TaskEvent#COMPLETED};
+ * прочие события игнорируются. Уровень node покрывает user <b>и</b> service task (FR-04).
  *
- * <p>{@code taskId} резолвится через {@link TaskService} по
- * {@code processInstanceId + taskDefinitionKey}; если задача к моменту события не
- * найдена (в {@code COMPLETED} — снята), {@code taskId = null} (DEC-012 — в
- * {@code COMPLETED} допускается {@code null}).
+ * <p><b>{@code taskId} = {@code null} всегда</b> (ревизия 6, DEC-018): событие
+ * описывает переход BPMN-узла, а не ресурс Camunda {@code Task}; на «входе» узла
+ * Camunda-задача ещё не создана, для service-узла её нет вовсе, на «выходе» она уже
+ * снята (Q-DEV-02). Поэтому {@link TaskService} <b>не используется</b>, метод
+ * {@code resolveTaskId(...)} удалён. Корреляция — {@code processInstanceId} +
+ * {@code taskDefinitionKey} (+ {@code subject} в CloudEvent), стабильны на обоих
+ * уровнях. Разделение node- и task-уровня — по {@code data.eventType}/{@code type}.
  */
 @Component("taskEventPublishingListener")
 public class TaskEventPublishingListener implements ExecutionListener {
 
     private final TaskEventPublisher publisher;
-    private final TaskService taskService;
 
-    public TaskEventPublishingListener(TaskEventPublisher publisher, TaskService taskService) {
+    public TaskEventPublishingListener(TaskEventPublisher publisher) {
         this.publisher = publisher;
-        this.taskService = taskService;
     }
 
     @Override
@@ -47,24 +46,15 @@ public class TaskEventPublishingListener implements ExecutionListener {
         if (event == null) {
             return;
         }
+        // node-уровень: taskId = null всегда (событие описывает переход узла, а не ресурс
+        // Camunda Task; на «входе» узла задача ещё не создана, для service — нет вовсе,
+        // на «выходе» уже снята — Q-DEV-02). Корреляция — pi+taskDefinitionKey.
         TaskEventPayload payload = new TaskEventPayload(
                 execution.getProcessInstanceId(),
-                resolveTaskId(execution),
+                null,
                 execution.getCurrentActivityId(),
                 event,
                 Instant.now());
         publisher.publish(event, payload);
-    }
-
-    /**
-     * Пытается определить id Camunda-задачи по процессу и узлу; при отсутствии
-     * активной задачи (в {@code COMPLETED} она уже может быть снята) — {@code null}.
-     */
-    private String resolveTaskId(DelegateExecution execution) {
-        List<Task> tasks = taskService.createTaskQuery()
-                .processInstanceId(execution.getProcessInstanceId())
-                .taskDefinitionKey(execution.getCurrentActivityId())
-                .list();
-        return tasks.isEmpty() ? null : tasks.get(0).getId();
     }
 }

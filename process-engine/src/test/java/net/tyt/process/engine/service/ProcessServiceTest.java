@@ -76,12 +76,16 @@ class ProcessServiceTest {
     }
 
     @Test
-    void startProcessTranslatesCamundaNotFoundToProcessNotFound() {
+    void startProcessDoesNotMaskEngineExceptionAsNotFound() {
+        // DEF-002 (round-02): определение задеплоено, но движок бросает ошибку
+        // (конфигурирование/DI/выполнение) — НЕ маскируем её под 404. ProcessEngineException
+        // пробрасывается наружу; GlobalExceptionHandler трактует её как 500 (design.md §7, ADR-005).
         stubDeployed(true);
         when(runtimeService.startProcessInstanceByKey(PROCESS_KEY))
-                .thenThrow(new ProcessEngineException("no matching process definition"));
+                .thenThrow(new ProcessEngineException("engine failure"));
 
         assertThatThrownBy(() -> processService.startProcess(PROCESS_KEY))
-                .isInstanceOf(ProcessNotFoundException.class);
+                .isInstanceOf(ProcessEngineException.class)
+                .hasMessage("engine failure");
     }
 }

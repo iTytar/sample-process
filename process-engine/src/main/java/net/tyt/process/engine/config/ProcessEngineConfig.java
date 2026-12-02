@@ -8,7 +8,9 @@ import org.camunda.bpm.engine.ProcessEngineConfiguration;
 import org.camunda.bpm.engine.RepositoryService;
 import org.camunda.bpm.engine.RuntimeService;
 import org.camunda.bpm.engine.TaskService;
+import org.camunda.bpm.engine.spring.SpringExpressionManager;
 import org.camunda.bpm.engine.spring.SpringProcessEngineConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -42,11 +44,14 @@ public class ProcessEngineConfig {
      *
      * @param dataSource          стандартный бин {@code spring-boot-starter-jdbc} (H2)
      * @param transactionManager  стандартный {@link PlatformTransactionManager} (H2/DataSource)
+     * @param applicationContext  контекст Spring-приложения — для резолва
+     *                            {@code delegateExpression} в Spring-бины (DEF-002)
      * @return настроенная конфигурация движка (ещё НЕ {@code buildProcessEngine})
      */
     @Bean
     public SpringProcessEngineConfiguration springProcessEngineConfiguration(
-            DataSource dataSource, PlatformTransactionManager transactionManager) {
+            DataSource dataSource, PlatformTransactionManager transactionManager,
+            ApplicationContext applicationContext) {
         SpringProcessEngineConfiguration cfg = new SpringProcessEngineConfiguration();
         cfg.setProcessEngineName("taskEngine");
         cfg.setDataSource(dataSource);
@@ -54,6 +59,13 @@ public class ProcessEngineConfig {
         cfg.setDatabaseSchemaUpdate(ProcessEngineConfiguration.DB_SCHEMA_UPDATE_TRUE);
         cfg.setHistory(ProcessEngineConfiguration.HISTORY_AUDIT);
         cfg.setJdbcMaxActiveConnections(10);
+        // DEF-002 (round-02, blocker): standalone SpringProcessEngineConfiguration по умолчанию
+        // использует JuelExpressionManager БЕЗ резолва имён Spring-бинов — поэтому
+        // delegateExpression="${taskEventPublishingListener}" в sample-process.bpmn
+        // не разрешался (ENGINE-16004: Cannot resolve identifier 'taskEventPublishingListener').
+        // Подключаем SpringExpressionManager (camunda-engine-spring-6), резолвящий выражения
+        // через ApplicationContext -> бин @Component("taskEventPublishingListener") находится.
+        cfg.setExpressionManager(new SpringExpressionManager(applicationContext));
         // автодеплой bpmn здесь НЕ делаем — им занимается EngineDeployer (§4.3)
         return cfg;
     }

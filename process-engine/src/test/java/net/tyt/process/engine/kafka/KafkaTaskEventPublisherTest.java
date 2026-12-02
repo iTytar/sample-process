@@ -33,6 +33,7 @@ class KafkaTaskEventPublisherTest {
 
     private static final String PI_ID = "01a2b3c4-d5e6-4f78-9a1b-cdef01234567";
     private static final String TASK_KEY = "sampleTask";
+    private static final String TASK_ID = "5c8e9f0a-b1c2-4d3e-a5f6-718293445566";
     private static final Instant NOW = Instant.parse("2026-12-02T10:15:30.123Z");
 
     @Mock
@@ -90,7 +91,39 @@ class KafkaTaskEventPublisherTest {
         CloudEvent parsed = objectMapper.readValue(json.getValue(), CloudEvent.class);
         assertThat(parsed.type()).isEqualTo("net.tyt.process.task.completed");
         assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.COMPLETED);
-        assertThat(parsed.data().taskId()).isNull(); // допускается null (DEC-012)
+        assertThat(parsed.data().taskId()).isNull(); // node-уровень: taskId = null (DEC-018)
+    }
+
+    @Test
+    void publishTaskCreatedSendsTaskCreatedTypeWithNonNullTaskId() throws Exception {
+        TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
+                TaskEvent.TASK_CREATED, NOW);
+
+        publisher.publish(TaskEvent.TASK_CREATED, payload);
+
+        ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
+        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(String.class), json.capture());
+        CloudEvent parsed = objectMapper.readValue(json.getValue(), CloudEvent.class);
+        assertThat(parsed.type()).isEqualTo("net.tyt.process.task.task-created");
+        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.TASK_CREATED);
+        assertThat(parsed.data().taskId()).isEqualTo(TASK_ID); // task-уровень: не-null
+    }
+
+    @Test
+    void publishTaskCompletedSendsTaskCompletedTypeWithNonNullTaskId() throws Exception {
+        TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
+                TaskEvent.TASK_COMPLETED, NOW);
+
+        publisher.publish(TaskEvent.TASK_COMPLETED, payload);
+
+        ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
+        verify(kafkaTemplate).send(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(String.class), json.capture());
+        CloudEvent parsed = objectMapper.readValue(json.getValue(), CloudEvent.class);
+        assertThat(parsed.type()).isEqualTo("net.tyt.process.task.task-completed");
+        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.TASK_COMPLETED);
+        assertThat(parsed.data().taskId()).isEqualTo(TASK_ID); // task-уровень: не-null
     }
 
     @Test

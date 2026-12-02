@@ -13,10 +13,12 @@ import org.junit.jupiter.api.Test;
  * Unit-тесты {@link CloudEvent#of(TaskEvent, TaskEventPayload, EngineProperties)}
  * (design.md §12.1, FR-03, AC-05). Без Spring-контекста.
  *
- * <p>Проверяет CloudEvents-контракт: {@code specversion="1.0"}, {@code id} — UUID,
- * {@code source="process-engine"}, {@code type} = {@code net.tyt.process.task.started}
- * / {@code .completed} (префикс {@code net.tyt.process.task} — DEC-014),
- * {@code subject} = {@code processInstanceId:taskDefinitionKey},
+ * <p>Проверяет CloudEvents-контракт и расширенный набор из **четырёх** типов события
+ * (ревизия 6, DEC-018): {@code specversion="1.0"}, {@code id} — UUID,
+ * {@code source="process-engine"}, {@code type} =
+ * {@code net.tyt.process.task.started} / {@code .completed} /
+ * {@code .task-created} / {@code .task-completed} (префикс {@code net.tyt.process.task} —
+ * DEC-014), {@code subject} = {@code processInstanceId:taskDefinitionKey},
  * {@code datacontenttype=application/json}, зеркальный {@code data}.
  */
 class CloudEventTest {
@@ -61,7 +63,39 @@ class CloudEventTest {
 
         assertThat(completed.type()).isEqualTo("net.tyt.process.task.completed");
         assertThat(completed.data().eventType()).isEqualTo(TaskEvent.COMPLETED);
-        assertThat(completed.data().taskId()).isNull(); // допускается null (DEC-012)
+        assertThat(completed.data().taskId()).isNull(); // node-уровень: taskId = null (DEC-018)
+    }
+
+    @Test
+    void taskCreatedEventUsesTaskCreatedTypeSuffix() {
+        CloudEvent taskCreated = CloudEvent.of(TaskEvent.TASK_CREATED,
+                new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.TASK_CREATED, NOW), props);
+
+        assertThat(taskCreated.type()).isEqualTo("net.tyt.process.task.task-created");
+        assertThat(taskCreated.data().eventType()).isEqualTo(TaskEvent.TASK_CREATED);
+        assertThat(taskCreated.data().taskId()).isEqualTo(TASK_ID); // task-уровень: не-null
+    }
+
+    @Test
+    void taskCompletedEventUsesTaskCompletedTypeSuffix() {
+        CloudEvent taskCompleted = CloudEvent.of(TaskEvent.TASK_COMPLETED,
+                new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.TASK_COMPLETED, NOW), props);
+
+        assertThat(taskCompleted.type()).isEqualTo("net.tyt.process.task.task-completed");
+        assertThat(taskCompleted.data().eventType()).isEqualTo(TaskEvent.TASK_COMPLETED);
+        assertThat(taskCompleted.data().taskId()).isEqualTo(TASK_ID); // task-уровень: не-null
+    }
+
+    @Test
+    void allFourEventTypesProduceDistinctCloudEventsTypes() {
+        assertThat(CloudEvent.of(TaskEvent.STARTED, payload, props).type())
+                .isEqualTo("net.tyt.process.task.started");
+        assertThat(CloudEvent.of(TaskEvent.COMPLETED, payload, props).type())
+                .isEqualTo("net.tyt.process.task.completed");
+        assertThat(CloudEvent.of(TaskEvent.TASK_CREATED, payload, props).type())
+                .isEqualTo("net.tyt.process.task.task-created");
+        assertThat(CloudEvent.of(TaskEvent.TASK_COMPLETED, payload, props).type())
+                .isEqualTo("net.tyt.process.task.task-completed");
     }
 
     @Test

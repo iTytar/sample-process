@@ -16,7 +16,7 @@ import net.tyt.process.engine.EngineProperties;
  * @param specversion      версия спецификации CloudEvents — {@code "1.0"}
  * @param id               уникальный идентификатор UUID
  * @param source           источник события (из {@code EngineProperties.kafka.source})
- * @param type             тип события {@code net.tyt.process.task.started|completed}
+ * @param type             тип события {@code net.tyt.process.task.started|completed|task-created|task-completed}
  * @param subject          {@code processInstanceId:taskDefinitionKey}
  * @param time             момент события, ISO-8601 UTC (Z)
  * @param datacontenttype  медиа-тип полезных данных — {@code application/json}
@@ -36,8 +36,10 @@ public record CloudEvent(
      * Строит CloudEvent по событию, данным и свойствам модуля (design.md §9.2).
      *
      * <p>Происходит {@code type = typePrefix + "." + event.typeSuffix()} (префикс
-     * {@code net.tyt.process.task} — DEC-014), {@code subject = processInstanceId +
-     * ":" + taskDefinitionKey}, {@code data = payload}, {@code time = payload.timestamp}.
+     * {@code net.tyt.process.task} — DEC-014; суффикс — динамический, ревизия 6:
+     * {@code started|completed|task-created|task-completed}), {@code subject =
+     * processInstanceId + ":" + taskDefinitionKey}, {@code data = payload},
+     * {@code time = payload.timestamp}.
      */
     public static CloudEvent of(TaskEvent event, TaskEventPayload payload, EngineProperties props) {
         return new CloudEvent(

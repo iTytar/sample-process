@@ -209,3 +209,22 @@
   (Q-ARCH-08), step.json (rev 6, READY_FOR_DEVELOPMENT).
 - Менеджер: AC-05, DEC-012/DEC-018 в 00-intake; approval.md (rev 6 APPROVED_BY_USER).
 - Комментарий: дизайн утверждён. Дальше — DEVELOPMENT (round-03, гибрид).
+
+## 2026-12-02 — 02-development (round-03) — гибрид, DONE
+- Роль: developer
+- Статус: DONE, вердикт: **READY_FOR_REVIEW** (ревизия 6)
+- Гибридная модель: node = TaskEventPublishingListener (ExecutionListener start/end,
+  STARTED/COMPLETED, taskId=null, удалены TaskService/resolveTaskId); task =
+  TaskEventPublishingTaskListener (implements TaskListener, create→TASK_CREATED,
+  complete→TASK_COMPLETED, taskId=delegateTask.getId()); оба на delegateExpression в
+  sample-process.bpmn (2 executionListener + 2 taskListener); TaskEvent=4 значения,
+  typeSuffix started/completed/task-created/task-completed; контракт TaskEventPublisher +
+  KafkaTaskEventPublisher без структурных изменений; CloudEvent по rev6.
+- Сборка: `./mvnw -B -pl process-engine test` → BUILD SUCCESS (surefire 27/27 PASS);
+  `./mvnw -B -pl process-engine verify` → surefire 27/27 + failsafe 3/4 PASS, 1 FAIL
+  (устаревший ProcessLifecycleEventsIT — зона тестировщика, ожидает 2 события вместо 4);
+  корневой `verify` → FAILURE (process-engine, только устаревший IT).
+- Подтверждён порядок user-задачи: STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED;
+  taskId: node null, task не-null.
+- Комментарий: dev round-03 DONE. Дальше — ARCHITECTURE_REVIEW (round-03) + TESTING
+  (обновление IT под 4 события).

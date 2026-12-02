@@ -1,0 +1,62 @@
+package net.tyt.process.engine.listener;
+
+import java.time.Instant;
+
+import net.tyt.process.engine.event.TaskEvent;
+import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.engine.service.TaskEventPublisher;
+import org.camunda.bpm.engine.delegate.DelegateTask;
+import org.camunda.bpm.engine.delegate.TaskListener;
+import org.springframework.stereotype.Component;
+
+/**
+ * TaskListener — <b>task-уровневая</b> публикация события жизненного цикла ресурса
+ * Camunda {@code Task} (design.md §9.1, §10, ADR-002, DEC-018, FR-02/FR-04
+ * дополнение). Добавлен в ревизии 6 (DEC-018 — ГИБРИД, вариант C).
+ *
+ * <p>Регистрируется в BPMN через {@code delegateExpression}
+ * {@code ${taskEventPublishingTaskListener}} ({@code camunda:taskListener}
+ * {@code create}/{@code complete}), что обеспечивает DI Spring-бином без {@code new}
+ * (NFR-06). {@code create} → {@link TaskEvent#TASK_CREATED},
+ * {@code complete} → {@link TaskEvent#TASK_COMPLETED}; прочие события игнорируются.
+ *
+ * <p>Уровень task закрывает корректный <b>не-null {@code taskId}</b>: {@code create}/
+ * {@code complete} получает готовый {@link DelegateTask}, ресурс {@code Task}
+ * существует в момент события, поэтому {@code delegateTask.getId()} гарантированно
+ * не-null (в отличие от node-уровня, где {@code taskId = null} всегда — Q-DEV-02).
+ * Применим **только** к user/external task; для service-узла {@code TASK_*} события
+ * не публикуются (это ожидаемо — FR-04 покрывается node-уровнем).
+ *
+ * <p>Оба слушателя делегируют общему {@link TaskEventPublisher} (контракт не меняется);
+ * разделение node- и task-уровня — по {@code data.eventType}/{@code type}.
+ */
+@Component("taskEventPublishingTaskListener")
+public class TaskEventPublishingTaskListener implements TaskListener {
+
+    private final TaskEventPublisher publisher;
+
+    public TaskEventPublishingTaskListener(TaskEventPublisher publisher) {
+        this.publisher = publisher;
+    }
+
+    @Override
+    public void notify(DelegateTask delegateTask) {
+        TaskEvent event = switch (delegateTask.getEventName()) {
+            case TaskListener.EVENTNAME_CREATE -> TaskEvent.TASK_CREATED;
+            case TaskListener.EVENTNAME_COMPLETE -> TaskEvent.TASK_COMPLETED;
+            default -> null;
+        };
+        if (event == null) {
+            return;
+        }
+        // task-уровень: taskId = delegateTask.getId() — ресурс Camunda Task существует
+        // (create/complete), поэтому идентификатор гарантированно не-null (DEC-018).
+        TaskEventPayload payload = new TaskEventPayload(
+                delegateTask.getProcessInstanceId(),
+                delegateTask.getId(),
+                delegateTask.getTaskDefinitionKey(),
+                event,
+                Instant.now());
+        publisher.publish(event, payload);
+    }
+}

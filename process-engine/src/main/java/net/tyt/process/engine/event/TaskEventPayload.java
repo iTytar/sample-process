@@ -3,18 +3,34 @@ package net.tyt.process.engine.event;
 import java.time.Instant;
 
 /**
- * Данные события CloudEvents (design.md §9.2, DEC-009, DEC-012/DEC-013).
+ * Данные события CloudEvents (design.md §9.2, DEC-009, DEC-018; пересмотр DEC-012).
  *
  * <p>Соответствует члену {@code data} CloudEvents-сообщения: поля
  * {@code processInstanceId}, {@code taskId}, {@code taskDefinitionKey},
- * {@code eventType} (STARTED|COMPLETED), {@code timestamp}.
+ * {@code eventType} (STARTED|COMPLETED|TASK_CREATED|TASK_COMPLETED), {@code timestamp}.
+ *
+ * <p><b>Двухуровневая семантика {@code taskId} (ревизия 6, DEC-018 — пересмотр
+ * DEC-012):</b> гарантия не-null {@code taskId} перенесена с узлового события на
+ * ресурсное (task-уровневое).
+ *
+ * <ul>
+ *   <li><b>node-уровень</b> ({@code STARTED}/{@code COMPLETED}): {@code taskId} —
+ *       всегда {@code null}. Событие описывает переход BPMN-узла, а не ресурс
+ *       {@code Task}; на «входе» узла Camunda-задача ещё не создана, для service-узла
+ *       её нет вовсе (Q-DEV-02). Корреляция — {@code processInstanceId} +
+ *       {@code taskDefinitionKey} (+ {@code subject} в CloudEvent).</li>
+ *   <li><b>task-уровень</b> ({@code TASK_CREATED}/{@code TASK_COMPLETED}):
+ *       {@code taskId} — <b>не-null</b> (ресурс {@code Task} существует в момент
+ *       события, {@code DelegateTask.getId()}).</li>
+ * </ul>
  *
  * @param processInstanceId идентификатор процесса (execution), строка из Camunda
- * @param taskId            идентификатор Camunda-задачи; в {@code COMPLETED} может быть
- *                          {@code null} (задача снята к моменту завершения узла, DEC-012);
- *                          в {@code STARTED} — гарантированно не-null
+ * @param taskId            идентификатор Camunda-задачи; {@code null} на node-уровне
+ *                          (STARTED/COMPLETED), <b>не-null</b> на task-уровне
+ *                          (TASK_CREATED/TASK_COMPLETED) — DEC-018
  * @param taskDefinitionKey ключ (id) task-узла BPMN, {@code currentActivityId}
- * @param eventType         тип события: {@code STARTED} | {@code COMPLETED}
+ * @param eventType         тип события: {@code STARTED} | {@code COMPLETED} |
+ *                          {@code TASK_CREATED} | {@code TASK_COMPLETED}
  * @param timestamp         момент публикации, ISO-8601 UTC (Z)
  */
 public record TaskEventPayload(

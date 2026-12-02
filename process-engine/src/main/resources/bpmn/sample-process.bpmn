@@ -9,8 +9,13 @@
     <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="sampleTask"/>
     <userTask id="sampleTask" name="Sample user task" camunda:assignee="demo">
       <extensionElements>
+        <!-- node-уровень (вход/выход узла; работает и для user, и для service; FR-04) -->
         <camunda:executionListener event="start" delegateExpression="${taskEventPublishingListener}"/>
         <camunda:executionListener event="end" delegateExpression="${taskEventPublishingListener}"/>
+        <!-- task-уровень (жизненный цикл ресурса Camunda Task; только user/external;
+             даёт гарантированно не-null taskId; DEC-018 — гибрид) -->
+        <camunda:taskListener event="create" delegateExpression="${taskEventPublishingTaskListener}"/>
+        <camunda:taskListener event="complete" delegateExpression="${taskEventPublishingTaskListener}"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="flow2" sourceRef="sampleTask" targetRef="endEvent"/>

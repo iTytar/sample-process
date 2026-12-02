@@ -28,6 +28,19 @@
          что даёт разнобой версий, §16). -->
     <spring-boot.version>4.0.4</spring-boot.version>
     <spring-kafka.version>4.0.4</spring-kafka.version>
+    <!-- DEF-001 (round-02, blocker): версионный разнобой kafka-clients/kafka-server.
+         Родитель spring-boot-starter-parent:4.2.0 задаёт <kafka.version>4.4.0</kafka.version>
+         (его dependencyManagement 4.2.0 выше импортированного BOM 4.0.4), поэтому на
+         class-path попадал kafka-clients 4.4.0, тогда как spring-kafka/spring-kafka-test:4.0.4
+         объявляют kafka-clients 4.1.1, а импортированный BOM spring-boot-dependencies:4.0.4
+         управляет kafka-стеком на 4.1.2. В 4.4.0 класс org.apache.kafka.common.utils.Exit
+         перенесён в .internals.Exit -> NoClassDefFoundError Exit$Procedure в
+         EmbeddedKafkaKraftBroker (embedded-брокер не стартует).
+         Фиксируем свойство <kafka.version> на значении импортированного BOM 4.0.4 (4.1.2),
+         выравнивая kafka-clients и kafka-server под заявленный spring-kafka 4.0.4.
+         Альтернатива — 4.1.1 (как объявляет spring-kafka:4.0.4): ведёт к тому же устранению,
+         но разрывает согласованность с BOM 4.0.4; выбран 4.1.2 (см. Q-DEV-01 round-02). -->
+    <kafka.version>4.1.2</kafka.version>
   </properties>
   <!-- ADR-001 (DEC-010): module-level downgrade — модуль process-engine собирается на
        Boot 4.0.x / Jackson 3.1.x (Camunda 7.24 поддерживает Boot 4.0, но не 4.2).
