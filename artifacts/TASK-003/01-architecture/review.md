@@ -1,117 +1,107 @@
-# Review реализации — TASK-003, round-01
+# Review реализации
 
 - TASK: TASK-003
-- Раунд: 01 (ARCHITECTURE_REVIEW)
-- Роль: architect
-- Проверено: `design.md` (ревизия 5 — эталон), `adr/ADR-001..005`, `tasks.md` (ревизия 5),
-  `00-intake/requirements.md` (FR/NFR/AC-01..06), `00-intake/decisions.md` (DEC-001..017),
-  `01-architecture/approval.md` (ревизия 5, APPROVED_BY_USER),
-  `02-development/round-01/{changes,self-check,questions-to-manager,step}.md`,
-  исходники `process-engine/src/main/**`, `process-engine/pom.xml`,
-  `src/main/resources/application.yml`, `src/main/resources/bpmn/sample-process.bpmn`,
-  `src/test/**`.
+- Раунд: 03
+- Проверено: `00-intake/requirements.md` (FR-01..06, NFR-01..06, AC-01..06),
+  `00-intake/decisions.md` (DEC-001..018), `01-architecture/design.md` (**ревизия 6** —
+  §5, §9.1, §9.1.1, §9.2, §10, §12.1, §12.2), `01-architecture/adr/ADR-002.md`
+  (гибрид, DEC-018), `01-architecture/tasks.md` (rev 6), `01-architecture/step.json`
+  (rev 6, APPROVED_BY_USER), `01-architecture/approval.md` (rev 6),
+  `02-development/round-03/plan.md`, `changes.md`, `self-check.md`,
+  `questions-to-manager.md`, `step.json` (READY_FOR_REVIEW) и исходники:
+  `event/TaskEvent.java`, `event/TaskEventPayload.java`, `event/CloudEvent.java`,
+  `listener/TaskEventPublishingListener.java`, `listener/TaskEventPublishingTaskListener.java`,
+  `service/TaskEventPublisher.java`, `kafka/KafkaTaskEventPublisher.java`,
+  `resources/bpmn/sample-process.bpmn`, тесты `CloudEventTest`,
+  `TaskEventPublishingListenerTest`, `TaskEventPublishingTaskListenerTest`,
+  `KafkaTaskEventPublisherTest`.
 - Вердикт: **APPROVED**
 
-> Подтверждение сборки: `./mvnw -B verify` (корень) — BUILD SUCCESS, 5 модулей;
-> `./mvnw -B -pl process-engine test` — 20 тестов, 0 ошибок; smoke
-> `EngineApplicationTests.contextLoads` зелёный (движок `taskEngine` поднимается,
-> `KafkaTemplate` без брокера). Подтверждено менеджером.
+## Соответствие дизайну (ревизия 6, DEC-018 — гибрид)
 
-## Соответствие дизайну (ревизия 5)
+- [x] **TaskEvent** — enum `{STARTED, COMPLETED, TASK_CREATED, TASK_COMPLETED}`,
+  `typeSuffix()` = `started/completed/task-created/task-completed`
+  (`TaskEvent.java:29-38,52-54`) — соответствует §9.2/§12.1.
+- [x] **node-слушатель** (`TaskEventPublishingListener`) — `@Component("taskEventPublishingListener")`
+  `implements ExecutionListener`; `start→STARTED`, `end→COMPLETED`, прочее — без
+  публикации; `taskId = null` всегда; `TaskService`/`resolveTaskId` **удалены**
+  (поле/конструктор/импорты/метод), DI только `TaskEventPublisher`
+  (`listener/TaskEventPublishingListener.java:30-58`) — соответствует §10/§12.1.
+- [x] **task-слушатель** (`TaskEventPublishingTaskListener`) —
+  `@Component("taskEventPublishingTaskListener")` `implements TaskListener`;
+  `create→TASK_CREATED`, `complete→TASK_COMPLETED`, прочее (DELETE) — без публикации;
+  `taskId = delegateTask.getId()` — не-null; DI конструктором
+  (`listener/TaskEventPublishingTaskListener.java:33-61`) — соответствует §10/§12.1.
+- [x] **BPMN** — userTask `sampleTask`: два `camunda:executionListener`
+  (`start`/`end`, `delegateExpression="${taskEventPublishingListener}"`) и два
+  `camunda:taskListener` (`create`/`complete`,
+  `delegateExpression="${taskEventPublishingTaskListener}"`);
+  `camunda:historyTimeToLive="30"` сохранён
+  (`resources/bpmn/sample-process.bpmn:7,13-18`) — соответствует §5. (Лишний
+  `xmlns:xsi` — допустимая неймспейс-декларация, на контракт не влияет.)
+- [x] **CloudEvent.of** — `specversion="1.0"`, `id`=UUID, `source` из props,
+  `type = typePrefix + "." + event.typeSuffix()` —
+  `net.tyt.process.task.started|completed|task-created|task-completed`,
+  `subject = processInstanceId:taskDefinitionKey`, `datacontenttype=application/json`,
+  `time=data.timestamp`, `data`=payload
+  (`event/CloudEvent.java:44-54`) — соответствует §9.2.
+- [x] **Контракт публикации** — `TaskEventPublisher.publish(TaskEvent, TaskEventPayload)`
+  не изменён; `KafkaTaskEventPublisher` строит `type` динамически через
+  `event.typeSuffix()`, отправляет в топик с ключом `processInstanceId`,
+  ловит `tools.jackson.core.JacksonException` → `IllegalStateException` (DEC-016)
+  (`kafka/KafkaTaskEventPublisher.java:41-50`) — соответствует §8/§10.
+- [x] **taskId-семантика** — node (`STARTED`/`COMPLETED`): `null`;
+  task (`TASK_CREATED`/`TASK_COMPLETED`): **не-null** — закреплена в
+  `TaskEventPayload` Javadoc, слушателей и unit-тестах (пересмотр DEC-012/DEC-018).
+- [x] **Q-ARCH-08** — реализован принятый по умолчанию суффикс
+  `.task-created`/`.task-completed` (eventType `TASK_CREATED`/`TASK_COMPLETED`),
+  как в design §9.2/ADR-002.
 
-| Пункт дизайна | Проверка | Результат |
+## Проверка критериев приёмки (AC-01..AC-06)
+
+| AC | Статус (round-03) | Подтверждение |
 |---|---|---|
-| §3.2 Структура пакетов | `config/{ProcessEngineConfig,EngineDeployer}`, `event/{TaskEvent,TaskEventPayload,CloudEvent}`, `service/{ProcessService,TaskEventPublisher}`, `listener/TaskEventPublishingListener`, `kernel/kafka/KafkaTaskEventPublisher`, `controller/ProcessController`, `dto/{StartProcessResponse,ApiError}`, `exception/{ProcessNotFoundException,GlobalExceptionHandler}`, `EngineApplication`, `EngineProperties` — все на месте; скелет `ModuleInfo*`/`package-info` удалены | ✅ |
-| §3.3 Зависимости (standalone-ядро) | `camunda-engine:7.24.0` + `camunda-engine-spring-6:7.24.0` (явно из `camunda.version`), БЕЗ Boot-стартера `camunda-bpm-spring-boot-starter`; `spring-boot-starter-webmvc/jdbc/validation/actuator`, `h2`(runtime), `spring-kafka-test`(test), `spring-boot-starter-test`(test); явные версии `spring-boot-*`=4.0.4 (Q-DEV-04); BOM-импорт `spring-boot-dependencies:4.0.4` | ✅ (с отражением Q-DEV-04/06) |
-| §4.1/§4.2 Standalone-конфигурация | `SpringProcessEngineConfiguration`: `processEngineName=taskEngine`, `databaseSchemaUpdate=DB_SCHEMA_UPDATE_TRUE`, `history=HISTORY_AUDIT`, `jdbcMaxActiveConnections=10`, DataSource/`PlatformTransactionManager` из starter-jdbc; бины `ProcessEngine`(`buildProcessEngine`), `RepositoryService`, `RuntimeService`, `TaskService`, `HistoryService` | ✅ |
-| §4.3 Автодеплой BPMN | `config/EngineDeployer` (`ApplicationRunner`): `createDeployment().name(...).addClasspathResource("bpmn/sample-process.bpmn").enableDuplicateFiltering().deploy()` | ✅ |
-| §5 BPMN | `sampleProcess`/`sampleTask`, `camunda:assignee="demo"`, executionListener `start`/`end` с `delegateExpression="${taskEventPublishingListener}"`; `camunda:historyTimeToLive="30"` (Q-DEV-05); код в `process-engine/src/main/resources/bpmn/sample-process.bpmn` | ✅ (с отражением Q-DEV-05) |
-| §9.2 CloudEvents-контракт | `specversion="1.0"`, `id` UUID, `source="process-engine"`, `type=net.tyt.process.task.started|completed` (DEC-014), `subject=pi:task`, `datacontenttype=application/json`, `data.eventType=STARTED|COMPLETED` (DEC-013); `taskId` null в COMPLETED (DEC-012) | ✅ |
-| §7 REST-контракт | `POST /api/v1/processes/{processKey}/start` → 202 + `StartProcessResponse`; 400 (blank `processKey`), 404 (`ProcessNotFoundException`), 500; единый `ApiError`/`@RestControllerAdvice` без стектрейсов | ✅ |
-| §8 Kafka | `KafkaTemplate<String,String>`, ключ = `processInstanceId`, `StringSerializer`, топик `task-events`; `spring-boot-starter-kafka` (Q-DEV-06) | ✅ (с отражением Q-DEV-06) |
-| §11 Конфигурация/наблюдаемость | `application.yml` без `camunda.bpm.*`; порт 8082; файловый H2; `process-engine.kafka.*`; actuator `health,info`; тестовый профиль in-memory H2 | ✅ |
-| §10 Публичный интерфейс | `TaskEventPublisher.publish(TaskEvent, TaskEventPayload)`; `ProcessService.startProcess(String)`; `TaskEventPublishingListener` через `@Component("taskEventPublishingListener")` | ✅ |
-| AC-01 | Корневой `./mvnw -B verify` → BUILD SUCCESS | ✅ (участие: unit; финал — TESTING) |
-| AC-02 | smoke `contextLoads`: движок `taskEngine` создан, standalone-конфиг `ProcessEngineConfig` | ✅ |
-| AC-03 | Триггер `start`→STARTED (unit-тест) зелёный; полный Kafka-контур — тестировщик (IT) | ✅ (триггер) |
-| AC-04 | Триггер `end`→COMPLETED (unit-тест) зелёный; полный Kafka-контур — тестировщик (IT) | ✅ (триггер) |
-| AC-05 | `CloudEventTest`, `KafkaTaskEventPublisherTest` — контракт CloudEvents зелёный; полная проверка в Kafka — тестировщик | ✅ (unit-контракт) |
-| AC-06 | `ProcessControllerTest` (202/400/404), `ProcessServiceTest` — зелёные; IT-подтверждение — тестировщик | ✅ (unit-контракт) |
-
-## Соответствие AC-01..06
-
-- AC-01 — ✅ (корневой `verify` BUILD SUCCESS; финальное подтверждение в TESTING).
-- AC-02 — ✅ (smoke `EngineApplicationTests.contextLoads`).
-- AC-03 — ✅ (unit-триггер `start`→STARTED; полный Kafka-контур за тестировщиком в `*IT`).
-- AC-04 — ✅ (unit-триггер `end`→COMPLETED; полный Kafka-контур за тестировщиком).
-- AC-05 — ✅ (unit-контракт CloudEvents зелёный; полная проверка в Kafka за тестировщиком).
-- AC-06 — ✅ (unit-контракт 202/400/404 зелёный; IT-подтверждение за тестировщиком).
-
-Итог: на уровне round-01 (разработчик) все AC покрыты unit/smoke; интеграционное
-подтверждение AC-03/04/05/06 и финальный AC-01 — зона тестировщика (TESTING), что
-соответствует декомпозиции (tasks.md, §12.2). Открытых blocker/major нет.
-
-## Соответствие декомпозиции (tasks.md)
-
-- T-01..T-08 — все закрыты (см. `02-development/round-01/step.json`): pom+standalone-ядро,
-  `ProcessEngineConfig`+`EngineDeployer`, модель событий, ExecutionListener+BPMN,
-  Kafka-продюсер, unit-тесты, REST+ошибки, удаление скелета+smoke+корневой verify.
-- Никаких `*IT.java`/`src/test/resources/it/**` не создавалось (зона тестировщика).
-- `process-engine/pom.xml` — единственный изменённый модульный pom; корневой `pom.xml`
-  и другие модули не тронуты (ADR-004).
-
-## Рассмотренные отклонения (Q-DEV-04/05/06, FQCN) — оценка
-
-| Отклонение | Оценка | Решение |
-|---|---|---|
-| **Q-DEV-04**: `import` BOM 4.0.4 не переопределяет `spring-boot-*`/`spring-kafka` → смешанный класс-путь, падение контекста; исправлено явной фиксацией версий `spring-boot-*`/`spring-kafka` = 4.0.4 в `dependencyManagement` | **Согласуется с замыслом** — прямое применение варианта, который design §16 предписывал как «при расхождении — явные версии в модульном pom»; цель DEC-010/015/017 (цельный стек Boot 4.0.x / Jackson 3.1.x) достигнута (stack: Boot 4.0.4 / Spring 7.0.6 / Jackson 3.1.0 / micrometer 1.16.4). Проверено `dependency:tree` + `verify`. | **Одобрено.** Отражено в design §0/§3.3/§16 и ADR-001. |
-| **Q-DEV-05**: `camunda:historyTimeToLive="30"` на `<process>` (Camunda 7.24 + `HISTORY_AUDIT` требует не-null TTL, иначе `ENGINE-12018`) | **Согласуется с замыслом** — необходимая часть «полностью корректного BPMN» (design §5), без которой деплой падает и AC-02/AC-06 не достигаются. | **Одобрено.** Отражено в design §5. |
-| **Q-DEV-06**: подключен `spring-boot-starter-kafka` вместо «только `spring-kafka`» (в Boot 4.x Kafka-автоконфигурация вынесена в `spring-boot-kafka`; без starter-а нет бина `KafkaTemplate`) | **Согласуется с замыслом** — утверждение design §8/ADR-003 о Boot 4.x было фактически неверным; без starter-а продюсер не создавался бы (FR-03, AC-03/04/05 недоступны). Замысел (авто-продюсер `KafkaTemplate` по `spring.kafka.*`) сохранён. | **Одобрено.** Отражено в design §3.3/§8 и ADR-003. |
-| **FQCN** `SpringProcessEngineConfiguration` = `org.camunda.bpm.engine.spring.*` | **Согласуется** — корректный пакет реального артефакта `camunda-engine-spring-6`; в design он упоминался простым именем. | **Одобрено.** Добавлена уточняющая заметка в design §4.1. |
-
-Все четыре отклонения **согласуются с замыслом** решения и направлены на его
-корректное достижение (не подмена замысла, не обход контракта). Отражены в
-design.md/ADR минимальными правками (без переделки замысла).
+| AC-01 | ⏳ часть (не дефект разработчика) | `./mvnw -B verify` зелёный во всех модулях, кроме `process-engine`, где failsafe падает **только** по устаревшему `ProcessLifecycleEventsIT` (зона тестировщика). Финальный зелёный verify — после обновления IT в TESTING. |
+| AC-02 | ✅ | `EngineApplicationTests.contextLoads` — контекст стартует, движок `taskEngine` создан через `ProcessEngineConfig` (standalone), `sampleProcess` задеплоен. |
+| AC-03 | ✅ (unit-уровень) | `TaskEventPublishingListenerTest` (STARTED) + `TaskEventPublishingTaskListenerTest` (TASK_CREATED). Полное подтверждение событий в Kafka — IT тестировщика. |
+| AC-04 | ✅ (unit-уровень) | `TaskEventPublishingListenerTest` (COMPLETED) + `TaskEventPublishingTaskListenerTest` (TASK_COMPLETED). Полное подтверждение в Kafka — IT тестировщика. |
+| AC-05 | ✅ (unit-уровень) | `CloudEventTest` (4 типа + taskId-семантика), `KafkaTaskEventPublisherTest` (4 типа), слушатели (node null / task не-null). Полное подтверждение контракта в Kafka (4 события) — IT тестировщика. |
+| AC-06 | ✅ (контракт; часть подтверждена IT) | `ProcessControllerTest` (202 + processInstanceId, 400, 404) + `ProcessStartApiIT` (3/3 PASS). |
 
 ## Нарушения
 
-Отсутствуют. Необоснованных отклонений от контракта API (202/400/404), модели
-данных и CloudEvents-контракта, а также скрытых обходов безопасности и
-транзакционности **не выявлено**.
+Отсутствуют. Реализация round-03 полностью соответствует design.md (ревизия 6),
+ADR-002 (пересмотрен на гибрид) и tasks.md (rev 6); необоснованных отклонений от
+контракта CloudEvents/модели данных нет; скрытых обходов безопасности/транзакционности
+не выявлено; `*IT.java`/`resources/it/**`/`pom.xml`/`artifacts/01-architecture` не
+изменялись (зоны соблюдены).
 
-## Замечания без блокировки (minor)
+## Замечания без блокировки
 
-1. **Kafka-запись `content-type`=application/cloudevents+json (design §9.2 / ADR-003).**
-   В `kafka/KafkaTaskEventPublisher.publish` используется `kafkaTemplate.send(topic, key, json)`
-   без явного `ProducerRecord` с заголовком `content-type`. В дизайне это помечено
-   «деталь реализации», а проверка AC-05 — **по JSON** (structured-представление
-   удовлетворяет FR-03/AC-05). **Не блокирует**; при желании можно добавить заголовок
-   записи, но на AC/FR это не влияет. Зафиксировано как наблюдаемое.
-2. **`ProcessService.startProcess`** (file `service/ProcessService.java:39-44`) добавляет
-   явную проверку через `RepositoryService.createProcessDefinitionQuery()...count()>0`
-   перед `startProcessInstanceByKey`, а также оборачивает `ProcessEngineException` →
-   `ProcessNotFoundException`. В design §10 показана сигнатура только с `RuntimeService`;
-   фактический реализованный вариант — более детерминированный 404 (согласуется с
-   ADR-005, AC-06) и не нарушает контракт. **Не блокирует.**
-3. **`GlobalExceptionHandler`** не обрабатывает `MethodArgumentNotValidException`
-   (только `IllegalArgumentException`/`MethodArgumentTypeMismatchException`/`Exception`).
-   Дизайн §7/ADR-005 допускал `IllegalArgumentException`→400 (processKey — путь,
-   валидируется в сервисе, а не `@Valid`-полями). Контракт 400/404/500 выполнен.
-   **Не блокирует.**
-4. **Javadoc `EngineProperties`** (строки 10-12) упоминает «свойства Boot-стартера
-   `camunda.bpm.*`» и «вынесены в `camunda.bpm.*`» — устаревшая формулировка от
-   ревизий 2–4 (standalone-ядро не использует `camunda.bpm.*`; параметры — в
-   `ProcessEngineConfig`). Функционально не влияет, но противоречит ACTUAL-конфигурации
-   (design §4.2/§11.1: блок `camunda.bpm.*` удалён). **Косметика** — рекомендуется
-   поправить в следующем доработке (не блокер).
+1. **MINOR (для тестировщика, НЕ дефект разработчика).** `ProcessLifecycleEventsIT`
+   (`process-engine/src/test/java/.../it/ProcessLifecycleEventsIT.java`) **устарел**
+   под старую двухсобытийную модель: ожидает ровно **2** события (`started`+`completed`)
+   и `taskId` **не-null в STARTED** (строки 46-49, 126, 147-148), тогда как заданное
+   поведение (design §12.2, DEC-018) — **4** события в порядке
+   `STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED` и `taskId`:
+   node — `null`, task — не-null. Из-за этого корневой/модульный `verify` падает на
+   failsafe. **IT-файл правится тестировщиком в TESTING** под 4-событийный контракт
+   design §12.2 (зона тестировщика; разработчик его не трогал). Это не дефект
+   реализации и не отклонение от дизайна.
+2. **MINOR (наблюдение, фиксация не требуется).** `CloudEventTest.startedEventProducesExpectedCloudEvent`
+   (`CloudEventTest.java:55`) проверяет `data.taskId` = не-null для `STARTED`
+   (передаёт `TASK_ID` в payload). Это корректная проверка **чистой обёртки**
+   `CloudEvent.of(...)` (она пасс-грезит payload как есть, семантику `taskId`
+   диктуют слушатели) и не является нарушением AC-05: node-семантика `taskId=null`
+   проверяется в `TaskEventPublishingListenerTest` и в IT. Для единообразия можно
+   заменить на `null` в этом тесте — optional, не блокирует.
 
-## Заключение
+## Вывод
 
-Реализация round-01 **полностью соответствует** проектному решению ревизии 5
-(standalone-ядро Camunda 7, CloudEvents-контракт, REST 202/400/404, Kafka-продюсер,
-наблюдаемость) и ADR-001..005. Все рассмотренные отклонения (Q-DEV-04/05/06, FQCN)
-**согласуются с замыслом** и одобрены; они **минимально отражены** в design.md
-(§3.3, §4.1, §5, §8, §16) и ADR-001/003. Открытых вопросов менеджеру **нет**
-(Q-ARCH-06 закрыта: `spring-framework` = 7.0.6, движок стартует).
-
-Вердикт: **APPROVED** — переход к TESTING.
+Реализация гибридного механизма (revision 6, DEC-018) соответствует дизайну и
+ADR; unit-тесты (surefire 27/27 PASS) подтверждают AC-02/AC-03/AC-04/AC-05 на
+unit-уровне; контракт CloudEvents (4 события, двухуровневая семантика `taskId`)
+реализован верно. Единственный блокер сборки — устаревший `ProcessLifecycleEventsIT`
+(зона тестировщика), который актуализируется в TESTING и не относится к качеству
+реализации. **Вердикт: APPROVED.** Переход к TESTING; тестировщик обновляет
+`ProcessLifecycleEventsIT` под 4-событийный контракт design §12.2.

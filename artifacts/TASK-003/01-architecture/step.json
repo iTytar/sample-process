@@ -100,19 +100,20 @@
   "finished_at": "2026-12-02T23:00:00Z",
   "review": {
     "step": "ARCHITECTURE_REVIEW",
-    "round": 1,
+    "round": 3,
     "verdict": "APPROVED",
-    "artifact": "01-architecture/review.md (2026-12-02)",
-    "ac_check": "AC-01..AC-06 — соответствие на уровне round-01/02 (unit/smoke) подтверждено; AC-03/04/05/06 (Kafka/IT, 4 события) и финальный AC-01 — зона тестировщика (TESTING)",
+    "artifact": "01-architecture/review.md (2026-12-02, round-03)",
+    "ac_check": "AC-01..AC-06 — соответствие подтверждено на round-03 (гибрид, rev 6): AC-02 (smoke, standalone-движок), AC-03/AC-04/AC-05 на unit-уровне (4 события, двухуровневая семантика taskId — node null / task не-null; CloudEventTest/KafkaTaskEventPublisherTest/слушатели) — PASS (surefire 27/27); AC-06 — ProcessControllerTest + ProcessStartApiIT PASS. Финальный AC-01 и полное подтверждение AC-03/04/05/06 в Kafka (4 события) — зона тестировщика (TESTING)",
     "deviations_assessed": {
       "Q-DEV-04": "Одобрено: импорт BOM 4.0.4 недостаточен (spring-boot-*/spring-kafka оставались 4.2.0, смешанный класс-путь, NoSuchMethodError) — версии зафиксированы явно на 4.0.4; замысел DEC-010/015/017 достигнут. Отражено в design §0/§3.3/§16 и ADR-001",
       "Q-DEV-05": "Одобрено: camunda:historyTimeToLive=30 (Camunda 7.24 + HISTORY_AUDIT требует не-null TTL, иначе ENGINE-12018). Отражено в design §5",
       "Q-DEV-06": "Одобрено: spring-boot-starter-kafka (в Boot 4.x Kafka-автоконфигурация в spring-boot-kafka; без starter-а нет KafkaTemplate). Отражено в design §3.3/§8 и ADR-003",
-      "Q-DEV-02/DEC-018": "Гибрид: добавлен TaskEventPublishingTaskListener (TaskListener create/complete → TASK_CREATED/TASK_COMPLETED, taskId не-null); node-слушатель — taskId null; пересмотр DEC-012/AC-05; расширен TaskEvent до 4 значений"
+      "Q-DEV-02/DEC-018": "Гибрид: добавлен TaskEventPublishingTaskListener (TaskListener create/complete → TASK_CREATED/TASK_COMPLETED, taskId не-null); node-слушатель — taskId null; пересмотр DEC-012/AC-05; расширен TaskEvent до 4 значений. Реализовано в round-03 и подтверждено фактом (из вывода failed-safe IT: 4 события STARTED→TASK_CREATED→TASK_COMPLETED→COMPLETED)",
+      "Q-ARCH-08": "ЗАКРЫТ в review (round-03): реализован принятый по умолчанию суффикс .task-created/.task-completed (eventType TASK_CREATED/TASK_COMPLETED) — как в design §9.2 и ADR-002; Q-ARCH-08 закрыт, open_questions=0"
     },
-    "observations_minor": "content-type заголовок Kafka-записи не задаётся (деталь реализации, AC-05 — по JSON); Javadoc EngineProperties упоминает camunda.bpm.* (косметика)",
-    "open_questions": 1,
+    "observations_minor": "1) Устаревший ProcessLifecycleEventsIT (зона тестировщика) — ожидает 2 события/taskId не-null в STARTED (старая модель); фактически 4 события — обновляется тестировщиком в TESTING (НЕ дефект разработчика). 2) content-type заголовок Kafka-записи не задаётся (деталь, AC-05 — по JSON). 3) CloudEventTest.startedEvent... проверяет taskId не-null для STARTED (чистая обёртка CloudEvent.of, пасс-грезит payload) — optional, не блокирует. 4) Javadoc EngineProperties — косметика.",
+    "open_questions": 0,
     "blockers": 0
   },
-  "review_finished_at": "2026-12-02T21:00:00Z"
+  "review_finished_at": "2026-12-02T22:15:00Z"
 }

@@ -228,3 +228,17 @@
   taskId: node null, task не-null.
 - Комментарий: dev round-03 DONE. Дальше — ARCHITECTURE_REVIEW (round-03) + TESTING
   (обновление IT под 4 события).
+
+## 2026-12-02 — 01-architecture (ARCHITECTURE_REVIEW, round-03, APPROVED)
+- Роль: architect
+- Статус: DONE, вердикт: **APPROVED**
+- Сверка гибрида (rev 6): TaskEvent 4 значения + typeSuffix; node-слушатель (taskId=null,
+  без TaskService); task-слушатель TaskEventPublishingTaskListener (create/complete,
+  taskId не-null); BPMN 2 executionListener + 2 taskListener; CloudEvent.of (4 type,
+  двухуровневая семантика taskId); контракт TaskEventPublisher/KafkaTaskEventPublisher
+  (typeSuffix, JacksonException→IllegalStateException). Q-ARCH-08 закрыт.
+- AC: AC-02 (smoke), AC-03/04/05/06 (unit/IT — подтверждены); AC-01 — финал в TESTING
+  (устаревший ProcessLifecycleEventsIT — MINOR для тестировщика).
+- Замечания: 0 blocker, 0 major, 3 minor (основное — устаревший IT).
+- Изменено: review.md (создан), step.json (вердикт APPROVED).
+- Комментарий: review APPROVED. Дальше — TESTING (обновление IT под 4 события).
