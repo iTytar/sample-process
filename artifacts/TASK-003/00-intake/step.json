@@ -1,0 +1,30 @@
+{
+  "task_id": "TASK-003",
+  "step": "00-intake",
+  "round": 1,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "COMPLETED",
+  "inputs": [
+    "AGENTS.md",
+    "skill:project-rules",
+    "skill:project-rules/references/stacks/java-spring.md",
+    "artifacts/TASK-001/manifest.json",
+    "artifacts/TASK-002/01-architecture/design.md (конвенции)"
+  ],
+  "outputs": [
+    "00-intake/requirements.md",
+    "00-intake/questions.md",
+    "00-intake/decisions.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-01T11:30:00Z",
+  "finished_at": "2026-12-01T12:00:00Z",
+  "qa": {
+    "Q-MGR-01": "Camunda 7 (встроенный)",
+    "Q-MGR-02": "Task-узлы процесса Camunda",
+    "Q-MGR-03": "Один топик task-events + CloudEvents v1.0.1",
+    "Q-MGR-04": "Независимый process-engine",
+    "Q-MGR-05": "Минимальный BPMN + REST"
+  }
+}
