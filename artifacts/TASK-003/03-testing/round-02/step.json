@@ -1,0 +1,72 @@
+{
+  "task_id": "TASK-003",
+  "step": "03-testing",
+  "round": 2,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "basis": "design.md §12.2 (интеграционный контракт — 4 события, ГИБРИД), §9.1/§9.1.1 (порядок), §9.2 (CloudEvents), §7 (REST), §11.2 (тестовый профиль), ADR-002/003/005, requirements.md (AC-01..06), decisions.md (DEC-011/012/013/014/017/018 — DEC-018 пересмотр DEC-012)",
+  "inputs": [
+    "00-intake/requirements.md (AC-01..06; AC-05 — 4 типа событий, taskId node-null/task-not-null)",
+    "00-intake/decisions.md (DEC-012/DEC-018)",
+    "01-architecture/design.md (ревизия 6 — §5, §9.1/§9.1.1, §9.2, §11.2, §12.2)",
+    "01-architecture/adr/ADR-002.md (ГИБРИД — DEC-018)",
+    "01-architecture/review.md (APPROVED; minor — устаревший ProcessLifecycleEventsIT)",
+    "01-architecture/step.json, approval.md",
+    "02-development/round-03/* (step.json READY_FOR_REVIEW, self-check, changes)",
+    "process-engine/src/test/java/.../it/ProcessLifecycleEventsIT.java, ProcessStartApiIT.java",
+    "process-engine/src/test/resources/application-test.yml",
+    "process-engine/src/main/resources/bpmn/sample-process.bpmn",
+    ".opencode/skills/project-rules/references/gate-criteria.md (Testing gate), report-templates.md, stacks/java-spring.md"
+  ],
+  "outputs": [
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessLifecycleEventsIT.java (переписан под 4-событийный гибрид, DEC-018)",
+    "03-testing/round-02/test-plan.md",
+    "03-testing/round-02/test-report.md",
+    "03-testing/round-02/defects.md",
+    "03-testing/round-02/questions-to-manager.md",
+    "03-testing/round-02/step.json"
+  ],
+  "build_result": {
+    "module_verify": "./mvnw -B -pl process-engine verify -> BUILD SUCCESS; surefire 28/28 PASS; failsafe 4/4 PASS (ProcessLifecycleEventsIT 1 PASS, ProcessStartApiIT 3 PASS)",
+    "root_verify": "./mvnw -B verify -> BUILD SUCCESS (process-parent/process-ui/process-gateway/process-model/process-engine SUCCESS)",
+    "environment": "JDK 25.0.3 (release 21), Maven Wrapper; module Boot 4.0.4 / Spring 7.0.6 / Jackson 3.1.0; kafka-clients 4.1.2 (DEF-001 closed)",
+    "failsafe_detail": "ProcessLifecycleEventsIT.startAndCompletePublishesFourHybridEventsInOrder -> PASS (evidence: Tests run 1, Failures 0); ProcessStartApiIT 202 -> PASS, 400 -> PASS, 404 -> PASS (Tests run 3, Failures 0)"
+  },
+  "test_results": [
+    "ProcessLifecycleEventsIT.startAndCompletePublishesFourHybridEventsInOrder (AC-03/04/05 + часть AC-06) -> PASS: 202+pi, complete -> ровно 4 события STARTED -> TASK_CREATED -> TASK_COMPLETED -> COMPLETED; у каждого CloudEvents-контракт; node taskId=null, task taskId не-null; неизменный processInstanceId",
+    "ProcessStartApiIT.startSampleProcessReturns202WithProcessInstanceId (AC-06) -> PASS: 202 + processInstanceId",
+    "ProcessStartApiIT.blankProcessKeyReturns400 (AC-06) -> PASS: 400",
+    "ProcessStartApiIT.nonexistentProcessReturns404 (AC-06) -> PASS: 404"
+  ],
+  "observations_minor": [
+    "ModuleInfoTest/ModuleInfo (скелет TASK-001) остаются в кодовой базе и проходят как unit-тест, хотя design/T-08 предусматривали удаление. К AC не относится; вне зоны тестировщика (unit, *Test.java). Вынесено в Q-TEST-01 (не блокирует).",
+    "ProcessStartApiIT содержит устаревшие комментарии про DEF-001 (брокер не стартует) от round-01 — брокер сейчас работает; файл оставлен без изменений по заданию. Q-TEST-02 (не блокирует)."
+  ],
+  "ac_coverage": {
+    "AC-01": "PASS — корневой ./mvnw -B verify -> BUILD SUCCESS (5 модулей)",
+    "AC-02": "PASS — EngineApplicationTests.contextLoads (движок taskEngine через ProcessEngineConfig, standalone; sampleProcess задеплоен)",
+    "AC-03": "PASS — ProcessLifecycleEventsIT: STARTED (node) + TASK_CREATED (task) опубликованы в task-events (вход/создание задачи)",
+    "AC-04": "PASS — ProcessLifecycleEventsIT: TASK_COMPLETED (task) + COMPLETED (node) опубликованы (завершение задачи/выход узла)",
+    "AC-05": "PASS — ProcessLifecycleEventsIT: 4 события CloudEvents v1.0.1 (specversion=1.0, id UUID, source=process-engine, datacontenttype=application/json, data{pi,taskId,taskDefinitionKey,eventType,timestamp}); type .started/.completed/.task-created/.task-completed; data.taskId: node null, task не-null (DEC-018)",
+    "AC-06": "PASS — ProcessStartApiIT 3/3: 202+pi, 400 (blank), 404 (несуществующий)"
+  },
+  "ac_coverage_count": "6/6",
+  "defects": {
+    "DEF-001": "closed (round-01, blocker) — kafka-clients 4.4.0 ломал @EmbeddedKafka (Exit$Procedure); устранено: <kafka.version>4.1.2</kafka.version> в pom process-engine (зона разработчика). Подтверждено: брокер стартует, 4 события читаются.",
+    "DEF-002": "closed (round-01, blocker) — standalone SpringProcessEngineConfiguration не резолвил delegateExpression (ENGINE-16004) -> 404 вместо 202; устранено разработчиком (резолв Spring-бинов). Подтверждено: 202 PASS, 4 события публикуются.",
+    "round-02": "нет открытых blocker/major/minor"
+  },
+  "blockers": 0,
+  "majors": 0,
+  "minors": 0,
+  "open_questions": [
+    "Q-TEST-01 (не блокирует): ModuleInfoTest/ModuleInfo (скелет TASK-001) остаются вопреки design/T-08; рекомендация B — удалить (зона разработчика), либо A — оставить/задокументировать",
+    "Q-TEST-02 (не блокирует, информационное): ProcessStartApiIT содержит устаревшие комментарии про DEF-001 (брокер сейчас работает); рекомендация A — оставить"
+  ],
+  "open_question_ids": ["Q-TEST-01", "Q-TEST-02"],
+  "verdict_reason": "Все критерии AC-01..AC-06 подтверждены (6/6); корневой ./mvnw -B verify -> BUILD SUCCESS (AC-01); AC-03/04/05 подтверждены на e2e-уровне — ProcessLifecycleEventsIT публикует ровно 4 события (STARTED -> TASK_CREATED -> TASK_COMPLETED -> COMPLETED) с контрактом CloudEvents и двухуровневой семантикой data.taskId (node null / task не-null, DEC-018); AC-06 — ProcessStartApiIT 3/3 (202/400/404). Открытых blocker/major нет. Testing gate пройден -> PASS.",
+  "next_step": "DELIVERY (менеджер сдаёт задачу пользователю): test-report.md PASS, review.md APPROVED, открытых blocker/major нет. Уточнения Q-TEST-01/02 — не блокируют сдачу.",
+  "started_at": "2026-12-02T21:40:00Z",
+  "finished_at": "2026-12-02T21:53:00Z"
+}
