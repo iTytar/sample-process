@@ -1,14 +1,14 @@
 {
   "task_id": "TASK-003",
   "title": "Движок процессов: module process-engine с Camunda 7 + CloudEvents-события в Kafka при входе/выходе из task-узла",
-  "status": "DELIVERY",
-  "current_step": "delivery",
+  "status": "DONE",
+  "current_step": "done",
   "round": 3,
   "max_rounds": 3,
   "stack": "java-spring",
   "auto_commit": true,
   "created_at": "2026-12-01T11:30:00Z",
-  "updated_at": "2026-12-03T09:00:00Z",
+  "updated_at": "2026-12-03T09:40:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
@@ -16,8 +16,8 @@
     "development": "passed",
     "review": "passed",
     "testing": "passed",
-    "delivery": "in_progress",
-    "acceptance": "pending"
+    "delivery": "passed",
+    "acceptance": "passed"
   },
   "cycle_reason": "Q-DEV-02 → DEC-018 (гибрид + расширение событий, rev6) → DEVELOPMENT round-03",
   "design_revision": 6,

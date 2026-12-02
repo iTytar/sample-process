@@ -258,3 +258,21 @@
   класс удалён; относится к другим модулям), Q-TEST-02 (устаревшие комментарии —
   информ.).
 - Комментарий: TESTING PASS. Дальше — DELIVERY.
+
+## 2026-12-03 — 04-delivery (round-01) — ACCEPTED_BY_USER
+- Роль: manager
+- Статус: DONE, вердикт: **ACCEPTED_BY_USER**
+- Отчёт о сдаче `04-delivery/round-01/delivery-report.md`: реализация (standalone Camunda 7,
+  REST 202/400/404, 4 CloudEvents-события в Kafka), как запустить, подтверждение AC-01..06,
+  известные ограничения (Boot 4.0.x, taskId=null на node, внешний Kafka вне scope, C7 EOL).
+- Ответ пользователя: **Принять**. Замечаний нет. DEC-019.
+- Комментарий: задача принята. Дальше — ACCEPTANCE.
+
+## 2026-12-03 — 05-acceptance — DONE
+- Роль: manager
+- Статус: DONE, вердикт: **ACCEPTED**
+- Чек-лист 05-acceptance/checklist.md: 8/8 закрыт (AC-01..06, approval APPROVED_BY_USER,
+  review APPROVED, testing PASS, 0 blocker/major, delivery ACCEPTED_BY_USER, артефакты
+  закоммичены, сборка зелёная).
+- Решение 05-acceptance/decision.md: **ACCEPTED → TASK-003 DONE**.
+- Комментарий: TASK-003 завершена.

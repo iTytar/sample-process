@@ -1,0 +1,35 @@
+{
+  "task_id": "TASK-003",
+  "step": "05-acceptance",
+  "round": 3,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "ACCEPTED",
+  "basis": "05-acceptance/checklist.md (8/8 закрыты); delivery ACCEPTED_BY_USER (DEC-019); testing PASS; review APPROVED; approval APPROVED_BY_USER",
+  "inputs": [
+    "04-delivery/round-01/delivery-report.md",
+    "03-testing/round-02/test-report.md",
+    "01-architecture/review.md",
+    "01-architecture/approval.md",
+    "01-architecture/step.json"
+  ],
+  "outputs": [
+    "05-acceptance/checklist.md",
+    "05-acceptance/decision.md",
+    "05-acceptance/step.json"
+  ],
+  "checked": {
+    "ac_all_closed": true,
+    "approval_approved_by_user": true,
+    "review_approved": true,
+    "testing_pass": true,
+    "no_blocker_major_defects": true,
+    "delivery_accepted_by_user": true,
+    "artifacts_committed": true,
+    "build_green": true
+  },
+  "decision": "ACCEPTED — TASK-003 DONE",
+  "next_step": "TASK-003 завершена (DONE)",
+  "started_at": "2026-12-03T09:30:00Z",
+  "finished_at": "2026-12-03T09:40:00Z"
+}
