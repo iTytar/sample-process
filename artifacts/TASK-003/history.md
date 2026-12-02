@@ -49,3 +49,15 @@
   (Q-ARCH-01/02/03 закрыты).
 - Комментарий: готова ревизия 2. Дальше — повторное согласование с
   пользователем (итерация 1/3) по изменённому дизайну.
+
+## 2026-12-02T11:00:00Z — 01-architecture (ревизия 3, DEC-013)
+- Роль: architect
+- Статус: DONE, вердикт: READY_FOR_DEVELOPMENT (ревизия 3)
+- Правка пользователя (DEC-013): события переименованы ENTERED→STARTED,
+  EXITED→COMPLETED (type=com.tyt.process.task.started/.completed;
+  data.eventType STARTED|COMPLETED; enum TaskEvent).
+- Изменено: design.md ревизия 3 (§2/§3.2/§9..§10/§12..§17), ADR-002/003,
+  tasks.md, step.json (revision 3), questions-to-manager (Q-ARCH-04 закрыт).
+- Оставшиеся ENTERED/EXITED — только исторические ссылки в журнале ревизий.
+- Комментарий: ревизия 3 готова. Дальше — ARCHITECTURE_APPROVAL (повторное
+  согласование ревизии 3 с пользователем, итерация 1/3).
