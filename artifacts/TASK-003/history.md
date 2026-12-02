@@ -167,3 +167,18 @@
 - Изменено: review.md (создан), design.md (§3.3/§4.1/§5/§8/§16), ADR-001/003, step.json
   (вердикт APPROVED).
 - Комментарий: review APPROVED. Дальше — TESTING.
+
+## 2026-12-02 — 03-testing (round-01) — FAIL
+- Роль: tester
+- Статус: DONE, вердикт: **FAIL**
+- Интеграционные тесты: `it/ProcessLifecycleEventsIT` (AC-03/04/05), `it/ProcessStartApiIT` (AC-06);
+  REST-клиент — JDK HttpClient + @LocalServerPort (TestRestTemplate удалён в Boot 4.x spring-boot-test).
+- Результат: surefire 20/20 PASS; failsafe недостаточно: `ProcessStartApiIT` 400 ✅/404 ✅/
+  202 ❌; `ProcessLifecycleEventsIT` — ERROR (контекст не стартует). Корневой `verify` — FAILURE
+  (process-engine FAILURE). Покрытие AC: 1/6 (AC-02).
+- Дефекты (blocker): DEF-001 (kafka-clients 4.4.0 vs ожид. 4.1.1 — разнобой ломает
+  EmbeddedKafkaKraftBroker → NoClassDefFoundError Exit$Procedure; незафиксированная версия в pom),
+  DEF-002 (standalone SpringProcessEngineConfiguration не резолвит
+  delegateExpression="${taskEventPublishingListener}" → ENGINE-16004; процесс не доходит до узла,
+  события не публикуются; ProcessService маскирует ProcessEngineException в 404 вместо 202).
+- Комментарий: FAIL → возврат в DEVELOPMENT (round-02) для устранения DEF-001/002.
