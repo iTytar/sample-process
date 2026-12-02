@@ -182,3 +182,30 @@
   delegateExpression="${taskEventPublishingListener}" → ENGINE-16004; процесс не доходит до узла,
   события не публикуются; ProcessService маскирует ProcessEngineException в 404 вместо 202).
 - Комментарий: FAIL → возврат в DEVELOPMENT (round-02) для устранения DEF-001/002.
+
+## 2026-12-02 — 02-development (round-02) — DEF-001/002 устранены, остался Q-DEV-02
+- Роль: developer
+- Статус: BLOCKED (из-за Q-DEV-02; DEF-001/002 устранены)
+- DEF-001 (kafka-clients): зафиксирован `<kafka.version>4.1.2</kafka.version>` — разнобой
+  4.4.0 устранён, embedded-брокер стартует.
+- DEF-002 (delegateExpression): подключён `SpringExpressionManager(applicationContext)` в
+  `SpringProcessEngineConfiguration` — `delegateExpression` резолвится в Spring-бин; из
+  `ProcessService` убрана маскировка `ProcessEngineException → 404` (теперь честные 404/500).
+- Сборка: `./mvnw -B -pl process-engine verify` → FAILURE (единственное — `data.taskId`
+  пустой в STARTED в IT ProcessLifecycleEventsIT); ProcessStartApiIT 3/3 PASS (в т.ч. 202);
+  surefire 20/20 PASS.
+- Q-DEV-02 (BLOCKER): для user-task `taskId` недоступен на ExecutionListener start (задача
+  создаётся после старта узла) — конфликт ADR-002 ↔ DEC-012. → возврат в ARCHITECTURE.
+
+## 2026-12-02 — 01-architecture (ревизия 6, DEC-018)
+- Роль: architect (rev 6) + manager (00-intake/approval/манифест)
+- Решение пользователя: **гибрид (C) + расширение списка событий** (Q-DEV-02).
+- Контракт (rev 6): 4 события — node STARTED/COMPLETED (taskId null) + task
+  TASK_CREATED/TASK_COMPLETED (taskId не-null); ExecutionListener (node) + TaskListener
+  (task), оба на delegateExpression; type=net.tyt.process.task.started/.completed/
+  .task-created/.task-completed; порядок user-задачи STARTED → TASK_CREATED → TASK_COMPLETED
+  → COMPLETED. Пересмотрены DEC-012 (двухуровневая семантика taskId) и AC-05.
+- Доработано: design.md (rev 6), ADR-002 (гибрид), tasks.md (rev 6), questions-to-manager
+  (Q-ARCH-08), step.json (rev 6, READY_FOR_DEVELOPMENT).
+- Менеджер: AC-05, DEC-012/DEC-018 в 00-intake; approval.md (rev 6 APPROVED_BY_USER).
+- Комментарий: дизайн утверждён. Дальше — DEVELOPMENT (round-03, гибрид).

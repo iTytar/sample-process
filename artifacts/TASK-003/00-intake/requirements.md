@@ -62,10 +62,14 @@
 - AC-04: При выходе из задачи публикуется событие в Kafka.
 - AC-05: Формат события — **CloudEvents v1.0.1** (`application/cloudevents+json`),
   топик `task-events`; обязательные атрибуты `specversion`="1.0", `id`,
-  `source`, `type`; `type` = `net.tyt.process.task.started` (вход) /
-  `net.tyt.process.task.completed` (выход); `datacontenttype=application/json`;
+  `source`, `type`; `type` ∈ {`net.tyt.process.task.started`,
+  `net.tyt.process.task.completed`, `net.tyt.process.task.task-created`,
+  `net.tyt.process.task.task-completed`}; `datacontenttype=application/json`;
   `data` — объект {processInstanceId, taskId, taskDefinitionKey, eventType
-  (STARTED|COMPLETED), timestamp}.
+  (STARTED|COMPLETED|TASK_CREATED|TASK_COMPLETED), timestamp}. **`taskId`: `null`
+  в STARTED/COMPLETED (node-уровень), не-null в TASK_CREATED/TASK_COMPLETED
+  (task-уровень)** (DEC-018). FR-02/FR-04 сохраняются: события при входе/выходе
+  task-узла (user и service) и по задаче.
 - AC-06: REST-эндпоинт запуска процесса (`POST /api/v1/processes/{processKey}/start`)
   возвращает `202`/`200` и (например) processInstanceId; ошибки валидации — 400.
 

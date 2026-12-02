@@ -76,3 +76,19 @@ DEVELOPMENT (round-01) — разработчик приступает к реа
 - Остаточный риск Q-ARCH-06 (совместимость `camunda-engine-spring-6` ↔ Spring-линия
   Boot 4.0.x) — проверяется разработчиком в T-01/T-02 (`dependency:tree` + smoke).
 - Вердикт: **APPROVED_BY_USER** (ревизия 5).
+
+---
+
+## Ревизия 6 — пересогласование (DEC-018, гибрид + расширение событий)
+
+- Дата: 2026-12-02. Основание: пользователь вернул на согласование по Q-DEV-02
+  (taskId в STARTED) и выбрал **гибрид (C) + расширение списка событий**.
+- Контракт (rev 6): 4 события — node STARTED/COMPLETED (`data.taskId` null) +
+  task TASK_CREATED/TASK_COMPLETED (`data.taskId` не-null); механика —
+  ExecutionListener (node) + TaskListener (task); `type` =
+  `net.tyt.process.task.started/.completed/.task-created/.task-completed`. Порядок
+  user-задачи: STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED.
+- Пересмотрены DEC-012 (двухуровневая семантика taskId) и AC-05 (расширенное
+  множество событий/eventType/taskId).
+- Ответ пользователя: **Утвердить, к реализации**.
+- Вердикт: **APPROVED_BY_USER** (ревизия 6).

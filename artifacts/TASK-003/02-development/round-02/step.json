@@ -1,0 +1,58 @@
+{
+  "task_id": "TASK-003",
+  "step": "02-development",
+  "round": 2,
+  "role": "developer",
+  "status": "BLOCKED",
+  "verdict": "REWORK_BLOCKED_WITH_QUESTIONS",
+  "reason": "Возврат из TESTING round-01 (вердикт FAIL) по blocker-дефектам DEF-001, DEF-002.",
+  "basis": "artifacts/TASK-003/03-testing/round-01/defects.md (DEF-001, DEF-002), test-report.md (FAIL); design.md §4.1/§4.2/§5/§7/§9.2/§11.2/§12.2, §16, §17; ADR-001/002/003/005; decisions.md DEC-011/DEC-012/DEC-015/DEC-016/DEC-017",
+  "inputs": [
+    "artifacts/TASK-003/03-testing/round-01/defects.md (DEF-001, DEF-002)",
+    "artifacts/TASK-003/03-testing/round-01/test-report.md",
+    "artifacts/TASK-003/01-architecture/design.md (ревизия 5)",
+    "artifacts/TASK-003/01-architecture/adr/ADR-001..005",
+    "artifacts/TASK-003/00-intake/decisions.md (DEC-010..DEC-017)",
+    "artifacts/TASK-003/00-intake/requirements.md",
+    ".opencode/skills/project-rules/references/gate-criteria.md, stacks/java-spring.md"
+  ],
+  "outputs_modified": [
+    "process-engine/pom.xml — добавлено <kafka.version>4.1.2</kafka.version> (DEF-001)",
+    "process-engine/src/main/java/net/tyt/process/engine/config/ProcessEngineConfig.java — подключён SpringExpressionManager через ApplicationContext, setExpressionManager (DEF-002)",
+    "process-engine/src/main/java/net/tyt/process/engine/service/ProcessService.java — убрана маскировка ProcessEngineException -> 404 (DEF-002)",
+    "process-engine/src/test/java/net/tyt/process/engine/service/ProcessServiceTest.java — тест переосмыслен: ProcessEngineException пробрасывается, не маскируется в 404 (DEF-002)"
+  ],
+  "closed_defects": [
+    "DEF-001 (blocker) — версионный разнобой kafka-clients: зафиксировано <kafka.version>4.1.2</kafka.version>; dependency:tree: kafka-clients/kafka-server = 4.1.2; embedded-брокер в ProcessLifecycleEventsIT стартует (нет NoClassDefFoundError Exit$Procedure)",
+    "DEF-002 (blocker) — delegateExpression не резолвился + маскировка: 1) cfg.setExpressionManager(new SpringExpressionManager(applicationContext)) в ProcessEngineConfig -> бин @Component(\"taskEventPublishingListener\") находится; 2) убрана конвертация ProcessEngineException -> ProcessNotFoundException (404) в ProcessService; IT ProcessStartApiIT 202/400/404 зелёные"
+  ],
+  "build_result": {
+    "dependency_tree": "./mvnw -B -pl process-engine dependency:tree -Dincludes=org.apache.kafka:kafka-clients,org.apache.kafka:kafka-server -> BUILD SUCCESS; kafka-clients:4.1.2:test, kafka-server:4.1.2:test (+compile)",
+    "module_verify": "./mvnw -B -pl process-engine verify -> BUILD FAILURE (1 IT-падение): surefire 20/20 PASS; failsafe: ProcessStartApiIT 400 PASS, 404 PASS, 202 PASS (DEF-002 устранён, ранее 404); ProcessLifecycleEventsIT FAIL на assertStartedEvent:148 (data.taskId = \"\") — НЕ DEF-001/002",
+    "compile": "./mvnw -B -pl process-engine test-compile -> BUILD SUCCESS"
+  },
+  "tests": {
+    "unit_surefire": "20/20 PASS (CloudEventTest 4, ProcessControllerTest 4, TaskEventPublishingListenerTest 4, EngineApplicationTests.contextLoads 1, KafkaTaskEventPublisherTest 3, ProcessServiceTest 4)",
+    "it_failsafe": "ProcessStartApiIT: 3/3 PASS (400, 404, 202). ProcessLifecycleEventsIT: FAIL (1) — data.taskId в STARTED пустой (AC-05). Причина — конфликт ADR-002/DEC-012 (см. Q-DEV-02)"
+  },
+  "blocking_questions": {
+    "Q-DEV-02": "data.taskId в STARTED для user-task недоступен через ExecutionListener start (задача создаётся ПОСЛЕ старта узла; диагностика: start size=0, end size=1). Требует архитектурного решения: A) TaskListener(create/complete); B) ослабить DEC-012 (null в STARTED); C) гибрид ExecutionListener(complete)+TaskListener(create). Рекомендация — A/C. Блокирует AC-03/04/05, AC-01."
+  },
+  "open_question_ids": [
+    "Q-DEV-02 (blocking)"
+  ],
+  "non_blocking_questions": [
+    "Q-DEV-01: kafka-clients выбран 4.1.2 (согласовано с импортированным BOM 4.0.4); альтернатива 4.1.1 (как объявляет spring-kafka:4.0.4). Рекомендация — 4.1.2. Не блокирует, прошу подтверждения."
+  ],
+  "non_blocking_deviations": [
+    "Пакет/класс резолвера выражений — org.camunda.bpm.engine.spring.SpringExpressionManager (проверено по артефакту camunda-engine-spring-6 7.24.0)."
+  ],
+  "risks": [
+    "Оставшийся conflict ADR-002/DEC-012 (Q-DEV-02): публикация STARTED с не-null taskId для user-task несовместима с ExecutionListener start — без решения менеджера testing gate (AC-03/04/05, AC-01) не закрывается.",
+    "kafka-clients 4.1.2 vs 4.1.1 (Q-DEV-01): согласованность kafka-стека с BOM 4.0.4 выбрана в пользу 4.1.2.",
+    "Никаких ослаблений/удалений проверок не выполнялось; *IT.java и src/test/resources/it/** не изменялись."
+  ],
+  "next_step": "Ответ менеджера/архитектора на Q-DEV-02 (механизм публикации STARTED) -> решение DEC-... -> правка слушателя/бпмн -> повторный ./mvnw -B -pl process-engine verify (зелёный) -> корневой ./mvnw -B verify; затем ARCHITECTURE_REVIEW",
+  "started_at": "2026-12-02T20:15:00Z",
+  "finished_at": "2026-12-02T20:30:00Z"
+}

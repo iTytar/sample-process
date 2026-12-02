@@ -1,7 +1,7 @@
 # Задачи разработки — TASK-003, round-01
 
-Основа: `design.md` (разделы §3–§14, **ревизия 5**), ADR-001/002/003,
-`00-intake/decisions.md` (DEC-001..017). Все команды — **из корня проекта**
+Основа: `design.md` (разделы §3–§14, **ревизия 6**), ADR-001/002/003,
+`00-intake/decisions.md` (DEC-001..018). Все команды — **из корня проекта**
 (NFR-01), через `./mvnw`.
 
 > **Ревизия 2 (DEC-010/011/012):** Camunda подключалась **Boot-стартером**
@@ -22,10 +22,26 @@
 >   `SpringProcessEngineConfiguration` в `config/ProcessEngineConfig`. **Boot-стартер
 >   `camunda-bpm-spring-boot-starter` ОТМЕНЁН** (автоконфигурация 7.24.0 ссылается на
 >   удалённый в Boot 4.0.x класс `HibernateJpaAutoConfiguration` → контекст не стартует).
->   Т-01 (pom), Т-02 (ProcessEngineConfig + EngineDeployer) переработаны.
+>   Т-01/Т-02 переработаны.
 > - **DEC-015:** BOM-понижение — `spring-boot-dependencies:**4.0.4**` (даёт Jackson 3.1.x).
 > - **DEC-016:** в `KafkaTaskEventPublisher` ловим `tools.jackson.core.JacksonException`
 >   (вместо удалённого в Jackson 3 `JsonProcessingException`).
+>
+> **Ревизия 6 (DEC-018, подтверждено — ГИБРИД + расширение событий):** для
+> user-task `ExecutionListener start` срабатывает ДО создания camunda-задачи,
+> для service-task задачи нет вовсе → **не-null `taskId` недоступен на node-уровне**
+> (Q-DEV-02). Перешли на **гибрид**: `ExecutionListener` (`start`/`end`) → node-события
+> **STARTED/COMPLETED** (`taskId = null`); `TaskListener` (`create`/`complete`) →
+> task-события **TASK_CREATED/TASK_COMPLETED** (`taskId` = **не-null**). Расширен
+> enum `TaskEvent` до 4 значений; `data.eventType`/`type` — по §9.2. **DEC-012
+> пересмотрен:** не-null `taskId` — в task-событиях, в STARTED/COMPLETED — null.
+> Влияет на: **Т-03** (`TaskEvent` → 4 значения), **T-04** (добавлен
+> `TaskEventPublishingTaskListener` + 2 `camunda:taskListener` в BPMN), **T-05**
+> (типы не меняются; публикация — 4 типа через `typeSuffix()`), **T-06**
+> (`CloudEventTest` по 4 событиям; `TaskEventPublishingListenerTest` — `taskId = null`;
+> новый `TaskEventPublishingTaskListenerTest` — `taskId` не-null). **T-01/T-02/T-07/T-08
+> по механизму не меняются.** IT-контракт (зона тестировщика, §12.2) — **4 события**
+> (node+task) в фиксированном порядке, `taskId`: node — null, task — не-null.
 
 ## Зона записи разработчика (строго)
 
@@ -43,10 +59,21 @@
 Порядок: T-01 → T-02 → T-03 → T-04 → T-05 → T-06 → T-07 → T-08 (последовательный;
 T-05/T-06 могут идти после T-04).
 
+**Ключевые типы событий (ревизия 6, DEC-018, design.md §9.2)** — источник для
+T-03/T-04/T-05/T-06:
+
+| Уровень | `TaskEvent` | `data.eventType` | `type` (полный) | `data.taskId` | Источник (Camunda) |
+|---|---|---|---|---|---|
+| node | `STARTED` | `STARTED` | `net.tyt.process.task.started` | `null` | `executionListener start` |
+| node | `COMPLETED` | `COMPLETED` | `net.tyt.process.task.completed` | `null` | `executionListener end` |
+| task | `TASK_CREATED` | `TASK_CREATED` | `net.tyt.process.task.task-created` | **не-null** | `taskListener create` |
+| task | `TASK_COMPLETED` | `TASK_COMPLETED` | `net.tyt.process.task.task-completed` | **не-null** | `taskListener complete` |
+
 ## T-01: process-engine → Spring Boot-приложение (pom + BOM-понижение, main class, конфигурация)
 
 - Зависимости: —
-- Действия (design.md §3.1, §3.3, §11.1):
+- Действия (design.md §3.1, §3.3, §11.1): **без изменений по ревизии 6** (standalone-ядро —
+  DEC-017, BOM 4.0.4 — DEC-015).
   - `process-engine/pom.xml`: compile-зависимости по §3.3
     (`spring-boot-starter-webmvc`, `spring-boot-starter-jdbc`,
     `spring-boot-starter-validation`, `spring-boot-starter-actuator`,
@@ -62,8 +89,7 @@ T-05/T-06 могут идти после T-04).
     **4.0.4** — единственный патч линии 4.0.x, дающий Jackson 3.1.x — **DEC-015**).
     `spring-boot-maven-plugin` — без явного execution (`repackage` из
     starter-parent; при несовместимости репака Boot 4.0.x — явно
-    `<version>4.0.4</version>`, см. §16). Обновить `<description>` модуля
-    (скелет → сервис).
+    `<version>4.0.4</version>`, см. §16).
   - `EngineApplication.java` (`@SpringBootApplication`,
     `@EnableConfigurationProperties(EngineProperties.class)`).
   - `EngineProperties.java` (`@ConfigurationProperties("process-engine")`,
@@ -91,7 +117,7 @@ T-05/T-06 могут идти после T-04).
 ## T-02: Встроенный движок Camunda standalone-ядром (ADR-001 Accepted) + деплой BPMN
 
 - Зависимости: T-01
-- Действия (design.md §4, §4.1, §4.2, §4.3):
+- Действия (design.md §4, §4.1, §4.2, §4.3): **без изменений по ревизии 6**.
   - **`config/ProcessEngineConfig.java`** — `@Configuration` (design.md §4.1):
     бин `SpringProcessEngineConfiguration` (DataSource/`PlatformTransactionManager`
     из `spring-boot-starter-jdbc`; `setProcessEngineName("taskEngine")`,
@@ -101,6 +127,7 @@ T-05/T-06 могут идти после T-04).
     бины `RepositoryService`, `RuntimeService`, `TaskService`, `HistoryService`
     из `processEngine` (для DI в `service/`, `listener/`, `controller/`).
     **Без** какой-либо Boot-автоконфигурации Camunda и без `camunda.bpm.*`.
+    *(Отмечено как исполненное в round-01/02; при переделе не откатывать.)*
   - **`config/EngineDeployer.java`** — `@Component implements ApplicationRunner`
     (design.md §4.3): через `RepositoryService.createDeployment()`
     `.name("sample-process-deployment").addClasspathResource("bpmn/sample-process.bpmn")
@@ -122,54 +149,90 @@ T-05/T-06 могут идти после T-04).
 - AC: FR-01, AC-02, NFR-05 (совместимость Camunda 7.24 ↔ Boot 4.0.x — ADR-001,
   standalone-ядро), NFR-06.
 
-## T-03: Модель событий (TaskEvent, TaskEventPayload, CloudEvent)
+## T-03: Модель событий (TaskEvent — 4 значения, TaskEventPayload, CloudEvent)
 
 - Зависимости: T-02
-- Действия (design.md §9.2, §10):
-  - `event/TaskEvent.java` — enum `{STARTED, COMPLETED}` с `typeSuffix()`
-    (`started` / `completed`, DEC-013).
+- Действия (design.md §9.2, §10; **ревизия 6**):
+  - `event/TaskEvent.java` — enum **`{STARTED, COMPLETED, TASK_CREATED, TASK_COMPLETED}`**
+    с `typeSuffix()`:
+    - `STARTED("started")`, `COMPLETED("completed")` (node-уровень; DEC-013/DEC-014),
+    - `TASK_CREATED("task-created")`, `TASK_COMPLETED("task-completed")`
+      (task-уровень; **добавлены в ревизии 6, DEC-018**).
+    Конструктор/поле `typeSuffix` расширить до 4 значений; итоговый `type` =
+    `typePrefix + "." + typeSuffix()` (§9.2).
   - `event/TaskEventPayload.java` — record: `processInstanceId`, `taskId`,
     `taskDefinitionKey`, `eventType`, `timestamp` (`Instant`, данные §9.2).
+    Поле `eventType` — тип `TaskEvent` (сериализуется в `data.eventType` как имя константы:
+    `STARTED|COMPLETED|TASK_CREATED|TASK_COMPLETED`). **Обновить Javadoc**: `taskId` —
+    `null` на node-уровне (STARTED/COMPLETED), **не-null** на task-уровне
+    (TASK_CREATED/TASK_COMPLETED) — пересмотр DEC-012.
   - `event/CloudEvent.java` — record CloudEvents-обёртки (`specversion`, `id`,
     `source`, `type`, `subject`, `time`, `datacontenttype`, `data`) + статический
     `of(TaskEvent, TaskEventPayload, EngineProperties)` (design.md §9.2:
     `specversion="1.0"`, `id=UUID`, `source`, `type=typePrefix+"."+typeSuffix()`,
     `subject=processInstanceId:taskDefinitionKey`, `time`, `datacontenttype`).
+    **Код не меняется** — `typeSuffix()` уже динамический; комментарий в `of(...)`
+    обновить на 4 суффикса.
   - Примечание про Jackson 3 (`tools.jackson`) сериализацию `Instant` в ISO-8601
     UTC с `Z` — §16; настройка `spring.jackson`/`@JsonFormat`.
 - Критерии готовности:
   - `./mvnw -B -pl process-engine verify` → BUILD SUCCESS;
-  - record-структура CloudEvent совпадает с §9.2 (поля, медиа-тип — детали§9.2).
-- Ожидаемые тесты: покрываются в T-05 (`CloudEventTest`).
+  - enum `TaskEvent` содержит ровно 4 значения; `typeSuffix()` возвращает
+    `started`/`completed`/`task-created`/`task-completed`;
+  - record-структура CloudEvent совпадает с §9.2 (поля, медиа-тип — детали §9.2);
+  - `taskId`-Javadoc в `TaskEventPayload` соответствует двухуровневой семантике.
+- Ожидаемые тесты: покрываются в T-06 (`CloudEventTest`).
 - AC: FR-02, FR-03, AC-05 (структура).
 
-## T-04: Слушатель ExecutionListener + BPMN
+## T-04: Слушатели (ExecutionListener node + TaskListener task) + BPMN
 
 - Зависимости: T-03
-- Действия (design.md §5, §9.1, §10):
-  - `listener/TaskEventPublishingListener.java` — `@Component("taskEventPublishingListener")`
-    `implements ExecutionListener`: `notify(DelegateExecution)`, определение
-    `TaskEvent` по `execution.getEventName()` (`EVENTNAME_START`→`STARTED`,
-    `EVENTNAME_END`→`COMPLETED`; прочее — без публикации); сбор `TaskEventPayload`
-    (`processInstanceId`, `currentActivityId` → `taskDefinitionKey`, `taskId` —
-    §9.2/ADR-002, `event`, `Instant.now()`); передача в `TaskEventPublisher.publish`.
+- Действия (design.md §5, §9.1, §9.1.1, §10; **ревизия 6 — гибрид**):
+  - **`listener/TaskEventPublishingListener.java`** — `@Component("taskEventPublishingListener")`
+    `implements ExecutionListener` (node-уровень): `notify(DelegateExecution)`,
+    определение `TaskEvent` по `execution.getEventName()`
+    (`EVENTNAME_START`→`STARTED`, `EVENTNAME_END`→`COMPLETED`; прочее — без публикации);
+    сбор `TaskEventPayload` (`processInstanceId` из `getProcessInstanceId()`,
+    `taskDefinitionKey` из `getCurrentActivityId()`, **`taskId = null` всегда** —
+    node-уровень, `TaskService` **не используется** и `resolveTaskId` **удаляется**,
+    `event`, `Instant.now()`); передача в `TaskEventPublisher.publish`.
+    Конструктор — только `TaskEventPublisher` (без `TaskService`).
+  - **`listener/TaskEventPublishingTaskListener.java`** — **НОВЫЙ**
+    `@Component("taskEventPublishingTaskListener")` `implements TaskListener`
+    (task-уровень): `notify(DelegateTask)`, определение `TaskEvent` по
+    `delegateTask.getEventName()` (`TaskListener.EVENTNAME_CREATE`→`TASK_CREATED`,
+    `TaskListener.EVENTNAME_COMPLETE`→`TASK_COMPLETED`; прочее — без публикации);
+    сбор `TaskEventPayload` (`processInstanceId` из `getProcessInstanceId()`,
+    `taskDefinitionKey` из `getTaskDefinitionKey()`, **`taskId = delegateTask.getId()`
+    — не-null**, `event`, `Instant.now()`); передача в `TaskEventPublisher.publish`.
   - `service/TaskEventPublisher.java` — интерфейс `void publish(TaskEvent,
-    TaskEventPayload)` (контракт §10).
+    TaskEventPayload)` (контракт §10; **не меняется**).
   - `src/main/resources/bpmn/sample-process.bpmn` — **строго** по §5 (key
-    `sampleProcess`, userTask `sampleTask`, `camunda:assignee="demo"`, два
-    `camunda:executionListener` `start`/`end` с `delegateExpression`).
+    `sampleProcess`, userTask `sampleTask`, `camunda:assignee="demo"`):
+    - два `camunda:executionListener` `start`/`end` с
+      `delegateExpression="${taskEventPublishingListener}"`;
+    - **два `camunda:taskListener` `create`/`complete`** с
+      `delegateExpression="${taskEventPublishingTaskListener}"`;
+    - `camunda:historyTimeToLive="30"` на `<process>` (Q-DEV-05, сохраняется).
   - деплой — через **`config/EngineDeployer`** (T-02, §4.3), не через стартер.
 - Критерии готовности:
   - `./mvnw -B -pl process-engine verify` → BUILD SUCCESS;
-  - `delegateExpression` ссылается на Spring-бин `taskEventPublishingListener`;
-  - нет `new`-создания слушателя, DI через конструктор.
-- Ожидаемые тесты: `TaskEventPublishingListenerTest` (mock `DelegateExecution`).
-- AC: FR-02, FR-04, AC-03 (триггер), AC-04 (триггер), NFR-06.
+  - `delegateExpression` ссылается на Spring-бины `taskEventPublishingListener` и
+    `taskEventPublishingTaskListener` (оба зарегистрированы как `@Component`);
+  - нет `new`-создания слушателей, DI через конструктор; node-слушатель не зависит
+    от `TaskService` (`taskId` всегда `null`);
+  - для одного user-узла срабатывают 4 события в порядке STARTED → TASK_CREATED →
+    TASK_COMPLETED → COMPLETED (§9.1.1) — проверяется unit-тестами T-06 и IT-тестировщиком.
+- Ожидаемые тесты: `TaskEventPublishingListenerTest`, `TaskEventPublishingTaskListenerTest`
+  (обе — mock, зона разработчика, см. T-06).
+- AC: FR-02, FR-04, AC-03 (триггер node/task на входе), AC-04 (триггер node/task на
+  выходе), NFR-06.
 
-## T-05: Kafka-продюсер (KafkaTaskEventPublisher) + unit-тесты публикации
+## T-05: Kafka-продюсер (KafkaTaskEventPublisher)
 
 - Зависимости: T-04
-- Действия (design.md §8, §10, §12.1):
+- Действия (design.md §8, §10, §12.1; **без структурных изменений по ревизии 6** —
+  `type` строится динамически через `event.typeSuffix()` для 4 событий):
   - `kafka/KafkaTaskEventPublisher.java` — `@Service implements TaskEventPublisher`:
     `KafkaTemplate<String,String>`, `ObjectMapper` (Jackson 3), `EngineProperties`;
     `publish(event, payload)` → `CloudEvent.of(...)` → `objectMapper.writeValueAsString`
@@ -178,39 +241,47 @@ T-05/T-06 могут идти после T-04).
   - `dto/StartProcessResponse.java` — record `{processInstanceId}` (§7).
 - Критерии готовности:
   - `./mvnw -B -pl process-engine verify` → BUILD SUCCESS;
-  - построение JSON CloudEvents проходит без ошибок (результат — в T-05 тестах);
+  - построение JSON CloudEvents проходит без ошибок для всех 4 типов `TaskEvent`
+    (результат — в T-06 тестах);
   - нет `System.out.println`, нет секретов.
 - Ожидаемые тесты: `KafkaTaskEventPublisherTest` (mock `KafkaTemplate`: `send(topic,
   processInstanceId, json)`; разбор json обратно в CloudEvents; `JacksonException`
   → `IllegalStateException` — DEC-016).
 - AC: FR-03, AC-05 (частично — генерация формата).
 
-## T-06: Unit-тесты модели событий и слушателя (без Spring-контекста)
+## T-06: Unit-тесты модели событий и слушателей (без Spring-контекста)
 
 - Зависимости: T-03, T-04, T-05
-- Действия (design.md §12.1):
+- Действия (design.md §12.1; **ревизия 6**):
   - `event/CloudEventTest` — `CloudEvent.of(...)`: `specversion="1.0"`,
-    `type=net.tyt.process.task.started` / `net.tyt.process.task.completed`
-    (префикс `net.tyt.process.task` — **DEC-014**), `source="process-engine"`,
-    `subject=pi:task`,
-    `datacontenttype=application/json`, `id` — UUID, `data` зеркально
-    (FR-03, AC-05).
+    `type` по **всем 4 значениям** `TaskEvent` — `net.tyt.process.task.started`,
+    `net.tyt.process.task.completed`, `net.tyt.process.task.task-created`,
+    `net.tyt.process.task.task-completed` (префикс `net.tyt.process.task` — **DEC-014**),
+    `source="process-engine"`, `subject=pi:task`, `datacontenttype=application/json`,
+    `id` — UUID, `data` зеркально (FR-03, AC-05).
   - `TaskEventPublishingListenerTest` — mock `DelegateExecution` (`getEventName`):
     `start`→publish(STARTED), `end`→publish(COMPLETED), иные события → без публикации;
-    `payload` содержит `processInstanceId`/`taskDefinitionKey` (AC-03/04, часть).
+    `payload` содержит `processInstanceId`/`taskDefinitionKey` (AC-03/04, часть);
+    **`taskId = null` и в STARTED, и в COMPLETED** (ревизия 6 — node-уровень несёт
+    только `null`; `TaskService` не мокается/не используется, `resolveTaskId` удалён).
+  - **`TaskEventPublishingTaskListenerTest` (НОВЫЙ)** — mock `DelegateTask`
+    (`getEventName`): `create`→publish(TASK_CREATED), `complete`→publish(TASK_COMPLETED),
+    иные события → без публикации; `payload` содержит `processInstanceId`/
+    `taskDefinitionKey`; **`taskId = delegateTask.getId()` — не-null** в обоих.
   - `KafkaTaskEventPublisherTest` (см. T-05).
 - Критерии готовности:
   - `./mvnw -B -pl process-engine test` → BUILD SUCCESS, все unit-тесты зелёные;
   - unit-тесты без Spring-контекста, без сети/брокера, без `./data/h2`
-    (для `CloudEventTest`/`PublisherTest`/`ListenerTest`), не зависят от порядка.
+    (для `CloudEventTest`/`PublisherTest`/`ListenerTest`/`TaskListenerTest`),
+    не зависят от порядка.
 - Ожидаемые тесты: `CloudEventTest`, `TaskEventPublishingListenerTest`,
-  `KafkaTaskEventPublisherTest`.
-- AC: FR-02, FR-03, AC-03, AC-04, AC-05 (unit-уровень, генерация/разбор).
+  `TaskEventPublishingTaskListenerTest`, `KafkaTaskEventPublisherTest`.
+- AC: FR-02, FR-03, AC-03, AC-04, AC-05 (unit-уровень, генерация/разбор; 4 типа).
 
 ## T-07: REST API запуска процесса + обработка ошибок
 
 - Зависимости: T-06
-- Действия (design.md §7, §10):
+- Действия (design.md §7, §10): **без изменений по ревизии 6**.
   - `controller/ProcessController.java` — `POST /api/v1/processes/{processKey}/start`
     (путь из DEC-007/AC-06), `@Valid`/проверка `processKey` (пустой/null →
     `IllegalArgumentException` → 400), ответ **202** + `StartProcessResponse`.
@@ -233,7 +304,8 @@ T-05/T-06 могут идти после T-04).
 ## T-08: Удаление скелета, финальная проверка сборки, smoke-контекст
 
 - Зависимости: T-07
-- Действия (design.md §3.2 примечание, §12.1, §13, §14):
+- Действия (design.md §3.2 примечание, §12.1, §13, §14): **без изменений по ревизии 6**
+  (T-01..T-07 уже исполнены в round-01/02; здесь — финальный цельный `verify`).
   - удалить `service/ModuleInfo.java` и `ModuleInfoTest.java` (скелет TASK-001;
     идентификатор модуля в логике движка не используется); `service/package-info.java`
     (плейсхолдер) удалить/заменить реальным `service/`.
@@ -246,11 +318,12 @@ T-05/T-06 могут идти после T-04).
     инициализируется через `ProcessEngineConfig` (AC-02), `sampleProcess`
     задеплоен `EngineDeployer`; `KafkaTemplate` создаётся без брокера (NFR-03).
   - `./mvnw -B verify` из корня → BUILD SUCCESS.
-  - заполнить `02-development/round-01/changes.md` (файл → изменение → причина →
+  - заполнить `02-development/round-NN/changes.md` (файл → изменение → причина →
     задача T-NN) и `self-check.md` (команды + результаты, версии/расхождения).
 - Критерии готовности:
   - корневой `./mvnw -B verify` → BUILD SUCCESS (4 модуля; surefire unit, failsafe
-    без `*IT` — «No tests to run» допустимо);
+    без `*IT` — «No tests to run» допустимо для модулей без IT; IT `process-engine`
+    исполняет тестировщик);
   - `changes.md`/`self-check.md` заполнены по шаблонам;
   - в git не попали `data/**` и `target/**`.
 - Ожидаемые тесты: `EngineApplicationTests.contextLoads` (smoke).
@@ -263,17 +336,27 @@ T-05/T-06 могут идти после T-04).
 |---|---|---|---|
 | AC-01 | §13 (T-08) | `./mvnw verify` → BUILD SUCCESS | `./mvnw -B verify` → BUILD SUCCESS (финал) |
 | AC-02 | §4.1, §4.3, §12.1 | `EngineApplicationTests.contextLoads` | @SpringBootTest — движок поднимается (standalone-ядро) |
-| AC-03 | §9, §12.2 | `TaskEventPublishingListenerTest` (trigger) | старт процесса → `started` в `task-events` |
-| AC-04 | §9, §12.2 | `TaskEventPublishingListenerTest` (trigger) | complete task → `completed` в `task-events` |
-| AC-05 | §9.2, §12.1–12.2 | `CloudEventTest`, `KafkaTaskEventPublisherTest` | контракт CloudEvents в обоих сообщениях (§12.2) |
+| AC-03 | §9, §12.2 | `TaskEventPublishingListenerTest` (STARTED) + `TaskEventPublishingTaskListenerTest` (TASK_CREATED) | вход в user-task → `started` + `task-created` в `task-events` |
+| AC-04 | §9, §12.2 | `TaskEventPublishingListenerTest` (COMPLETED) + `TaskEventPublishingTaskListenerTest` (TASK_COMPLETED) | complete task → `task-completed` + `completed` в `task-events` |
+| AC-05 | §9.2, §12.1–12.2 | `CloudEventTest` (4 типа), `KafkaTaskEventPublisherTest`, `TaskEventPublishing*Test` (taskId-семантика) | контракт CloudEvents во **всех 4** сообщениях; `taskId` node—null / task—не-null (§12.2) |
 | AC-06 | §7, §12.2 | `ProcessControllerTest` | 202 + processInstanceId; 400; 404 (§12.2) |
 
-IT-контракт (зона тестировщика, design.md §12.2): `@SpringBootTest(RANDOM_PORT)` +
-`@EmbeddedKafka(partitions=1, topics="task-events")`, `@ActiveProfiles("test")`,
-in-memory H2; движок конфигурируется standalone-конфигом `ProcessEngineConfig`;
-консумер — `KafkaTestUtils`/`@EmbeddedKafkaBroker`; два сообщения
-(STARTED затем COMPLETED), неизменный `processInstanceId`, проверка дефолтов
-CloudEvents (§12.2). Реальные devops-зависимости (внешний Kafka) — вне scope.
+IT-контракт (**зона тестировщика, design.md §12.2 — расширен в ревизии 6**):
+`@SpringBootTest(RANDOM_PORT)` + `@EmbeddedKafka(partitions=1, topics="task-events")`,
+`@ActiveProfiles("test")`, in-memory H2; движок конфигурируется standalone-конфигом
+`ProcessEngineConfig`; консумер — `KafkaTestUtils`/`@EmbeddedKafkaBroker`.
+Сценарий: старт процесса `POST .../sampleProcess/start` → завершить user-task
+(`taskService.complete(taskId)`) → потребить из `task-events` **все события данного
+`processInstanceId`**. Для одного user-task между входом и выходом — **4 сообщения
+в фиксированном порядке** (design.md §9.1.1): **STARTED → TASK_CREATED →
+TASK_COMPLETED → COMPLETED**, у каждого проверяется CloudEvents-контракт AC-05
+(`specversion=1.0`, `id` — UUID, `source=process-engine`,
+`datacontenttype=application/json`, `data`: `processInstanceId`, `taskDefinitionKey`,
+`eventType`, `timestamp`) и **неизменный `processInstanceId`** во всех четырёх.
+`data.taskId` (по DEC-018/пересмотр DEC-012): в **STARTED/COMPLETED** (node) — `null`;
+в **TASK_CREATED/TASK_COMPLETED** (task) — **не-null, `isNotBlank()`**; корреляция —
+`processInstanceId + taskDefinitionKey + subject`. Строго **4 события** (не 2).
+Реальные devops-зависимости (внешний Kafka) — вне scope.
 
 ## Запреты на раунд
 
@@ -283,7 +366,15 @@ CloudEvents (§12.2). Реальные devops-зависимости (внешн
   `artifacts/00-intake/**`, `artifacts/01-architecture/**`.
 - **Не подключать `camunda-bpm-spring-boot-starter`** (DEC-017) — только
   `camunda-engine` + `camunda-engine-spring-6`.
+- **Не удалять/не менять node-слушатель `ExecutionListener`** (FR-04: покрывает и
+  user, и service); `TaskListener` — **дополнение** (task-уровень), не замена.
+- `TaskEvent` enum — ровно 4 значения (`STARTED`, `COMPLETED`, `TASK_CREATED`,
+  `TASK_COMPLETED`); не вводить 5-е и не переименовывать существующие.
+- В node-слушателе `taskId` — всегда `null`; **не** возвращать `taskId` через
+  `TaskService` (это и есть исправление Q-DEV-02, механизм — гибрид).
 - Не коммитить `data/**`, `target/**`.
 - Не использовать `@Value`; DI — только через конструктор.
 - Не «чинить молча» несоответствие дизайна — вопрос менеджеру (паттерн TASK-002);
-  при несовместимости `camunda-engine-spring-6` ↔ Spring-линия Boot 4.0.x — вопрос менеджеру.
+  при несовместимости `camunda-engine-spring-6` ↔ Spring-линия Boot 4.0.x — вопрос
+  менеджеру; при отклонении имени `task-*` от зафиксированного в §9.2 — вопрос
+  менеджеру (Q-ARCH-08, не «чинить молча»).
