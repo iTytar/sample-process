@@ -1,0 +1,68 @@
+{
+  "task_id": "TASK-003",
+  "step": "03-testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "FAIL",
+  "basis": "design.md §12.2 (интеграционный контракт), §7 (REST), §9.2 (CloudEvents), ADR-002/003/005, requirements.md (AC-01..06), decisions.md (DEC-011/012/013/014/017)",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "01-architecture/design.md (ревизия 5)",
+    "01-architecture/step.json (revision 5, APPROVED)",
+    "01-architecture/review.md (APPROVED, minor)",
+    "01-architecture/approval.md (APPROVED_BY_USER)",
+    "01-architecture/adr/ADR-002.md, ADR-003.md",
+    "02-development/round-01/step.json (build: 20 unit OK, root verify SUCCESS), self-check.md, changes.md",
+    "process-engine/src/main/** (EngineApplication, config, event, listener, service, kafka, controller, dto, exception), application.yml, bpmn/sample-process.bpmn, pom.xml",
+    ".opencode/skills/project-rules/references/gate-criteria.md (Testing gate), report-templates.md, stacks/java-spring.md"
+  ],
+  "outputs": [
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessLifecycleEventsIT.java",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessStartApiIT.java",
+    "process-engine/src/test/resources/it/ (создан; ресурсы не потребовались)",
+    "03-testing/round-01/test-plan.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "03-testing/round-01/questions-to-manager.md",
+    "03-testing/round-01/step.json"
+  ],
+  "build_result": {
+    "module_verify": "./mvnw -B -pl process-engine verify -> unit 20/20 PASS; IT: ProcessLifecycleEventsIT ERROR (DEF-001), ProcessStartApiIT 202 FAIL (DEF-002), 400/404 PASS; BUILD FAILURE",
+    "ac06_isolated": "./mvnw -B -pl process-engine verify -Dit.test=ProcessStartApiIT -DfailIfNoTests=false -> 3 IT: 400 PASS, 404 PASS, 202 FAIL (expected 202 but was 404 -> DEF-002); unit 20/20 PASS",
+    "root_verify": "./mvnw -B verify -> process-parent/ui/gateway/model SUCCESS, process-engine FAILURE; BUILD FAILURE (AC-01 НЕ выполнен)",
+    "environment": "JDK 25.0.3 (release 21), Maven Wrapper; module Boot 4.0.4 / Spring 7.0.6 / Jackson 3.1.0"
+  },
+  "test_results": [
+    "ProcessLifecycleEventsIT.startAndCompletePublishesStartedThenCompletedCloudEvents (AC-03/04/05) -> ERROR: Failed to load ApplicationContext, NoClassDefFoundError org/apache/kafka/common/utils/Exit$Procedure (DEF-001)",
+    "ProcessStartApiIT.startSampleProcessReturns202WithProcessInstanceId (AC-06) -> FAIL: expected 202 but was 404 (DEF-002: ENGINE-16004 delegateExpression ${taskEventPublishingListener} not resolved)",
+    "ProcessStartApiIT.blankProcessKeyReturns400 (AC-06) -> PASS",
+    "ProcessStartApiIT.nonexistentProcessReturns404 (AC-06) -> PASS"
+  ],
+  "ac_coverage": {
+    "AC-01": "FAIL — корневой ./mvnw -B verify -> BUILD FAILURE (process-engine FAILURE из-за DEF-001/002)",
+    "AC-02": "PASS — smoke EngineApplicationTests.contextLoads (зелёный в root verify; движок taskEngine создан)",
+    "AC-03": "FAIL — процесс не достигает узла (DEF-002) и встроенный брокер не стартует (DEF-001); событие проверить нельзя",
+    "AC-04": "FAIL — как AC-03",
+    "AC-05": "FAIL (частично) — unit-контракт CloudEventTest/KafkaTaskEventPublisherTest зелёный; e2e-событие в Kafka не проверить (DEF-001/002)",
+    "AC-06": "FAIL — 400 PASS, 404 PASS, 202 FAIL (возвращает 404 из-за DEF-002)"
+  },
+  "defects": {
+    "DEF-001": "blocker: kafka-clients резолвится 4.4.0 (не зафиксирован в pom), ломает @EmbeddedKafka spring-kafka-test:4.0.4 (Exit$Procedure) -> контекст IT не стартует; AC-03/04/05 не запускаются. Ожидание >=4.1.1/4.1.2. Зона pom (разработчик).",
+    "DEF-002": "blocker: standalone SpringProcessEngineConfiguration не резолвит delegateExpression=${taskEventPublishingListener} в Spring-бин (ENGINE-16004) -> запуск процесса падает, события не публикуются, REST отдаёт 404 вместо 202 (маскировка ProcessEngineException->ProcessNotFoundException). Зона main (разработчик)."
+  },
+  "blockers": 2,
+  "majors": 0,
+  "minors": 0,
+  "open_questions": [
+    "Q-TEST-01 (блокирует): зафиксировать kafka-clients на 4.1.1/4.1.x в pom process-engine (зона разработчика); рекомендация — вариант A/B",
+    "Q-TEST-02 (блокирует): подключить резолв Spring-бинов в SpringProcessEngineConfiguration (delegateExpression); рекомендация — вариант A + убрать маскировку 404 в ProcessService",
+    "Q-TEST-03 (не блокирует): REST-клиент IT — JDK HttpClient + @LocalServerPort вместо отсутствующего TestRestTemplate (Boot 4.x); рекомендация — оставить"
+  ],
+  "open_question_ids": ["Q-TEST-01", "Q-TEST-02", "Q-TEST-03"],
+  "verdict_reason": "2 открытых blocker-дефекта (DEF-001, DEF-002): Testing gate не пройден. Подтверждены только AC-02 (движок поднимается) и части AC-06 (400/404). AC-01, AC-03, AC-04, AC-05 и часть AC-06 (202) не подтверждены.",
+  "next_step": "DEVELOPMENT (round-02): разработчик устраняет DEF-002 (delegateExpression -> Spring-бин; standalone-конфигурация движка, зона main) и DEF-001 (зафиксировать kafka-clients 4.1.x в pom process-engine); затем архитектор (review), повторный TESTING",
+  "started_at": "2026-12-02T19:40:00Z",
+  "finished_at": "2026-12-02T20:15:00Z"
+}
