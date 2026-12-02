@@ -1,0 +1,74 @@
+{
+  "task_id": "TASK-003",
+  "step": "01-architecture",
+  "round": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "READY_FOR_DEVELOPMENT",
+  "basis": "intake: requirements.md (FR-01..06, NFR-01..06, AC-01..06), decisions.md (DEC-001..009), questions.md (Q-MGR-01..05); конвенции: TASK-001/TASK-002 01-architecture (ADR-формат, tasks, step)",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "00-intake/questions.md",
+    "00-intake/step.json",
+    "artifacts/TASK-001/01-architecture/design.md",
+    "artifacts/TASK-002/01-architecture/design.md (ревизия 3 — эталон структуры Boot-сервиса, ApiError/@RestControllerAdvice, @ConfigurationProperties, DI конструктором)",
+    "artifacts/TASK-002/01-architecture/adr/ADR-004.md ADR-005.md (формат)",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md",
+    "AGENTS.md"
+  ],
+  "outputs": [
+    "01-architecture/design.md (ревизия 1, создан ранее — эталон)",
+    "01-architecture/adr/ADR-001.md (standalone-ядро Camunda vs Boot-стартер; Proposed)",
+    "01-architecture/adr/ADR-002.md (ExecutionListener start/end)",
+    "01-architecture/adr/ADR-003.md (KafkaTemplate + embedded-брокер)",
+    "01-architecture/tasks.md (T-01..T-08)",
+    "01-architecture/questions-to-manager.md (Q-ARCH-01..03)",
+    "01-architecture/step.json"
+  ],
+  "adr": {
+    "ADR-001": "Camunda 7 standalone-ядро (camunda-engine + camunda-engine-spring, версия 7.24.0) вместо Boot-стартера из-за несовместимости с Boot 4.2.0; статус Proposed, требует согласования (Q-ARCH-01, отклонение от DEC-003)",
+    "ADR-002": "Публикация ENTERED/EXITED через ExecutionListener (start/end) на task-узле вместо TaskListener/BPMN-event",
+    "ADR-003": "Kafka-продюсер KafkaTemplate<String,String> (ключ=processInstanceId) + @EmbeddedKafka для тестов (NFR-03)"
+  },
+  "requirements_coverage": {
+    "FR-01": "design.md §4, ADR-001; T-01, T-02",
+    "FR-02": "design.md §9, ADR-002; T-03..T-06",
+    "FR-03": "design.md §8, §9.2, ADR-003; T-06",
+    "FR-04": "design.md §5, §9.1, ADR-002; T-03, T-04",
+    "FR-05": "design.md §3.1; T-01",
+    "FR-06": "design.md §5, §7; T-03, T-07",
+    "NFR-01": "design.md §13; T-08",
+    "NFR-02": "design.md §13, ADR-001; T-01, T-02",
+    "NFR-03": "design.md §8, §13, ADR-003; T-05, T-08",
+    "NFR-04": "design.md §11.1, §13; T-01",
+    "NFR-05": "design.md §13, ADR-001; T-02",
+    "NFR-06": "design.md §13; T-01..T-07"
+  },
+  "ac_mapping": {
+    "AC-01": "design.md §13 (NFR-01); T-08; финал — TESTING",
+    "AC-02": "design.md §4.2, §12.1; T-02, T-08",
+    "AC-03": "design.md §9, §12.2 (IT); T-03..T-06; IT — тестировщик",
+    "AC-04": "design.md §9, §12.2 (IT); T-03..T-06; IT — тестировщик",
+    "AC-05": "design.md §9.2, §12.1–12.2; T-06; IT — тестировщик",
+    "AC-06": "design.md §7, §12.2 (IT); T-07; IT — тестировщик"
+  },
+  "open_questions": 3,
+  "open_question_ids": [
+    "Q-ARCH-01 (отклонение от DEC-003: standalone вместо Boot-стартера; требуется согласование)",
+    "Q-ARCH-02 (код ответа start: 202 vs 200; рекомендация 202)",
+    "Q-ARCH-03 (data.taskId не-null для события EXITED; рекомендация null допустим)"
+  ],
+  "risks": [
+    "camunda-engine-spring 7.24.0 собран против Spring 6; под Spring Framework 7 (Boot 4.2.0) возможны расхождения API — ADR-001 fallback (a) Boot 4.0.x [нарушение NFR-02, требует DEC] / (b) Camunda 8/CIB seven 3.1; выявляется smoke AC-02 на первом verify",
+    "Boot-стартер отвергнут — отклонение от буквы DEC-003; адресовано Q-ARCH-01",
+    "потеря/идемпотентность события при откате транзакции (публикация «в потоке» движка) — в первом раунде принят простой сценарий; Transactional Outbox вне scope",
+    "subject/taskId в EXITED могут быть недоступны (задача снята) — Q-ARCH-03",
+    "Jackson 3 (tools.jackson) сериализация Instant в ISO-8601 UTC с Z — настроить spring.jackson/@JsonFormat (§16)",
+    "порт 8082 занят — SERVER_PORT (§11.1)",
+    "Camunda 7 CE после 7.24 (EOL); поддержка Boot 4.2 — апрель 2027, версия патча неизвестна — путь миграции отдельным решением"
+  ],
+  "next_step": "ARCHITECTURE_APPROVAL (согласование менеджером с пользователем до DEVELOPMENT; лимит 3 итерации правок)",
+  "started_at": "2026-12-02T08:00:00Z",
+  "finished_at": "2026-12-02T09:00:00Z"
+}
