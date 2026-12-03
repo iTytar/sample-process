@@ -1,0 +1,28 @@
+{
+  "task_id": "TASK-006",
+  "step": "TESTING",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "date": "2026-12-03",
+  "ac_coverage": {
+    "AC-01": "confirmed",
+    "AC-02": "confirmed",
+    "AC-03": "confirmed",
+    "AC-04": "confirmed",
+    "AC-05": "confirmed",
+    "AC-06": "confirmed",
+    "AC-07": "confirmed"
+  },
+  "ac_total": 7,
+  "ac_confirmed": 7,
+  "commands": [
+    { "cmd": "mvn -B verify", "result": "BUILD SUCCESS (4 modules; 40 *IT, 0 failures)" },
+    { "cmd": "git status --short / git diff --stat", "result": "ok — только process-ui/frontend/src/** изменено (NFR-05)" },
+    { "cmd": "grep -c process-ui process-ui/target/classes/static/index.html", "result": "1" }
+  ],
+  "defects": [],
+  "open_questions": [],
+  "notes": "UI-only задача. Полный mvn verify (включая frontend-maven-plugin -> Node v22.11.0 в target) прошёл — сеть доступна. Backend-*IT не изменялись и зелёные (gateway 2, model 34, engine 4 = 40). Регресса backend нет (контракт/код не менялись). UI-сценарии AC-01..05,07 подтверждены контрактной проверкой + сборкой (frontend-юнит-тестов нет, вне scope); полный ручной прогон — за менеджером перед DELIVERY. Отклонение отмены инлайн-редактора (кнопка «Отмена») согласовано DEC-005, не дефект."
+}

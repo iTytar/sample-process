@@ -30,3 +30,11 @@
 - Файлы: 01-architecture/review.md; questions-to-manager.md (Q-ARCH-01).
 - Violations: минорное отклонение от design.md §4.4 — отмена инлайн-редактора через кнопку «Отмена» (не «иконка/клик вне»), не влияет на AC.
 - Вопрос: Q-ARCH-01 → DEC-005 (принять кнопку «Отмена», вариант A). Verdict review.md = APPROVED; step.json (01) не перезаписывался.
+
+## 2026-12-03T10:40:00Z — 03-testing (round-01)
+- Роль: tester. Статус: DONE, вердикт: PASS (7/7 AC).
+- Файлы: 03-testing/round-01/{test-plan,test-report,defects,questions-to-manager,step}.md|json.
+- Команды: `mvn -B verify` → BUILD SUCCESS (4 модуля; frontend-сборка Node v22.11.0 в target — сеть доступна; backend `*IT` зелёные: gateway 2, model 34, engine 4; 0 failures/errors). `git diff --stat` — изменён только process-ui/frontend/src/** (NFR-05/ADR-003).
+- Дефекты: нет. Отклонение (кнопка «Отмена») — согласовано DEC-005.
+- AC-06 подтверждён фактическим verify; AC-01..05/07 — контрактно по коду + сборка (frontend-юнит-тестов нет, вне scope).
+- Окружение: leftover-процессов/каталогов от прогона нет; java -jar на 8051/8054 — предсуществующие devops/compose-сервисы (Dec 02), не от этой задачи.
