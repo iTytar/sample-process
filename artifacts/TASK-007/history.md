@@ -34,3 +34,9 @@
 - Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
 - Применён DEC-007 (вариант B): `ProcessEngineException` с причиной `SAXParseException` (файл-не-XML) → `InvalidBpmnException` 400; `ParseException` → 400 сохранён; прочие сбои движка → 500 (без маскировки). Добавлен unit-тест. Q-DEV-01/Q-DEV-02 закрыты.
 - Команды: ./mvnw -B verify — BUILD SUCCESS (engine unit 42 + IT 4; gateway, model, ui); POST .../start контракт цел.
+
+## 2026-12-03T12:55:00Z — ARCHITECTURE_REVIEW (round-01)
+- Роль: architect. Статус: DONE, вердикт: APPROVED.
+- Файл: 01-architecture/review.md.
+- Violations: нет. Неблокирующие замечания: N+1 к Deployment в listProcesses (низкий), fallback Instant.EPOCH, валидация name в сервисе вместо @Size. Решения DEC-007/008 подтверждены.
+- Вопросы: нет (Q-DEV-01/02 закрыты).
