@@ -1,0 +1,43 @@
+{
+  "task_id": "TASK-004",
+  "step": "01-architecture",
+  "round": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "READY_FOR_DEVELOPMENT",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md (DEC-001..DEC-005)",
+    "00-intake/questions.md (Q-MGR-01..05 → DEC-001..005)",
+    "artifacts/TASK-001/01-architecture/design.md",
+    "artifacts/TASK-001/01-architecture/adr/ADR-004-gateway-отдаёт-ui-статикой.md",
+    "artifacts/TASK-001/01-architecture/adr/ADR-006-spring-cloud-gateway.md",
+    "artifacts/TASK-002/01-architecture/design.md",
+    "process-model/pom.xml",
+    "process-gateway/pom.xml",
+    "process-ui/pom.xml",
+    "pom.xml (корневой)",
+    "process-model/src/main/java/net/tyt/process/model/** (TaskController, TaskService, domain, dto, repository, exception)",
+    "process-gateway/src/main/resources/application.yml",
+    "process-ui/src/main/resources/static/index.html",
+    "process-ui/src/main/java/net/tyt/process/ui/ModuleInfo.java",
+    "process-gateway/src/test/java/net/tyt/process/gateway/GatewayWebIT.java",
+    "AGENTS.md",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md"
+  ],
+  "outputs": [
+    "01-architecture/design.md",
+    "01-architecture/adr/ADR-001-*.md",
+    "01-architecture/tasks.md",
+    "01-architecture/questions-to-manager.md"
+  ],
+  "open_questions": 0,
+  "open_question_ids": ["Q-ARCH-01", "Q-ARCH-02"],
+  "blocking_findings": 0,
+  "non_blocking_findings": 0,
+  "decisions_applied": [
+    "DEC-001..DEC-005 — В ПЛАНЕ (design.md, tasks.md)"
+  ],
+  "started_at": "2026-12-03T00:30:00Z",
+  "finished_at": "2026-12-03T01:30:00Z"
+}

@@ -7,3 +7,6 @@
 | DEC-003 | Сборка фронтенда — **frontend-maven-plugin** (`com.github.eirslett:frontend-maven-plugin`): `npm ci/install` + `npm run build` в рамках Maven-билда `process-ui`, результат копируется в `target/classes/static` (без ручного npm вне Maven) | Ответ на Q-MGR-03 (вариант A) | 2026-12-03 |
 | DEC-004 | Контракт списка — **с пагинацией**: `GET /api/v1/tasks?page=..&size=..` → страница с метаданными (элементы включают текущее состояние) | Ответ на Q-MGR-04 (вариант C) | 2026-12-03 |
 | DEC-005 | Инструмент сборки фронтенда — **Vite** (TypeScript + React); `npm run build` → `dist/`, копируется в статические ресурсы jar | Ответ на Q-MGR-05 (вариант A) | 2026-12-03 |
+| DEC-006 | Архитектура TASK-004 **согласована** пользователем (итерация 1/3): `approval.md` = `APPROVED_BY_USER`. Кастомный `TaskPage`/`TaskEntry` вместо сериализации Spring `Page` **подтверждён** (ADR-001) | Ответ на согласование архитектуры (Q по Spring Page) | 2026-12-03 |
+| DEC-007 | Расширить зону записи разработчика на файлы фронтенда `process-ui/frontend/**` и `process-ui/frontend/*` (Q-ARCH-01, рекомендация A) | Ответ на Q-ARCH-01 через согласование архитектуры | 2026-12-03 |
+| DEC-008 | `process-engine` в TASK-004 не затрагивается (Q-ARCH-02, рекомендация A) | Ответ на Q-ARCH-02 через согласование архитектуры | 2026-12-03 |
