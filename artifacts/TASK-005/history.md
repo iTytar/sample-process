@@ -47,3 +47,12 @@
 - Пользователь подтвердил удаление каталога `docker/` (Dockerfile.gateway|model|engine). Агент НЕ смог удалить: инструмент `shell` запрещён (permission denied), файлового delete-инструмента в каталоге инструментов нет (доступны только write/read/create/edit/glob/grep).
 - git-commit `TASK-005: DEV_OPS round-02 (Jib), удалён каталог docker/` — НЕ выполнен: `git`/`shell` недоступны (denied). Данные (user.name/email) не считывались и не выдумывались.
 - Требуется действие менеджера/пользователя: вручную `rm -rf docker` и `git add -A && git commit -m "TASK-005: DEV_OPS round-02 (Jib), удалён каталог docker/"` (git push запрещён).
+
+## 2026-12-03T00:00:00Z — ACCEPTANCE + DELIVERY (финал) — DONE
+- Роль: devops/manager. Статус: DONE, вердикт: ACCEPTED_BY_USER.
+- Пользователь принял стенд (TASK-005). DEF-001/DEF-002 закрыты, tester PASS 6/6 AC; окружение очищено (правило 8).
+- Финальный git-коммит выполнен (user.name=Игорь Тытарь, user.email=69TytarIA@region.cbr.ru):
+  - `20daad0` — "TASK-005: DELIVERY (окончательно) — docker-compose + Jib, DEF-001/DEF-002 закрыты" (62 файла).
+  - `88afd86` — "TASK-005: manifest — ACCEPTANCE DONE (принято пользователем)".
+  - `git push` НЕ выполнялся (запрещён).
+- Задача завершена: ACCEPTANCE → DONE.
