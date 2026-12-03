@@ -37,4 +37,14 @@
   unit 29 (18 TaskServiceTest), фронтенд-сборка (npm ci + vite build) → static (AC-02),
   маршрут gateway добавлен (config), скелет process-ui удалён. Далее — ARCHITECTURE_REVIEW.
 
+## 2026-12-03T12:30:00Z — 01-architecture review round-01
+- Роль: architect
+- Статус: DONE, вердикт: APPROVED
+- Файлы: 01-architecture/review.md; step.json (ARCHITECTURE_REVIEW); questions-to-manager.md (Q-ARCH-03)
+- Вопросы: Q-ARCH-03 (не блокирующий) → DEC-010 (принять, вариант A)
+- Комментарий: реализация соответствует design.md и ADR-001..004; NB-01 (сообщение 400 при
+  нечисловом параметре) и NB-02 (компоновка смены состояния) — не блокируют, решение в DEC-010.
+  Далее — TESTING (round-01).
+
+
 

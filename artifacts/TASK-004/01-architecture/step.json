@@ -1,10 +1,10 @@
 {
   "task_id": "TASK-004",
-  "step": "01-architecture",
+  "step": "ARCHITECTURE_REVIEW",
   "round": 1,
   "role": "architect",
   "status": "DONE",
-  "verdict": "READY_FOR_DEVELOPMENT",
+  "verdict": "APPROVED",
   "inputs": [
     "00-intake/requirements.md",
     "00-intake/decisions.md (DEC-001..DEC-005)",
@@ -29,15 +29,25 @@
     "01-architecture/design.md",
     "01-architecture/adr/ADR-001-*.md",
     "01-architecture/tasks.md",
-    "01-architecture/questions-to-manager.md"
+    "01-architecture/questions-to-manager.md",
+    "01-architecture/review.md"
   ],
-  "open_questions": 0,
-  "open_question_ids": ["Q-ARCH-01", "Q-ARCH-02"],
+  "open_questions": 1,
+  "open_question_ids": ["Q-ARCH-03"],
   "blocking_findings": 0,
-  "non_blocking_findings": 0,
+  "non_blocking_findings": 2,
   "decisions_applied": [
-    "DEC-001..DEC-005 — В ПЛАНЕ (design.md, tasks.md)"
+    "DEC-001..DEC-009 — применены в реализации (round-01)",
+    "DEC-006/007/008 — подтверждены (approval.md)"
   ],
+  "review": {
+    "verdict": "APPROVED",
+    "reviewed_at": "2026-12-03",
+    "non_blocking": [
+      "NB-01: сообщение 400 при нечисловом page/size — «Некорректный идентификатор задачи» вместо «Некорректный параметр пагинации» (GlobalExceptionHandler.java:52-55; design §4.1 vs §6.3) — Q-ARCH-03",
+      "NB-02: StateChangeControl рендерится отдельным блоком, а не в строке таблицы (App.tsx:66-82; design §7.3) — косметика"
+    ]
+  },
   "started_at": "2026-12-03T00:30:00Z",
   "finished_at": "2026-12-03T01:30:00Z"
 }
