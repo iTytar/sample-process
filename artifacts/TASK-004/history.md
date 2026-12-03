@@ -56,6 +56,23 @@
   TaskListIT 12, PersistenceIT 1, GatewayWebIT 2). Дефектов нет (blocker/major/minor = 0).
   Далее — DELIVERY (сдача пользователю).
 
+## 2026-12-03T13:00:00Z — 04-delivery round-01
+- Роль: manager
+- Статус: DONE, вердикт: ACCEPTED_BY_USER
+- Файлы: 04-delivery/round-01/delivery-report.md, step.json
+- Вопросы: пользователь **принял** задачу (итерация сдачи 1/3, без замечаний) → DEC-012
+- Комментарий: AC-01..AC-05 подтверждены, сборка BUILD SUCCESS, review APPROVED, tests PASS.
+  Далее — ACCEPTANCE.
+
+## 2026-12-03T13:05:00Z — 05-acceptance
+- Роль: manager
+- Статус: DONE, вердикт: ACCEPTED
+- Файлы: 05-acceptance/{checklist,decision,step}.md|json; manifest.json (DONE)
+- Комментарий: все AC закрыты (5/5), review APPROVED, tests PASS, delivery ACCEPTED_BY_USER,
+  дефектов blocker/major 0, сборка зелёная. Задача TASK-004 завершена: **DONE**.
+
+
+
 
 
 
