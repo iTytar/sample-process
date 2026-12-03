@@ -1,0 +1,29 @@
+{
+  "task": "TASK-007",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": 1,
+  "role": "frontend",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "closedTasks": ["T-10", "T-11"],
+  "files": {
+    "new": [
+      "process-ui/frontend/src/types/process.ts",
+      "process-ui/frontend/src/api/processesApi.ts",
+      "process-ui/frontend/src/components/Sidebar.tsx",
+      "process-ui/frontend/src/components/ProcessListView.tsx",
+      "process-ui/frontend/src/components/ProcessCreateModal.tsx"
+    ],
+    "modified": [
+      "process-ui/frontend/src/App.tsx",
+      "process-ui/frontend/src/styles.css"
+    ]
+  },
+  "checks": {
+    "npmCi": "ok",
+    "tscNoEmit": "ok",
+    "npmBuild": "ok"
+  },
+  "questions": [],
+  "notes": "Раздел «Задачи» (TASK-006) сохранён без изменения логики (FR-02); контракт задач/backend не менялся (ADR-005, NFR-05). Новых зависимостей нет (NFR-02)."
+}

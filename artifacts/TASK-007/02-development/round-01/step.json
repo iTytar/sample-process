@@ -1,0 +1,53 @@
+{
+  "task_id": "TASK-007",
+  "step": "02-development",
+  "round": 1,
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "01-architecture/design.md",
+    "01-architecture/tasks.md",
+    "01-architecture/adr/ADR-001-список-определений-через-ProcessDefinitionQuery.md",
+    "01-architecture/adr/ADR-002-деплой-BPMN-по-файлу-400-500.md",
+    "01-architecture/adr/ADR-003-маршрут-gateway-к-движку.md",
+    "01-architecture/approval.md",
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "pom.xml",
+    "process-engine/pom.xml",
+    "process-engine/src/main/java/net/tyt/process/engine/**",
+    "process-gateway/src/main/resources/application.yml",
+    ".opencode/skills/project-rules/references/stacks/java-spring.md"
+  ],
+  "outputs": [
+    "02-development/round-01/plan.md",
+    "02-development/round-01/changes.md",
+    "02-development/round-01/self-check.md",
+    "02-development/round-01/questions-to-manager.md",
+    "02-development/round-01/step.json",
+    "process-engine/src/main/java/net/tyt/process/engine/dto/ProcessDefinition.java",
+    "process-engine/src/main/java/net/tyt/process/engine/exception/InvalidBpmnException.java",
+    "process-engine/src/main/java/net/tyt/process/engine/service/ProcessService.java",
+    "process-engine/src/main/java/net/tyt/process/engine/controller/ProcessController.java",
+    "process-engine/src/main/java/net/tyt/process/engine/exception/GlobalExceptionHandler.java",
+    "process-engine/src/test/java/net/tyt/process/engine/service/ProcessServiceTest.java",
+    "process-engine/src/test/java/net/tyt/process/engine/controller/ProcessControllerTest.java",
+    "process-gateway/src/main/resources/application.yml"
+  ],
+  "deleted": [],
+  "tasks_done": ["T-01", "T-02", "T-03", "T-04", "T-05", "T-09"],
+  "not_in_scope": ["T-10", "T-11"],
+  "build": {
+    "root_verify": "BUILD SUCCESS",
+    "engine_unit_tests": 41,
+    "engine_it_tests": 4,
+    "gateway_unit_tests": 1,
+    "gateway_it_tests": 2,
+    "idempotent_start_contract": "UNCHANGED (POST /api/v1/processes/{processKey}/start -> 202/400/404)"
+  },
+  "open_questions": 2,
+  "open_question_ids": ["Q-DEV-01", "Q-DEV-02"],
+  "started_at": "2026-12-03T11:20:00Z",
+  "finished_at": "2026-12-03T11:52:52Z"
+}

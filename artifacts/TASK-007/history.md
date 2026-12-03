@@ -16,3 +16,10 @@
 - Роль: manager. Статус: DONE, вердикт: APPROVED_BY_USER.
 - Файлы: 01-architecture/approval.md; DEC-006 в 00-intake/decisions.md.
 - Пользователь согласовал дизайн (итерация 1/3) без замечаний → переход к DEVELOPMENT.
+
+## 2026-12-03T12:10:00Z — 02-development (backend, round-01)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- Файлы: dto/ProcessDefinition (new), exception/InvalidBpmnException (new), service/ProcessController/ProcessService/GlobalExceptionHandler, unit-тесты; process-gateway application.yml (маршрут /api/v1/processes/** → 8082, order -1).
+- Команды: ./mvnw -B verify — BUILD SUCCESS (engine unit 41, IT 4; gateway; model; ui); существующий POST .../start контракт цел.
+- Вопросы: Q-DEV-01 → DEC-007 (вариант B: файл-не-XML → 400 по SAXParseException), Q-DEV-02 → DEC-008 (обход deploymentTime через Deployment-query).
+- Кружение: по DEC-007 направлена доработка (вариант B) — в работе.
