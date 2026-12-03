@@ -1,0 +1,45 @@
+{
+  "task_id": "TASK-006",
+  "step": "01-architecture",
+  "round": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "READY_FOR_DEVELOPMENT",
+  "inputs": [
+    "skill:project-rules",
+    "skill:project-rules/references/stacks/java-spring.md",
+    "artifacts/TASK-006/00-intake/requirements.md",
+    "artifacts/TASK-006/00-intake/decisions.md",
+    "artifacts/TASK-006/00-intake/questions.md",
+    "artifacts/TASK-004/01-architecture/design.md",
+    "process-ui/frontend/src/App.tsx",
+    "process-ui/frontend/src/components/TaskCreateForm.tsx",
+    "process-ui/frontend/src/components/TaskListView.tsx",
+    "process-ui/frontend/src/components/StateChangeControl.tsx",
+    "process-ui/frontend/src/api/tasksApi.ts",
+    "process-ui/frontend/src/types/task.ts",
+    "process-ui/frontend/src/styles.css",
+    "process-ui/frontend/vite.config.ts",
+    "process-ui/frontend/package.json",
+    "process-ui/pom.xml",
+    ".opencode/agents/developer.md",
+    "artifacts/TASK-004/01-architecture/adr/ADR-002-process-ui-фронтенд-модуль-удаление-скелета.md"
+  ],
+  "outputs": [
+    "01-architecture/design.md",
+    "01-architecture/adr/ADR-001-нативный-модал-без-библиотек.md",
+    "01-architecture/adr/ADR-002-инлайн-редактор-состояния-в-ячейке.md",
+    "01-architecture/adr/ADR-003-переиспользование-api-и-типов-без-изменения-контракта.md",
+    "01-architecture/tasks.md",
+    "01-architecture/questions-to-manager.md"
+  ],
+  "coverage": {
+    "FR-01..FR-07": "design.md §2-4, §12; tasks T-01..T-07",
+    "NFR-01..NFR-05": "design.md §10; tasks T-07; ADR-001/003",
+    "AC-01..AC-07": "design.md §11; tasks T-01..T-07"
+  },
+  "open_questions": 0,
+  "notes": "Только фронтенд process-ui/frontend/src/**. Backend-контракт и модули без изменений (NFR-05). Нативный модал и инлайн-редактор состояния без новых зависимостей (NFR-02).",
+  "started_at": "2026-12-03T09:35:00Z",
+  "finished_at": "2026-12-03T09:41:00Z"
+}
