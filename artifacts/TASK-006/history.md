@@ -38,3 +38,15 @@
 - Дефекты: нет. Отклонение (кнопка «Отмена») — согласовано DEC-005.
 - AC-06 подтверждён фактическим verify; AC-01..05/07 — контрактно по коду + сборка (frontend-юнит-тестов нет, вне scope).
 - Окружение: leftover-процессов/каталогов от прогона нет; java -jar на 8051/8054 — предсуществующие devops/compose-сервисы (Dec 02), не от этой задачи.
+
+## 2026-12-03T10:52:00Z — DELIVERY (round-01)
+- Роль: manager. Статус: DONE, вердикт: ACCEPTED_BY_USER.
+- Файлы: 04-delivery/round-01/delivery-report.md, step.json.
+- Пользователь принял задачу без замечаний (итерация 1/1). DEC-006.
+- Ограничения: frontend-юнит-тестов нет (вне scope); отклонение «кнопка Отмена» согласовано DEC-005; шум Kafka на shutdown — не падение.
+
+## 2026-12-03T10:55:00Z — ACCEPTANCE — DONE
+- Роль: manager. Статус: DONE, вердикт: ACCEPTED.
+- Файлы: 05-acceptance/checklist.md, decision.md, step.json.
+- Чек-лист закрыт полностью (7/7 AC, review APPROVED, тест PASS, дефектов нет, сборка зелёная, ACCEPTED_BY_USER; окружение очищено).
+- Задача завершена: ACCEPTANCE → DONE.
