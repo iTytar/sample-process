@@ -1,0 +1,20 @@
+{
+  "task_id": "TASK-007",
+  "step": "04-delivery",
+  "round": 2,
+  "role": "manager",
+  "status": "IN_PROGRESS",
+  "verdict": "PENDING_USER",
+  "inputs": [
+    "artifacts/TASK-007/00-intake/requirements.md",
+    "artifacts/TASK-007/01-architecture/review.md",
+    "artifacts/TASK-007/03-testing/round-02/test-report.md",
+    "artifacts/TASK-007/02-development/round-02/changes.md"
+  ],
+  "outputs": [
+    "04-delivery/round-02/delivery-report.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-03T13:55:00Z",
+  "finished_at": ""
+}
