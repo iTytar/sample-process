@@ -40,3 +40,13 @@
 - Файл: 01-architecture/review.md.
 - Violations: нет. Неблокирующие замечания: N+1 к Deployment в listProcesses (низкий), fallback Instant.EPOCH, валидация name в сервисе вместо @Size. Решения DEC-007/008 подтверждены.
 - Вопросы: нет (Q-DEV-01/02 закрыты).
+
+## 2026-12-03T13:00:00Z — 03-testing (round-01)
+- Роль: tester. Статус: DONE, вердикт: **FAIL** (открыт blocker DEF-001).
+- Файлы: 03-testing/round-01/{test-plan,test-report,defects,questions-to-manager,step}; новый ProcessesApiIT (8 сценариев), ресурсы it/test-process.bpmn, it/invalid-model.bpmn.
+- Команды: ./mvnw -B verify — BUILD SUCCESS (5 модулей; AC-06); live-сценарий AC-07 — FAIL.
+- DEF-001 (blocker, AC-07): маршрут process-engine через gateway не активируется — (1) неверный префикс `spring.cloud.gateway.routes` в application.yml (актуальный — `spring.cloud.gateway.server.webflux.routes`, DEC-010); (2) в боевом `gateway-routes.yml` нет маршрута `process-engine-processes`. Live: GET/POST /api/v1/processes через gateway → 404, движок напрямую → 200/201; с исправлением → 200/201.
+- OBS-001 (minor): шумовой стектрейс Kafka в тесте (не падение).
+- Вопрос: Q-TEST-01 → DEC-009 (вариант A: исправить префикс application.yml + добавить маршрут в gateway-routes.yml).
+- Покрытие AC: 3/7 подтверждено (AC-01, AC-03, AC-06); AC-02/04/05 — IT (перепроверка после fix); AC-07 — FAIL.
+- Комментарий: цикл FAIL → DEVELOPMENT (round-02, DEF-001).

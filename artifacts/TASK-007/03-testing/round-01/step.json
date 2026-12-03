@@ -1,0 +1,83 @@
+{
+  "task_id": "TASK-007",
+  "step": "03-testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "FAIL",
+  "basis": "design.md §4.1/§4.2 (GET/POST /api/v1/processes), §6 (same-origin), §7.1 (маршрут gateway), §9 (UI-раздел «Процессы»), §11 (AC-01..07), §14 (риск multipart-форвардинга, порядок маршрутов); adr/ADR-001/002/003; requirements.md AC-01..07 / NFR-03/NFR-05; decisions.md DEC-003/DEC-005/DEC-007/DEC-008; 02-development/round-01/changes.md; 02-frontend/round-01/changes.md; .opencode/agents/tester.md",
+  "inputs": [
+    "00-intake/requirements.md (FR-01..07, NFR-01..06, AC-01..07)",
+    "00-intake/decisions.md (DEC-001..008)",
+    "01-architecture/design.md (ревизия 1 — §4.1/§4.2, §6, §7.1, §9, §11, §14)",
+    "01-architecture/adr/ADR-001/002/003",
+    "01-architecture/review.md (APPROVED), approval.md (APPROVED_BY_USER)",
+    "02-development/round-01/self-check.md, changes.md",
+    "02-frontend/round-01/self-check.md, changes.md",
+    "process-engine/src/main/java/.../controller/ProcessController.java, service/ProcessService.java, exception/GlobalExceptionHandler.java, dto/ProcessDefinition.java",
+    "process-engine/src/test/resources/application-test.yml (in-memory H2)",
+    "process-engine/src/main/java/.../config/EngineDeployer.java, ProcessEngineConfig.java",
+    "process-gateway/src/main/resources/application.yml, корневой gateway-routes.yml, docker-compose.yml (SPRING_CONFIG_ADDITIONAL_LOCATION — DEC-010)",
+    ".opencode/skills/project-rules/references/gate-criteria.md (Testing gate), stacks/java-spring.md"
+  ],
+  "outputs": [
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessesApiIT.java (новый, 8 integration)",
+    "process-engine/src/test/resources/it/test-process.bpmn (валидный деплой)",
+    "process-engine/src/test/resources/it/invalid-model.bpmn (невалидная модель)",
+    "03-testing/round-01/test-plan.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "03-testing/round-01/questions-to-manager.md",
+    "03-testing/round-01/step.json"
+  ],
+  "build_result": {
+    "module_verify": "./mvnw -B -pl process-engine verify -> BUILD SUCCESS; surefire unit 42/42; failsafe IT 12/12",
+    "root_verify": "./mvnw -B verify -> BUILD SUCCESS (process-parent / process-ui / process-gateway / process-model / process-engine) — AC-06, NFR-01",
+    "package_for_live": "./mvnw -B -pl process-engine,process-gateway -am package -DskipTests -> BUILD SUCCESS",
+    "environment": "JDK 25.0.3 (release 21), Maven Wrapper; engine Boot 4.0.4 / Camunda 7.24.0; gateway Boot 4.2.0 / Spring Cloud Gateway WebFlux"
+  },
+  "integration_test_results": [
+    "ProcessesApiIT.listProcessesReturns200WithSampleDefinitionFields (AC-02) -> PASS: 200 + массив; sampleProcess 6 полей DTO, deploymentTime ISO-8601 UTC Z",
+    "ProcessesApiIT.deployValidBpmnReturns201AndAppearsInList (AC-04) -> PASS: POST multipart -> 201 + DTO; определение видно в списке",
+    "ProcessesApiIT.deployValidBpmnWithExplicitNameUsesIt (AC-04) -> PASS: 201 + DTO при явном name",
+    "ProcessesApiIT.deployNonXmlFileReturns400 (AC-05, DEC-007) -> PASS: 400, «Некорректный BPMN-файл»",
+    "ProcessesApiIT.deployInvalidModelBpmnReturns400 (AC-05) -> PASS: 400, «Некорректный BPMN-файл»",
+    "ProcessesApiIT.deployWithoutFileReturns400 (AC-05/AC-03) -> PASS: 400, «Не указан файл BPMN»",
+    "ProcessesApiIT.redeployIdenticalBpmnIsIdempotentSuccess (DEC-005) -> PASS: повторный деплой -> 201, без новой версии",
+    "ProcessesApiIT.startProcessNotRegressed (NFR-05) -> PASS: POST .../start existing 202 / blank 400 / nonexistent 404",
+    "Прочие IT (не-регресс): ProcessStartApiIT 3/3 PASS, ProcessLifecycleEventsIT 1/1 PASS"
+  ],
+  "live_check_ac07": {
+    "services": "process-engine (8082) + process-gateway (8080) из собранных jar",
+    "GET_via_gateway": "HTTP 404 (ожидалось 200) -> FAIL, DEF-001",
+    "POST_via_gateway_multipart": "HTTP 404 (ожидалось 201) -> FAIL, DEF-001",
+    "GET_via_engine_direct": "HTTP 200 (движок жив)",
+    "gateway_with_correct_prefix_override": "GET -> 200, POST -> 201; подтверждает первопричину (неверный префикс + отсутствующий боевой маршрут)",
+    "cors": "не добавлены (same-origin, NFR-03)"
+  },
+  "defects": {
+    "DEF-001": "open (blocker, AC-07) — маршрут process-engine через gateway не активируется: (1) неверный property-префикс spring.cloud.gateway.routes в application.yml (актуальный — spring.cloud.gateway.server.webflux.routes, DEC-010) → пустой список маршрутов; (2) боевой gateway-routes.yml (SPRING_CONFIG_ADDITIONAL_LOCATION в docker-compose) не содержит маршрута process-engine-processes. Live: GET/POST /api/v1/processes через gateway -> 404; движок напрямую -> 200/201; с исправленным префиксом + маршрутом -> 200/201.",
+    "OBS-001": "minor (наблюдение, не блокирует) — шумовой стектрейс ProducerStateManager.writeSnapshot при teardown @EmbeddedKafka в ProcessLifecycleEventsIT; тест зелёный"
+  },
+  "blockers": 1,
+  "majors": 0,
+  "minors": 1,
+  "open_questions": [
+    "Q-TEST-01 (согласование варианта устранения DEF-001): A — исправить префикс в application.yml И добавить маршрут в боевой gateway-routes.yml (рекомендация); B/C — частичные варианты (не рекомендуются)"
+  ],
+  "open_question_ids": ["Q-TEST-01"],
+  "ac_coverage": {
+    "AC-01": "PASS — frontend-контракт (меню слева «Задачи/Процессы», активный пункт; раздел задач без регресса) + build process-ui зелёный",
+    "AC-02": "FAIL (end-to-end блокируется DEF-001) — backend IT подтверждён; через gateway -> 404",
+    "AC-03": "PASS — frontend-контракт (кнопка «Добавить процесс» + модал с выбором BPMN, опц. имя) + build",
+    "AC-04": "FAIL (end-to-end блокируется DEF-001) — backend деплой 201 подтверждён IT; через gateway -> 404",
+    "AC-05": "PARTIAL/FAIL (end-to-end блокируется DEF-001) — backend 400 (не-XML/невалидная модель/без файла) подтверждён IT; через gateway недоступно (404)",
+    "AC-06": "PASS — ./mvnw -B verify -> BUILD SUCCESS; существующие *IT не регрессируют",
+    "AC-07": "FAIL — GET/POST /api/v1/processes через gateway -> 404 (DEF-001, blocker)"
+  },
+  "ac_coverage_count": "подтверждено полностью 3/7 (AC-01, AC-03, AC-06); backend-блоки 3/7 подтверждены IT, end-to-end заблокированы DEF-001 (AC-02, AC-04, AC-05); AC-07 — FAIL (DEF-001)",
+  "verdict_reason": "Открыт blocker DEF-001 (AC-07): маршрут process-engine через gateway не активируется. Live-проверка подтвердила: GET/POST /api/v1/processes через gateway -> 404, движок напрямую -> 200/201, а при исправлении префикса (spring.cloud.gateway.server.webflux.routes, DEC-010) + добавлении маршрута в боевой gateway-routes.yml -> 200/201. Т.к. blocker открыт и AC-07 не выполнен, Testing gate не пройден -> FAIL. Backend-эндпоинты движка корректны (IT 8/8), корневая сборка зелёная (AC-06), существующий POST .../start не сломан.",
+  "next_step": "Корректировка (REWORK): DEV-доработка конфигурации gateway (вариант A в Q-TEST-01) -> повторная сборка + повторный live-сценарий AC-07. Статус задачи -> направляется менеджеру на развитие нового раунда development.",
+  "started_at": "2026-12-03T18:00:00Z",
+  "finished_at": "2026-12-03T19:30:00Z"
+}
