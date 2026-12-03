@@ -1,0 +1,69 @@
+{
+  "task_id": "TASK-007",
+  "step": "03-testing",
+  "round": 2,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "basis": "DEC-009 (устранение DEF-001: префикс spring.cloud.gateway.server.webflux.routes + маршрут process-engine-processes в боевом gateway-routes.yml), коммит ff5cddf; design.md §4.1/§4.2, §6, §7.1, §11, §14; requirements.md AC-01..07 / NFR-01/NFR-03/NFR-05; 00-intake/decisions.md DEC-003/DEC-005/DEC-007/DEC-008/DEC-009; 02-development/round-02/changes.md; .opencode/agents/tester.md",
+  "inputs": [
+    "00-intake/requirements.md (AC-01..07, NFR-03/NFR-05)",
+    "00-intake/decisions.md (DEC-009 — устранение DEF-001)",
+    "01-architecture/design.md (ревизия 1 — §4.1/§4.2, §6, §7.1, §11)",
+    "03-testing/round-01/test-report.md (FAIL, DEF-001), defects.md",
+    "02-development/round-02/changes.md, self-check.md",
+    "process-gateway/src/main/resources/application.yml (исправленный префикс), корневой gateway-routes.yml (маршрут к process-engine)",
+    "process-engine/src/test/java/.../it/ProcessesApiIT.java, src/test/resources/it/*.bpmn",
+    ".opencode/skills/project-rules/references/gate-criteria.md (Testing gate), stacks/java-spring.md"
+  ],
+  "outputs": [
+    "03-testing/round-02/test-plan.md",
+    "03-testing/round-02/test-report.md",
+    "03-testing/round-02/defects.md",
+    "03-testing/round-02/questions-to-manager.md",
+    "03-testing/round-02/step.json"
+  ],
+  "build_result": {
+    "root_verify": "./mvnw -B verify -> BUILD SUCCESS (process-parent / process-ui / process-gateway / process-model / process-engine) — AC-06, NFR-01",
+    "package_for_live": "./mvnw -B -pl process-engine,process-gateway -am package -DskipTests -> BUILD SUCCESS (jar для live AC-07)",
+    "failsafe_it": "engine 12/12 (ProcessesApiIT 8, ProcessStartApiIT 3, ProcessLifecycleEventsIT 1), model 34/34, gateway 2/2",
+    "environment": "JDK 25.0.3 (release 21), Maven Wrapper; engine Boot 4.0.4 / Camunda 7.24.0; gateway Boot 4.2.0 / Spring Cloud Gateway WebFlux"
+  },
+  "integration_test_results": [
+    "ProcessesApiIT 8/8 PASS (AC-02/AC-04/AC-05/DEC-005/NFR-05) — контракт подтверждён",
+    "ProcessStartApiIT 3/3, ProcessLifecycleEventsIT 1/1 PASS (не-регресс)",
+    "process-model IT 34/34 PASS (не-регресс), process-gateway GatewayWebIT 2/2 PASS"
+  ],
+  "live_check_ac07": {
+    "services": "process-engine (8082) + process-gateway (8080) из собранных jar",
+    "GET_via_gateway": "HTTP 200 + массив sampleProcess (6 полей) — PASS",
+    "POST_via_gateway_multipart": "HTTP 201 + DTO (itTestProcess, deploymentId=4) — PASS",
+    "GET_via_engine_direct": "HTTP 200 (движок жив)",
+    "specific_route_wins": "подтверждено: /api/v1/processes -> engine; /api/v1/tasks -> model (не запущен -> 500). Разводка сохранена",
+    "ac02_ac04_ac05_via_gateway": "AC-02 GET 200; AC-04 POST 201 + видно в списке; AC-05 garbage 400 / no-file 400 / invalid-model 400",
+    "cors": "Access-Control-* заголовки отсутствуют (same-origin, NFR-03)"
+  },
+  "defects": {
+    "DEF-001": "verified (закрыт, AC-07 PASS) — маршрут process-engine через gateway активируется (GET/POST через gateway -> 200/201). Устранено коммитом ff5cddf (DEC-009): префикс spring.cloud.gateway.server.webflux.routes в application.yml + маршрут process-engine-processes (order -1) в боевом gateway-routes.yml.",
+    "OBS-001": "minor (информационное наблюдение, не блокирует) — шумовой стектрейс ProducerStateManager.writeSnapshot при teardown @EmbeddedKafka в ProcessLifecycleEventsIT; тест зелёный (подтверждено повторно)"
+  },
+  "blockers": 0,
+  "majors": 0,
+  "minors": 1,
+  "open_questions": [],
+  "open_question_ids": [],
+  "ac_coverage": {
+    "AC-01": "PASS — frontend-контракт + сборка (UI не изменён в round-02; process-ui build зелёный)",
+    "AC-02": "PASS — GET /api/v1/processes через gateway -> 200 + массив с полями; контракт подтверждён IT",
+    "AC-03": "PASS — frontend-контракт (кнопка «Добавить процесс» + модал BPMN) + сборка",
+    "AC-04": "PASS — POST через gateway -> 201 + DTO; новое определение видно в списке (повторный GET)",
+    "AC-05": "PASS — ошибки 400 (не-XML / без файла / невалидная модель) через gateway",
+    "AC-06": "PASS — ./mvnw -B verify -> BUILD SUCCESS; существующие *IT не регрессируют",
+    "AC-07": "PASS — GET/POST /api/v1/processes через gateway -> 200/201; движок напрямую то же; специфичный маршрут выигрывает у общего; same-origin без CORS. DEF-001 закрыт"
+  },
+  "ac_coverage_count": "7/7 подтверждено (AC-01..AC-07)",
+  "verdict_reason": "Все AC-01..AC-07 подтверждены: DEF-001 (blocker, AC-07) закрыт и подтверждён live-проверкой (GET/POST через gateway -> 200/201, специфичный маршрут выигрывает у общего, same-origin без CORS). Корневая сборка зелёная (AC-06/NFR-01), существующие IT (engine 12, model 34, gateway 2) не регрессируют, контракт POST .../start не сломан. Открытых blocker/major нет; OBS-001 — информационное наблюдение (minor), не блокирует. Testing gate пройден -> PASS.",
+  "next_step": "Переход к FRONTEND_DEVELOPMENT (опционально, UI-скоуп уже пройден в round-01) -> DELIVERY. Артефакты TASK-007 (manifest.json/history.md) актуализируются менеджером.",
+  "started_at": "2026-12-03T19:36:00Z",
+  "finished_at": "2026-12-03T19:40:00Z"
+}

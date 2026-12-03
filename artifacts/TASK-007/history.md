@@ -59,3 +59,10 @@
 ## 2026-12-03T13:20:00Z — DEV_OPS (round-02, DEF-001 часть 2)
 - Роль: devops. Статус: DONE, verdict: READY.
 - Файл: gateway-routes.yml — добавлен маршрут process-engine-processes (order -1, /api/v1/processes/** → http://process-engine:8082) перед process-model-api (→ 8081). YAML валиден. Контракт маршрутов боевого compose-стенда закрыт.
+
+## 2026-12-03T13:50:00Z — 03-testing (round-02)
+- Роль: tester. Статус: DONE, вердикт: **PASS (7/7 AC)**.
+- Файлы: 03-testing/round-02/{test-plan,test-report,defects,questions-to-manager,step}.
+- Команды: ./mvnw -B verify — BUILD SUCCESS (engine IT 12, model 34, gateway 2); live-подъём engine(8082)+gateway(8080) из jar.
+- DEF-001 (blocker) — **verified/закрыт**: AC-07 PASS (GET 200/POST 201 через gateway, специфичный маршрут выигрывает, CORS нет); AC-02/04/05 подтверждены; AC-01/03/06 без регресса. OBS-001 (minor) — информационное.
+- Вопросы: нет (Q-TEST-01 закрыт DEC-009). Окружение очищено (процессы остановлены, data/ и временные файлы удалены).
