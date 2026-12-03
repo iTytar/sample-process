@@ -1,13 +1,17 @@
 import type { TaskPage } from '../types/task';
+import StateChangeControl from './StateChangeControl';
 
 interface Props {
   page: TaskPage;
   onPageChange: (page: number) => void;
+  onStateChanged: () => void;
 }
 
-/** Таблица задач + пагинация (design.md §7.3): name, urgency, assignee,
- *  createdAt, currentState.state (настройки/seq — по желанию). */
-export default function TaskListView({ page, onPageChange }: Props) {
+/** Таблица задач + пагинация (design.md §4.5): name, urgency, assignee,
+ *  createdAt, currentState.state, currentState.startedAt. Ячейка «Состояние»
+ *  — интерактивная: StateChangeControl (иконка → инлайн-редактор, ADR-002).
+ *  Остальные колонки и пагинация — без изменений (FR-07). */
+export default function TaskListView({ page, onPageChange, onStateChanged }: Props) {
   if (page.content.length === 0) {
     return <p className="empty">Задачи не найдены</p>;
   }
@@ -32,7 +36,13 @@ export default function TaskListView({ page, onPageChange }: Props) {
               <td>{entry.task.urgency}</td>
               <td>{entry.task.assignee ?? '—'}</td>
               <td>{formatInstant(entry.task.createdAt)}</td>
-              <td>{entry.currentState.state}</td>
+              <td>
+                <StateChangeControl
+                  taskId={entry.task.id}
+                  currentState={entry.currentState.state}
+                  onChanged={onStateChanged}
+                />
+              </td>
               <td>{formatInstant(entry.currentState.startedAt)}</td>
             </tr>
           ))}

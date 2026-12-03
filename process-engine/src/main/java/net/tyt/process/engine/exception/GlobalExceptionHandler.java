@@ -10,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * Единый формат ошибок API (design.md §7, ADR-005) — по образцу TASK-002 §7.3.
@@ -30,6 +32,30 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ProcessNotFoundException.class)
     public ResponseEntity<ApiError> handleNotFound(ProcessNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), null);
+    }
+
+    /**
+     * Невалидный/повреждённый BPMN либо неверное расширение → 400 (ADR-002).
+     */
+    @ExceptionHandler(InvalidBpmnException.class)
+    public ResponseEntity<ApiError> handleInvalidBpmn(InvalidBpmnException ex) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), null);
+    }
+
+    /**
+     * Отсутствующий парт {@code file} при деплое → 400 (design.md §4.2, ADR-002).
+     */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiError> handleMissingPart(MissingServletRequestPartException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Не указан файл BPMN", null);
+    }
+
+    /**
+     * Превышение размера загружаемого файла → 400 (design.md §4.2, ADR-002).
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Слишком большой файл", null);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

@@ -4,11 +4,13 @@ import type { Urgency } from '../types/task';
 
 interface Props {
   onCreated: () => void;
+  onCancel: () => void;
 }
 
-/** Форма создания задачи — POST /api/v1/tasks (design.md §7.3);
- *  после 201 — перезапросить список (page=0). */
-export default function TaskCreateForm({ onCreated }: Props) {
+/** Форма создания задачи — POST /api/v1/tasks (design.md §4.3);
+ *  после 201 — перезапросить список (page=0). Используется как содержимое
+ *  модала; логика/валидация наследуются от TASK-004 (AC-02). */
+export default function TaskCreateForm({ onCreated, onCancel }: Props) {
   const [name, setName] = useState('');
   const [urgency, setUrgency] = useState<Urgency>('MEDIUM');
   const [assignee, setAssignee] = useState('');
@@ -68,9 +70,14 @@ export default function TaskCreateForm({ onCreated }: Props) {
           maxLength={255}
         />
       </label>
-      <button type="submit" disabled={busy}>
-        {busy ? 'Создание…' : 'Создать'}
-      </button>
+      <div className="form-actions">
+        <button type="submit" disabled={busy}>
+          {busy ? 'Создание…' : 'Создать'}
+        </button>
+        <button type="button" onClick={onCancel} disabled={busy}>
+          Отмена
+        </button>
+      </div>
       {error && <div className="error">{error}</div>}
     </form>
   );

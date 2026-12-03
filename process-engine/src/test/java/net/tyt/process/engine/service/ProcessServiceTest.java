@@ -2,12 +2,24 @@ package net.tyt.process.engine.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+
+import net.tyt.process.engine.dto.ProcessDefinition;
+import net.tyt.process.engine.exception.InvalidBpmnException;
 import net.tyt.process.engine.exception.ProcessNotFoundException;
 import org.camunda.bpm.engine.ProcessEngineException;
 import org.camunda.bpm.engine.RepositoryService;
 import org.camunda.bpm.engine.RuntimeService;
+import org.camunda.bpm.engine.repository.Deployment;
+import org.camunda.bpm.engine.repository.DeploymentBuilder;
+import org.camunda.bpm.engine.repository.DeploymentQuery;
 import org.camunda.bpm.engine.repository.ProcessDefinitionQuery;
 import org.camunda.bpm.engine.runtime.ProcessInstance;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +27,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Unit-тесты {@link ProcessService} (design.md §12.1, AC-06 часть).
@@ -87,5 +101,195 @@ class ProcessServiceTest {
         assertThatThrownBy(() -> processService.startProcess(PROCESS_KEY))
                 .isInstanceOf(ProcessEngineException.class)
                 .hasMessage("engine failure");
+    }
+
+    // ---- listProcesses (ADR-001) ----
+
+    @Test
+    void listProcessesQueriesLatestVersionOrderedByDeploymentTimeDesc() {
+        ProcessDefinitionQuery query = org.mockito.Mockito.mock(ProcessDefinitionQuery.class);
+        when(repositoryService.createProcessDefinitionQuery()).thenReturn(query);
+        when(query.latestVersion()).thenReturn(query);
+        when(query.orderByDeploymentTime()).thenReturn(query);
+        when(query.desc()).thenReturn(query);
+        org.camunda.bpm.engine.repository.ProcessDefinition pd = camundaDefinition(
+                "sampleProcess", 1, Date.from(Instant.parse("2026-12-03T10:00:00.123Z")));
+        when(query.list()).thenReturn(List.of(pd));
+
+        List<ProcessDefinition> result = processService.listProcesses();
+
+        assertThat(result).hasSize(1);
+        ProcessDefinition dto = result.get(0);
+        assertThat(dto.processKey()).isEqualTo("sampleProcess");
+        assertThat(dto.name()).isEqualTo("Sample process (task event audit)");
+        assertThat(dto.version()).isEqualTo(1);
+        assertThat(dto.deploymentTime()).isEqualTo(Instant.parse("2026-12-03T10:00:00.123Z"));
+        assertThat(dto.deploymentId()).isEqualTo("deploy-1");
+        assertThat(dto.resourceName()).isEqualTo("sample-process.bpmn");
+    }
+
+    @Test
+    void listProcessesReturnsEmptyListWhenNoDefinitions() {
+        ProcessDefinitionQuery query = org.mockito.Mockito.mock(ProcessDefinitionQuery.class);
+        when(repositoryService.createProcessDefinitionQuery()).thenReturn(query);
+        when(query.latestVersion()).thenReturn(query);
+        when(query.orderByDeploymentTime()).thenReturn(query);
+        when(query.desc()).thenReturn(query);
+        when(query.list()).thenReturn(List.of());
+
+        assertThat(processService.listProcesses()).isEmpty();
+    }
+
+    // ---- deployProcess (ADR-002) ----
+
+    private void stubDeploymentTime(Deployment deployment) {
+        DeploymentQuery deploymentQuery = org.mockito.Mockito.mock(DeploymentQuery.class);
+        when(repositoryService.createDeploymentQuery()).thenReturn(deploymentQuery);
+        when(deploymentQuery.deploymentId("deploy-1")).thenReturn(deploymentQuery);
+        when(deploymentQuery.singleResult()).thenReturn(deployment);
+    }
+
+    private org.camunda.bpm.engine.repository.ProcessDefinition camundaDefinition(
+            String key, int version, Date deploymentTime) {
+        org.camunda.bpm.engine.repository.ProcessDefinition pd =
+                org.mockito.Mockito.mock(org.camunda.bpm.engine.repository.ProcessDefinition.class);
+        when(pd.getKey()).thenReturn(key);
+        when(pd.getName()).thenReturn("Sample process (task event audit)");
+        when(pd.getVersion()).thenReturn(version);
+        when(pd.getDeploymentId()).thenReturn("deploy-1");
+        when(pd.getResourceName()).thenReturn("sample-process.bpmn");
+        Deployment deployment = org.mockito.Mockito.mock(Deployment.class);
+        when(deployment.getDeploymentTime()).thenReturn(deploymentTime);
+        stubDeploymentTime(deployment);
+        return pd;
+    }
+
+    private MultipartFile bpmnFile(String filename) {
+        return new MockMultipartFile("file", filename, "application/octet-stream",
+                "<definitions/>".getBytes());
+    }
+
+    private void stubDeploy(ProcessDefinitionQuery query, Deployment deployment) {
+        DeploymentBuilder builder = org.mockito.Mockito.mock(DeploymentBuilder.class);
+        when(repositoryService.createDeployment()).thenReturn(builder);
+        when(builder.name(any(String.class))).thenReturn(builder);
+        when(builder.addInputStream(any(String.class), any())).thenReturn(builder);
+        when(builder.enableDuplicateFiltering()).thenReturn(builder);
+        when(builder.deploy()).thenReturn(deployment);
+        when(repositoryService.createProcessDefinitionQuery()).thenReturn(query);
+        when(query.deploymentId(eq("deploy-1"))).thenReturn(query);
+    }
+
+    @Test
+    void deployProcessUsesProvidedNameAndReturnsDefinition() throws Exception {
+        ProcessDefinitionQuery query = org.mockito.Mockito.mock(ProcessDefinitionQuery.class);
+        Deployment deployment = org.mockito.Mockito.mock(Deployment.class);
+        when(deployment.getId()).thenReturn("deploy-1");
+        stubDeploy(query, deployment);
+        org.camunda.bpm.engine.repository.ProcessDefinition pd = camundaDefinition(
+                "sampleProcess", 1, Date.from(Instant.parse("2026-12-03T10:00:00.123Z")));
+        when(query.list()).thenReturn(List.of(pd));
+
+        ProcessDefinition result = processService.deployProcess(bpmnFile("sample-process.bpmn"),
+                "Мой первый процесс");
+
+        assertThat(result.processKey()).isEqualTo("sampleProcess");
+        assertThat(result.name()).isEqualTo("Sample process (task event audit)");
+        verify(repositoryService.createDeployment()).name("Мой первый процесс");
+        verify(repositoryService.createDeployment()).enableDuplicateFiltering();
+    }
+
+    @Test
+    void deployProcessUsesFilenameWhenNameBlank() throws Exception {
+        ProcessDefinitionQuery query = org.mockito.Mockito.mock(ProcessDefinitionQuery.class);
+        Deployment deployment = org.mockito.Mockito.mock(Deployment.class);
+        when(deployment.getId()).thenReturn("deploy-1");
+        stubDeploy(query, deployment);
+        org.camunda.bpm.engine.repository.ProcessDefinition pd = camundaDefinition(
+                "sampleProcess", 1, Date.from(Instant.parse("2026-12-03T10:00:00.123Z")));
+        when(query.list()).thenReturn(List.of(pd));
+
+        processService.deployProcess(bpmnFile("sample-process.bpmn"), "   ");
+
+        verify(repositoryService.createDeployment()).name("sample-process.bpmn");
+    }
+
+    @Test
+    void deployProcessRejectsNullFile() {
+        assertThatThrownBy(() -> processService.deployProcess(null, null))
+                .isInstanceOf(InvalidBpmnException.class)
+                .hasMessageContaining("файл");
+    }
+
+    @Test
+    void deployProcessRejectsEmptyFile() {
+        MockMultipartFile empty = new MockMultipartFile("file", "x.bpmn",
+                "application/octet-stream", new byte[0]);
+        assertThatThrownBy(() -> processService.deployProcess(empty, null))
+                .isInstanceOf(InvalidBpmnException.class);
+    }
+
+    @Test
+    void deployProcessRejectsWrongExtension() {
+        assertThatThrownBy(() -> processService.deployProcess(bpmnFile("process.txt"), null))
+                .isInstanceOf(InvalidBpmnException.class)
+                .hasMessageContaining(".bpmn");
+    }
+
+    @Test
+    void deployProcessTranslatesParseExceptionToInvalidBpmn() {
+        // ADR-002: parse-ошибка невалидной BPMN-модели (корректный XML, нарушенная
+        // структура) бросает org.camunda.bpm.engine.ParseException (подкласс
+        // ProcessEngineException, ENGINE-09005) → переводится в InvalidBpmnException (400).
+        DeploymentBuilder builder = org.mockito.Mockito.mock(DeploymentBuilder.class);
+        when(repositoryService.createDeployment()).thenReturn(builder);
+        when(builder.name(any(String.class))).thenReturn(builder);
+        when(builder.addInputStream(any(String.class), any())).thenReturn(builder);
+        when(builder.enableDuplicateFiltering()).thenReturn(builder);
+        when(builder.deploy()).thenThrow(new org.camunda.bpm.engine.ParseException(
+                "ENGINE-09005 Could not parse BPMN process. Errors:", "sample-process.bpmn",
+                List.of(), List.of()));
+
+        assertThatThrownBy(() -> processService.deployProcess(bpmnFile("sample-process.bpmn"), null))
+                .isInstanceOf(InvalidBpmnException.class)
+                .hasMessage(InvalidBpmnException.MESSAGE);
+    }
+
+    @Test
+    void deployProcessTranslatesSaxParseExceptionCauseToInvalidBpmn() {
+        // DEC-007 (вариант B): файл-не-XML (мусорная строка с расширением .bpmn)
+        // бросает базовый ProcessEngineException с корневой причиной
+        // org.xml.sax.SAXParseException (ENGINE-09003) — это тоже ошибка запроса
+        // клиента («повреждённый BPMN», AC-05) → переводится в InvalidBpmnException (400).
+        DeploymentBuilder builder = org.mockito.Mockito.mock(DeploymentBuilder.class);
+        when(repositoryService.createDeployment()).thenReturn(builder);
+        when(builder.name(any(String.class))).thenReturn(builder);
+        when(builder.addInputStream(any(String.class), any())).thenReturn(builder);
+        when(builder.enableDuplicateFiltering()).thenReturn(builder);
+        when(builder.deploy()).thenThrow(new ProcessEngineException(
+                "ENGINE-09003 Could not parse 'sample-process.bpmn'",
+                new org.xml.sax.SAXParseException("Content is not allowed in prolog.",
+                        new org.xml.sax.helpers.LocatorImpl())));
+
+        assertThatThrownBy(() -> processService.deployProcess(bpmnFile("sample-process.bpmn"), null))
+                .isInstanceOf(InvalidBpmnException.class)
+                .hasMessage(InvalidBpmnException.MESSAGE);
+    }
+
+    @Test
+    void deployProcessDoesNotMaskOtherEngineException() {
+        // «Не маскировать» (ADR-002, наследует ADR-005 TASK-003): прочая
+        // ProcessEngineException (конфигурация/DI/выполнение), НЕ parse-ошибка,
+        // пробрасывается наружу → generic → 500.
+        DeploymentBuilder builder = org.mockito.Mockito.mock(DeploymentBuilder.class);
+        when(repositoryService.createDeployment()).thenReturn(builder);
+        when(builder.name(any(String.class))).thenReturn(builder);
+        when(builder.addInputStream(any(String.class), any())).thenReturn(builder);
+        when(builder.enableDuplicateFiltering()).thenReturn(builder);
+        when(builder.deploy()).thenThrow(new ProcessEngineException("DB down"));
+
+        assertThatThrownBy(() -> processService.deployProcess(bpmnFile("sample-process.bpmn"), null))
+                .isInstanceOf(ProcessEngineException.class)
+                .hasMessage("DB down");
     }
 }

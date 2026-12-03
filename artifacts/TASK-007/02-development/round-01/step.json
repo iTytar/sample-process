@@ -40,14 +40,15 @@
   "not_in_scope": ["T-10", "T-11"],
   "build": {
     "root_verify": "BUILD SUCCESS",
-    "engine_unit_tests": 41,
+    "engine_unit_tests": 42,
     "engine_it_tests": 4,
     "gateway_unit_tests": 1,
     "gateway_it_tests": 2,
     "idempotent_start_contract": "UNCHANGED (POST /api/v1/processes/{processKey}/start -> 202/400/404)"
   },
-  "open_questions": 2,
-  "open_question_ids": ["Q-DEV-01", "Q-DEV-02"],
+  "open_questions": 0,
+  "open_question_ids": [],
+  "resolved_questions": ["Q-DEV-01 (DEC-007, вариант B)", "Q-DEV-02 (DEC-008, обход подтверждён)"],
   "started_at": "2026-12-03T11:20:00Z",
-  "finished_at": "2026-12-03T11:52:52Z"
+  "finished_at": "2026-12-03T12:08:00Z"
 }

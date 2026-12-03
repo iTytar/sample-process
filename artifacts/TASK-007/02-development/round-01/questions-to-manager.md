@@ -1,20 +1,12 @@
 # Вопросы менеджеру — TASK-007, 02-development, round-01
 
-### Q-DEV-01
-- **Контекст:** При реализации `deployProcess` определены фактические типы исключений Camunda 7.24 при деплое невалидного файла (эксперимент, см. `changes.md`): (1) **невалидная BPMN-модель** (корректный XML, нарушенная структура) → `org.camunda.bpm.engine.ParseException` (ENGINE-09005) — переводится в 400; (2) **файл, не являющийся корректным XML** (мусорная строка с расширением `.bpmn`) → базовый `org.camunda.bpm.engine.ProcessEngineException` с корневой причиной `org.xml.sax.SAXParseException` (ENGINE-09003) — классово **НЕ** `ParseException`, наш перевод его не покрывает → уйдёт в **500**. Дизайн §4.2/ADR-002 требует «невалидный/повреждённый BPMN → 400», но также запрещает «маскировать» `ProcessEngineException` под 400 (логичный запрос-артефакт vs реальный сбой движка).
-- **Почему блокирует:** Загруженный «мусорный» `.bpmn` (не XML) — это тоже ошибка запроса клиента; оставлять 500 расходится с FR-06/AC-05 («повреждённый BPMN → 400»). Но распознать его **классово** без сворачивания базового `ProcessEngineException` в 400 нельзя — это и есть «маскировка», которую дизайн запрещает.
-- **Варианты:**
-  - **A)** Оставить как есть: 400 только для `ParseException` (невалидная модель), а не-XML файл → 500. Строго по «не маскировать», но потенциально не соответствует AC-05 для «мусорного» файла.
-  - **B)** Расширить перевод: помимо `ParseException` ловить `ProcessEngineException`, у которого в цепочке причин есть `org.xml.sax.SAXParseException` (или иной признак parse-сбоя), → 400. Точечно, без сворачивания произвольных ошибок, но усложняет «не маскировать».
-  - **C)** Разделить по причине в `deployProcess`: для 400 ловить `ParseException`; для не-XML — отдельная узкая проверка причины `SAXParseException`.
-- **Рекомендация:** **B** (точечно по корневой причине `SAXParseException`/parse-признаку). Это корректно отражает «невалидный/повреждённый BPMN → 400» (AC-05) и остаётся узким — не сворачивает произвольные ошибки двигателя (реальные сбои → 500). Фактический тип зафиксирован в `changes.md`.
-- **Влияние:** только `ProcessService.isBpmnParseError` (+тест), решение — адаптировать маппинг parse-ошибки.
+> Статус раунда: Q-DEV-01 и Q-DEV-02 **закрыты** (менеджер ответил DEC-007/DEC-008, см. `00-intake/decisions.md`). Новых открытых вопросов нет.
 
-### Q-DEV-02
-- **Контекст:** design.md §4.1/ADR-001 предписывают `processDefinition.getDeploymentTime()` → `Instant`. **Экспериментально проверено** — интерфейс `org.camunda.bpm.engine.repository.ProcessDefinition` в Camunda 7.24 **не имеет** `getDeploymentTime()`. Реализован обход через `Deployment` (`createDeploymentQuery().deploymentId(...).singleResult().getDeploymentTime()`), контракт DTO (`deploymentTime: Instant`, ISO-8601 UTC) сохранён.
-- **Почему блокирует:** Расхождение дизайна с реальным API; но решено рабочим обходом без изменения контракта. Вопрос уточняющий (не блокирует).
-- **Варианты:**
-  - **A)** Принять обход через `Deployment` (реализовано) — контракт DTO не меняется. Рекомендация.
-  - **B)** Изменить дизайн §4.1 (зафиксировать источник времени) — для точности документации.
-- **Рекомендация:** **A** + при необходимости ревизия формулировки design.md в рамках устранения противоречия (отметить, что `ProcessDefinition` не expone `deploymentTime`, а берётся из `Deployment`).
-- **Влияние:** только документация/уточнение; код уже работает и контракт соблюдён.
+### Q-DEV-01 — ✅ ЗАКРЫТ (DEC-007)
+- **Ответ менеджера:** **вариант B** — точечно переводить невалидный BPMN-файл (причина `org.xml.sax.SAXParseException`) в 400 (`InvalidBpmnException`), т.к. это заведомо ошибка клиента. Прочие ошибки движка (не с `SAXParseException`-причиной, например конфигурация/DI) — не перехватывать, уходят в 500 (ADR-002). Посты-проверить, что валидный `ParseException` (ENGINE-09005) по-прежнему → 400.
+- **Реализация:** `ProcessService.isBpmnParseError` теперь возвращает `true` для `ParseException` **или** для `ProcessEngineException`, у которого в цепочке `getCause()` есть `org.xml.sax.SAXParseException`. Оба случая → `InvalidBpmnException` (400). Прочие `ProcessEngineException` (причина без `SAXParseException`) пробрасываются → 500. `ParseException`-перевод сохранён.
+- **Тест:** `deployProcessTranslatesSaxParseExceptionCauseToInvalidBpmn` (файл-не-XML с `.bpmn` → `InvalidBpmnException`/400); существующий `deployProcessDoesNotMaskOtherEngineException` («DB down», без `SAXParseException`) подтверждает, что прочий сбой движка не маскируется → 500.
+
+### Q-DEV-02 — ✅ ЗАКРЫТ (DEC-008)
+- **Ответ менеджера:** оставить обход — время деплоя через `Deployment.createDeploymentQuery().deploymentId(...)`; контракт DTO (`deploymentTime: Instant`, ISO-8601 UTC) сохранён. Дополнительной переделки не требуется (подтверждение).
+- **Реализация:** подтверждено, код не менялся; обход `deploymentTime(deploymentId)` через `Deployment` уже в `ProcessService`.

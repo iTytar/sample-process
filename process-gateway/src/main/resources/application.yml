@@ -5,6 +5,11 @@ spring:
   cloud:
     gateway:
       routes:
+        - id: process-engine-processes   # DEC-003: /api/v1/processes/** → движок (8082),
+          order: -1                      # ДО общего /api/v1/** → model (8081) (ADR-003)
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/processes/**
         - id: process-model-api   # DEC-001: /api/v1/** → process-model (8081)
           uri: http://localhost:8081
           predicates:

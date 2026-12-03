@@ -23,3 +23,14 @@
 - Команды: ./mvnw -B verify — BUILD SUCCESS (engine unit 41, IT 4; gateway; model; ui); существующий POST .../start контракт цел.
 - Вопросы: Q-DEV-01 → DEC-007 (вариант B: файл-не-XML → 400 по SAXParseException), Q-DEV-02 → DEC-008 (обход deploymentTime через Deployment-query).
 - Кружение: по DEC-007 направлена доработка (вариант B) — в работе.
+
+## 2026-12-03T12:25:00Z — FRONTEND_DEVELOPMENT (round-01)
+- Роль: frontend. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- Файлы (новые): types/process.ts, api/processesApi.ts, components/{Sidebar,ProcessListView,ProcessCreateModal}.tsx; изменёны App.tsx, styles.css.
+- Команды: npm ci OK, npx tsc --noEmit OK, npm run build OK (40 модулей).
+- Раздел «Задачи» (TASK-006) без изменений логики (FR-02); без новых зависимостей (NFR-02); контракт задач/backend не изменён.
+
+## 2026-12-03T12:30:00Z — 02-development backend (круг Q-DEV-01)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- Применён DEC-007 (вариант B): `ProcessEngineException` с причиной `SAXParseException` (файл-не-XML) → `InvalidBpmnException` 400; `ParseException` → 400 сохранён; прочие сбои движка → 500 (без маскировки). Добавлен unit-тест. Q-DEV-01/Q-DEV-02 закрыты.
+- Команды: ./mvnw -B verify — BUILD SUCCESS (engine unit 42 + IT 4; gateway, model, ui); POST .../start контракт цел.

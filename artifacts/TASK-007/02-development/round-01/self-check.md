@@ -4,8 +4,8 @@
 
 | Команда | Результат | Примечание |
 |---|---|---|
-| `./mvnw -B -pl process-engine test` | BUILD SUCCESS — unit 41/41 (ProcessServiceTest 13, ProcessControllerTest 9 и др.) | Surefire `*Test.java` (зона разработчика); `*IT.java` исключены |
-| `./mvnw -B -pl process-engine verify` | BUILD SUCCESS — unit 41 + IT 4/4 (ProcessStartApiIT, ProcessLifecycleEventsIT) | Failsafe `*IT.java` (зона тестировщика) — **не регрессируют**; существующий `POST .../start` контракт цел |
+| `./mvnw -B -pl process-engine test` | BUILD SUCCESS — unit 42/42 (ProcessServiceTest 14, ProcessControllerTest 9 и др.) | Surefire `*Test.java` (зона разработчика); `*IT.java` исключены |
+| `./mvnw -B -pl process-engine verify` | BUILD SUCCESS — unit 42 + IT 4/4 (ProcessStartApiIT, ProcessLifecycleEventsIT) | Failsafe `*IT.java` (зона тестировщика) — **не регрессируют**; существующий `POST .../start` контракт цел |
 | `./mvnw -B -pl process-gateway verify` | BUILD SUCCESS — unit 1 + IT 2/2 | YAML-конфигурация валидна, GatewayWebIT зелёный |
 | `./mvnw -B verify` (корень) | **BUILD SUCCESS** (все модули; NFR-01) | Полная сборка включая `process-model`, `process-ui` |
 | Эксперимент `ParseExceptionProbeTest` (временный) | Удалён после определения FQCN | Не оставлен в репозитории; `scratch/` удалён |
@@ -15,7 +15,9 @@
 **`ProcessServiceTest`** (Mockito, без Spring-контекста):
 - `listProcesses`: latestVersion + orderByDeploymentTime().desc() вызваны; маппинг DTO (поля, `deploymentTime` → `Instant`); пусто → `[]` (AC-02).
 - `deployProcess`: `createDeployment().name(...).addInputStream(...).enableDuplicateFiltering().deploy()` вызваны; имя деплоя = переданное либо имя файла; после деплоя возвращается DTO (AC-04).
-- parse-ошибка (`ParseException`) → `InvalidBpmnException` (400); прочая `ProcessEngineException` **не перехватывается** → наружу (→ 500) — «не маскировать» (AC-05).
+- parse-ошибка (`ParseException`, невалидная модель) → `InvalidBpmnException` (400) (AC-05).
+- **файл-не-XML (`ProcessEngineException` с причиной `SAXParseException`)** → `InvalidBpmnException` (400) — **DEC-007, вариант B** (AC-05).
+- прочая `ProcessEngineException` (причина без `SAXParseException`, например «DB down») **не перехватывается** → наружу (→ 500) — «не маскировать» (AC-05).
 - null/пустой файл, неверное расширение → `InvalidBpmnException` (400).
 
 **`ProcessControllerTest`** (MockMvc + mock service + `GlobalExceptionHandler`):
@@ -38,8 +40,8 @@
 
 ## Известные ограничения / открытые вопросы
 
-- **Q-DEV-01**: файл.не-XML (мусор с `.bpmn`) классово не `ParseException` → уйдёт в 500 при текущей реализации. Требуется решение менеджера (рекомендую вариант B — точечно по `SAXParseException`-причине). Сейчас реализовано строго по «не маскировать» (вариант A).
-- **Q-DEV-02**: `ProcessDefinition.getDeploymentTime()` отсутствует в Camunda 7.24 → время берётся из `Deployment`; контракт DTO сохранён. Уточняющий вопрос.
+- **Q-DEV-01 — ЗАКРЫТ (DEC-007, вариант B):** файл-не-XML (мусор с `.bpmn`) классово не `ParseException`, но переводится в 400 через точечную проверку причины `SAXParseException` в цепочке исключения. Реализовано; единичный новый тест `deployProcessTranslatesSaxParseExceptionCauseToInvalidBpmn`.
+- **Q-DEV-02 — ЗАКРЫТ (DEC-008):** обход через `Deployment` принят; контракт DTO сохранён. Код не менялся.
 
 ## Очистка окружения
 

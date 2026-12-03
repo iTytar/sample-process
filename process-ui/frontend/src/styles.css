@@ -18,8 +18,74 @@ header h1 {
   margin: 1rem 0;
 }
 
-.task-create,
-.state-controls {
+/* --- Раскладка: боковое меню слева + контент (FR-01, ADR-004) --- */
+.app-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+.app-content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- Боковое меню (ADR-004) --- */
+.sidebar {
+  flex: 0 0 auto;
+  width: 11rem;
+  border-right: 1px solid #888;
+  padding-right: 1rem;
+}
+
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sidebar button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  font-size: 1rem;
+  cursor: pointer;
+  color: inherit;
+}
+
+.sidebar button:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.sidebar button.active {
+  background: rgba(0, 0, 0, 0.12);
+  font-weight: 600;
+}
+
+/* --- Раздел «Процессы» (FR-03) --- */
+.process-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 1rem 0 0.5rem;
+}
+
+.refresh-btn {
+  padding: 0.3rem 0.85rem;
+  cursor: pointer;
+}
+
+.process-table td:first-child {
+  font-weight: 600;
+}
+
+.task-create {
   margin: 1.5rem 0;
 }
 
@@ -34,6 +100,124 @@ header h1 {
 .state-change input {
   margin-left: 0.5rem;
   padding: 0.25rem 0.4rem;
+}
+
+/* Заголовочная область секции «Задачи»: заголовок + кнопка «Новая задача» (FR-01) */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
+.new-task-btn {
+  padding: 0.4rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --- Модал (ADR-001, FR-02) --- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.modal-panel {
+  position: relative;
+  width: 100%;
+  max-width: 26rem;
+  background: #fff;
+  color: #000;
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.35);
+}
+
+.modal-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2rem;
+  height: 2rem;
+  line-height: 1;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Кнопки внутри формы модала */
+.form-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.form-actions button {
+  padding: 0.35rem 0.9rem;
+}
+
+/* --- Инлайн-редактор состояния (ADR-002, FR-05/06) --- */
+.state-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.state-text {
+  display: inline-block;
+}
+
+.state-icon {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0 0.25rem;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+}
+
+.state-icon:hover {
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 0.25rem;
+}
+
+.state-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.state-edit input {
+  padding: 0.2rem 0.4rem;
+  max-width: 12rem;
+}
+
+.state-edit button {
+  padding: 0.2rem 0.6rem;
+}
+
+.state-error {
+  flex-basis: 100%;
+  margin: 0.35rem 0 0;
 }
 
 .task-table {
@@ -58,17 +242,6 @@ header h1 {
 
 .pagination button {
   padding: 0.25rem 0.75rem;
-}
-
-.state-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.4rem 0;
-}
-
-.state-task {
-  min-width: 16rem;
 }
 
 .error {
