@@ -1,0 +1,25 @@
+{
+  "task_id": "TASK-004",
+  "step": "03-testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "01-architecture/design.md",
+    "01-architecture/review.md",
+    "02-development/round-01/changes.md"
+  ],
+  "outputs": [
+    "03-testing/round-01/test-plan.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "03-testing/round-01/questions-to-manager.md",
+    "process-model/src/test/java/net/tyt/process/model/TaskListIT.java"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-03T12:05:00Z",
+  "finished_at": "2026-12-03T12:14:00Z"
+}

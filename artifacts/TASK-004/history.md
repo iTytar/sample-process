@@ -46,5 +46,16 @@
   нечисловом параметре) и NB-02 (компоновка смены состояния) — не блокируют, решение в DEC-010.
   Далее — TESTING (round-01).
 
+## 2026-12-03T12:50:00Z — 03-testing round-01
+- Роль: tester
+- Статус: DONE, вердикт: PASS
+- Файлы: 03-testing/round-01/{test-plan,test-report,defects,questions-to-manager}.md, step.json;
+  process-model/src/test/java/.../TaskListIT.java (новый, 12 тестов)
+- Вопросы: Q-TEST-01/Q-TEST-02 (не блокируют) → DEC-011 (принять, вариант A)
+- Комментарий: AC-01..AC-05 — 5/5 подтверждены; `./mvnw -B verify` BUILD SUCCESS (TaskApiIT 21,
+  TaskListIT 12, PersistenceIT 1, GatewayWebIT 2). Дефектов нет (blocker/major/minor = 0).
+  Далее — DELIVERY (сдача пользователю).
+
+
 
 
