@@ -5,6 +5,9 @@ target/
 # Локальные данные (H2-БД, TASK-002)
 data/
 
+# Данные docker-compose стенда (TASK-005, DEC-001/FR-02): Kafka + файловые H2 сервисов
+.data/
+
 # IDE / ОС
 .idea/
 *.iml

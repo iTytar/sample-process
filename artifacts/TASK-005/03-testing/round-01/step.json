@@ -1,0 +1,55 @@
+{
+  "task_id": "TASK-005",
+  "step": "03-testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "FAIL",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "04-delivery/round-04/delivery-report.md",
+    "docker-compose.yml"
+  ],
+  "ac_summary": {
+    "AC-01": "PASS",
+    "AC-02": "PASS",
+    "AC-03": "FAIL",
+    "AC-04": "PASS",
+    "AC-05": "PASS",
+    "AC-06": "FAIL"
+  },
+  "verification": {
+    "docker_compose_config": "valid (docker compose config OK)",
+    "containers": "kafka, process-gateway, process-model, process-engine — все Up (healthy)",
+    "health_endpoints": {"gateway:8080": "UP", "model:8081": "UP", "engine:8082": "UP"},
+    "gateway_ui": "GET / -> 200",
+    "kafka": "kafka-topics --list ok; ручное create/list топика task-events ok; engine env KAFKA_BOOTSTRAP_SERVERS=kafka:29092",
+    "data_dir": {
+      "kafka": ".data/kafka заполнен (meta.properties, __cluster_metadata-0, ...)",
+      "h2_tasks": "ПУСТО (mv.db в слое контейнера /app/data/h2/)",
+      "h2_engine": "ПУСТО (mv.db в слое контейнера /app/data/h2/)"
+    },
+    "gateway_route": "GET /api/v1/tasks -> 404 (от gateway), direct model -> 200 — маршрут не работает",
+    "persistence_ac06": "задача потеряна после down+up (totalElements: 1 -> 0)"
+  },
+  "files_created": [
+    "artifacts/TASK-005/03-testing/round-01/test-plan.md",
+    "artifacts/TASK-005/03-testing/round-01/test-report.md",
+    "artifacts/TASK-005/03-testing/round-01/defects.md",
+    "artifacts/TASK-005/03-testing/round-01/questions-to-manager.md",
+    "artifacts/TASK-005/03-testing/round-01/step.json"
+  ],
+  "defects": [
+    {"id": "DEF-001", "severity": "blocker", "criteria": "AC-03, AC-06", "status": "open"},
+    {"id": "DEF-002", "severity": "major", "criteria": "AC-05 (частично, маршрут /api/v1/**)", "status": "open"}
+  ],
+  "cleanup": {
+    "containers": "removed (process-kafka/gateway/model/engine)",
+    "network": "process-stack_process-net removed",
+    "volumes": "no process volumes",
+    "data": "./.data/ сохранён (DEC-001); каталоги .data/h2/tasks и .data/h2/engine пусты (не из-за очистки, а из-за дефекта DEF-001)"
+  },
+  "questions": ["Q-TEST-01", "Q-TEST-02"],
+  "note": "Все контейнеры поднялись до healthy, health-эндпоинты и Kafka подтверждены. Выявлены дефекты: DEF-001 (blocker) — H2 не сохраняются в .data/ и данные теряются при down+up (AC-03/AC-06 не выполнены); DEF-002 (major) — маршрут gateway /api/v1/** к модели не работает. Вердикт FAIL. Окружение полностью остановлено и удалено (правило 8), .data/ сохранён."
+}

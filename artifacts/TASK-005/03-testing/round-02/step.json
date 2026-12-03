@@ -1,0 +1,57 @@
+{
+  "task_id": "TASK-005",
+  "step": "03-testing",
+  "round": 2,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "00-devops/round-05/infra-report.md",
+    "00-devops/round-05/changes.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "docker-compose.yml",
+    "gateway-routes.yml"
+  ],
+  "ac_summary": {
+    "AC-01": "PASS",
+    "AC-02": "PASS",
+    "AC-03": "PASS",
+    "AC-04": "PASS",
+    "AC-05": "PASS",
+    "AC-06": "PASS"
+  },
+  "defects_fixed": {
+    "DEF-001": "verified (blocker) — H2-файлы в .data/h2/, данные переживают down+up (AC-03/AC-06)",
+    "DEF-002": "verified (major) — маршрут gateway /api/v1/** работает (AC-05)"
+  },
+  "verification": {
+    "docker_compose_config": "valid",
+    "containers": "kafka, process-gateway, process-model, process-engine — все Up (healthy)",
+    "health_endpoints": {"gateway:8080": "UP", "model:8081": "UP", "engine:8082": "UP"},
+    "gateway_ui": "GET / -> 200",
+    "gateway_route": "GET /api/v1/tasks -> 200 (тело модели); POST через gateway -> 201",
+    "kafka": "topic task-events присутствует; engine producer bootstrap.servers=[kafka:29092]; фактическая публикация 2 CloudEvents (STARTED, TASK_CREATED) подтверждена потреблением",
+    "data_dir": {".data/h2/tasks.mv.db": "28672 B", ".data/h2/engine.mv.db": "294912 B"},
+    "persistence_ac06": "после down+up totalElements:2 (задачи via-gateway-r2, persist-check-5 сохранены)"
+  },
+  "files_created": [
+    "artifacts/TASK-005/03-testing/round-02/test-plan.md",
+    "artifacts/TASK-005/03-testing/round-02/test-report.md",
+    "artifacts/TASK-005/03-testing/round-02/defects.md",
+    "artifacts/TASK-005/03-testing/round-02/questions-to-manager.md",
+    "artifacts/TASK-005/03-testing/round-02/step.json"
+  ],
+  "defects": [],
+  "new_defects": "нет",
+  "cleanup": {
+    "containers": "removed (process-kafka/gateway/model/engine)",
+    "network": "process-stack_process-net removed",
+    "volumes": "no process volumes",
+    "data": "./.data/ сохранён (DEC-001); .data/h2/tasks.mv.db и engine.mv.db сохранены"
+  },
+  "questions": ["нет"],
+  "note": "Все AC-01..AC-06 подтверждены (6/6). DEF-001 и DEF-002 закрыты (verified). Новых дефектов нет. Окружение полностью остановлено и очищено (правило 8), .data/ сохранён."
+}

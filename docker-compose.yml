@@ -1,0 +1,144 @@
+# docker-compose.yml — единый контур TASK-005
+# Инфраструктура (Kafka KRaft single-node) + сервисы приложения (gateway, model, engine).
+# Каталог данных — .data/ в корне проекта (DEC-001), подкаталог на сервис.
+# Секретов нет; конфигурация — через переменные окружения/значения по умолчанию (NFR-03).
+# Образы сервисов собираются в модулях через Jib (см. runbook: ./mvnw -pl <mod> jib:dockerBuild),
+# здесь они подключаются по имени (image:) — блоки build: отсутствуют.
+#
+# Запуск:   docker compose up -d
+# Останов:  docker compose down
+
+name: process-stack
+
+services:
+  # ------------------------------------------------------------------
+  # Брокер Kafka: KRaft single-node (официальный образ apache/kafka), без Zookeeper (DEC-002).
+  # Двойной listener: INTERNAL (для сервисов внутри сети compose, kafka:29092)
+  # и EXTERNAL (публикуется на хост localhost:9092, доступ с хоста).
+  # ------------------------------------------------------------------
+  kafka:
+    image: ${KAFKA_IMAGE:-apache/kafka:3.9.1}
+    container_name: process-kafka
+    # TASK-005 (round-04, DEC-008): bind-mount ./.data/kafka на хосте принадлежит root:root (755),
+    # а контейнер apache/kafka стартует как non-root appuser (uid 1000) -> AccessDeniedException
+    # при форматировании KRaft-стора. Запускаем от root (0:0): образ apache/kafka в entrypoint
+    # сам создаёт/приводит пользователя, chown'ит KAFKA_LOG_DIRS на appuser и затем drop'ится.
+    # Решение без sudo на хосте и без named-volume (данные остаются в .data/, DEC-001/FR-02).
+    user: "0:0"
+    ports:
+      - "${KAFKA_EXT_PORT:-9092}:9092"        # EXTERNAL listener наружу
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_LOG_DIRS: /data
+    volumes:
+      - ./.data/kafka:/data            # постоянные данные брокера (DEC-001, FR-02)
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:29092 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - process-net
+
+  # ------------------------------------------------------------------
+  # process-model: порт 8081, JPA + файловый H2.
+  # Образ собирается в модуле через Jib (net.tyt.process/process-model:<version>).
+  # Рабочий каталог /app => дефолтный путь ./data/h2/tasks = /app/data/h2/tasks (DEC-004).
+  # ------------------------------------------------------------------
+  process-model:
+    image: ${PROJECT_GROUP:-net.tyt.process}/process-model:${PROJECT_VERSION:-0.0.1-SNAPSHOT}
+    container_name: process-model
+    ports:
+      - "${MODEL_PORT:-8081}:8081"
+    # DEF-001 (DEC-009): H2 с URL jdbc:h2:file:./data/h2/tasks создаёт файл ./data/h2/tasks.mv.db
+    # (суффикс .mv.db) — в РОДИТЕЛЬСКОМ каталоге, а не в подкаталоге tasks/. Монтируем родителя
+    # ./.data/h2:/app/data/h2, чтобы tasks.mv.db попадал в .data/ (FR-05, DEC-001) и переживал down/up.
+    volumes:
+      - ./.data/h2:/app/data/h2    # файловая H2, родительский каталог (DEC-009)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - process-net
+
+  # ------------------------------------------------------------------
+  # process-engine: порт 8082, Camunda 7 + Kafka-продюсер, файловый H2.
+  # Образ собирается в модуле через Jib (net.tyt.process/process-engine:<version>).
+  # KAFKA_BOOTSTRAP_SERVERS — внутренний адрес брокера (FR-04, NFR-02).
+  # Данные engine -> /app/data/h2/engine.
+  # ------------------------------------------------------------------
+  process-engine:
+    image: ${PROJECT_GROUP:-net.tyt.process}/process-engine:${PROJECT_VERSION:-0.0.1-SNAPSHOT}
+    container_name: process-engine
+    ports:
+      - "${ENGINE_PORT:-8082}:8082"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
+    # DEF-001 (DEC-009): H2 с URL jdbc:h2:file:./data/h2/engine создаёт файл ./data/h2/engine.mv.db
+    # в РОДИТЕЛЬСКОМ каталоге. Монтируем родителя ./.data/h2:/app/data/h2, чтобы engine.mv.db
+    # попадал в .data/ и переживал down/up (AC-03/AC-06).
+    volumes:
+      - ./.data/h2:/app/data/h2    # файловая H2, родительский каталог (DEC-009)
+    depends_on:
+      kafka:
+        condition: service_healthy                # старт после готовности брокера (NFR-02)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - process-net
+
+  # ------------------------------------------------------------------
+  # process-gateway: порт 8080, Spring Cloud Gateway (WebFlux), отдаёт process-ui и
+  # маршрут /api/v1/** -> process-model. В контейнере localhost:8081 — сам gateway,
+  # поэтому маршрут переопределяется на process-model:8081.
+  # DEF-002 (DEC-010): маршрут задаётся через внешний конфиг-файл gateway-routes.yml
+  # (SPRING_CONFIG_ADDITIONAL_LOCATION) — env-переопределение индекса routes[0] не давало
+  # надёжной маршрутизации (gateway отдавал собственный 404).
+  # Образ собирается в модуле через Jib (net.tyt.process/process-gateway:<version>).
+  # ------------------------------------------------------------------
+  process-gateway:
+    image: ${PROJECT_GROUP:-net.tyt.process}/process-gateway:${PROJECT_VERSION:-0.0.1-SNAPSHOT}
+    container_name: process-gateway
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: /config/gateway-routes.yml
+    volumes:
+      - ./gateway-routes.yml:/config/gateway-routes.yml:ro   # DEF-002 (DEC-010)
+    depends_on:
+      process-model:
+        condition: service_healthy
+      process-engine:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - process-net
+
+networks:
+  process-net:
+    driver: bridge

@@ -1,0 +1,18 @@
+# Переопределение маршрутов process-gateway (DEF-002, DEC-010).
+# Подключается как доп. конфигурация Spring через SPRING_CONFIG_ADDITIONAL_LOCATION
+# (см. docker-compose.yml, сервис process-gateway). Без правок src/main/** / application.yml.
+# Маршрут /api/v1/** -> process-model (внутренний адрес сети compose).
+#
+# ВАЖНО (Spring Cloud Gateway 2026 / Boot 4.2, DEC-010): конфигурационный префикс маршрутов
+# — spring.cloud.gateway.server.webflux.routes (а НЕ spring.cloud.gateway.routes — тот даёт пустой
+# список routes в gatewayProperties). Используем актуальный префикс, чтобы route реально зарегистрировался.
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: process-model-api
+              uri: http://process-model:8081
+              predicates:
+                - Path=/api/v1/**

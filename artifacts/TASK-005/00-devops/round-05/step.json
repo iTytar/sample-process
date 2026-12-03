@@ -1,0 +1,44 @@
+{
+  "task_id": "TASK-005",
+  "step": "DEV_OPS",
+  "round": 5,
+  "role": "devops",
+  "status": "DONE",
+  "verdict": "READY",
+  "change": "REWORK DEF-001/DEF-002 (по результатам тестирования 03-testing round-01).",
+  "defects_fixed": {
+    "DEF-001": {
+      "severity": "blocker",
+      "ac": ["AC-03", "AC-06"],
+      "root_cause": "H2 дописывает .mv.db к пути jdbc:h2:file:./data/h2/<name> -> файл в /app/data/h2/<name>.mv.db (родитель), а не в смонтированном подкаталоге",
+      "fix": "Монтировать родителя: ./.data/h2:/app/data/h2 для process-model и process-engine (DEC-009)",
+      "verified": "tasks.mv.db (24576B) и engine.mv.db (147456B) в .data/h2/ на хосте; задача пережила down/up (totalElements:1)"
+    },
+    "DEF-002": {
+      "severity": "major",
+      "ac": ["AC-05"],
+      "root_cause": "Spring Cloud Gateway 2026/Boot 4.2 префикс маршрутов spring.cloud.gateway.server.webflux.routes (не spring.cloud.gateway.routes); env-переопределение routes[0] не работало",
+      "fix": "Внешний конфиг gateway-routes.yml через SPRING_CONFIG_ADDITIONAL_LOCATION + bind-mount (DEC-010)",
+      "verified": "curl localhost:8080/api/v1/tasks -> HTTP 200 (тело модели); маршрут зарегистрирован (actuator gatewayProperties.routes)"
+    }
+  },
+  "files_modified": ["docker-compose.yml"],
+  "files_added": ["gateway-routes.yml"],
+  "decisions": ["DEC-009", "DEC-010"],
+  "verification": {
+    "docker_compose_config": "valid",
+    "full_stack_healthy": "kafka, gateway, model, engine -> Up (healthy)",
+    "health": {"8080": "UP", "8081": "UP", "8082": "UP"},
+    "def001_data_dir": ".data/h2/tasks.mv.db, .data/h2/engine.mv.db",
+    "def001_persistence": "задача persist-check-5 сохранена после down/up",
+    "def002_route": "localhost:8080/api/v1/tasks -> 200"
+  },
+  "cleanup": {
+    "containers": "0 (removed)",
+    "networks": "0",
+    "volumes": "0",
+    "data": "./.data/ сохранён (DEC-001)"
+  },
+  "questions": ["нет"],
+  "note": "Оба дефекта закрыты и подтверждены фактически; контур после проверок остановлен и очищен (правило 8). Данные .data/ сохранены. Новых открытых Q-DEVOPS нет."
+}

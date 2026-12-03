@@ -1,0 +1,19 @@
+{
+  "task_id": "TASK-005",
+  "step": "INTAKE",
+  "round": 1,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "APPROVED",
+  "files": [
+    "00-intake/requirements.md",
+    "00-intake/questions.md",
+    "00-intake/decisions.md"
+  ],
+  "questions_resolved": [
+    "Q-MAN-01 -> DEC-001",
+    "Q-MAN-02 -> DEC-002",
+    "Q-MAN-03 -> DEC-003"
+  ],
+  "comment": "Intake завершён. Все критерии приёмки измеримы, неоднозначности закрыты. Следующий шаг: DEV_OPS."
+}

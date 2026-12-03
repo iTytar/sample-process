@@ -1,0 +1,51 @@
+{
+  "task_id": "TASK-005",
+  "step": "DEV_OPS",
+  "round": 3,
+  "role": "devops",
+  "status": "DONE",
+  "verdict": "READY",
+  "change": "Перестройка Jib по эталону oe-sodskb: pluginManagement в корневом pom.xml (docker-build@install, registry-build@deploy, skip по умолчанию true), минимальный Jib в трёх модулях (skip=false), mainClass не задаётся.",
+  "parent_pom": {
+    "jib_plugin_version": "3.4.0",
+    "properties": {"jib.docker.skip": "false", "jib.registry.skip": "true"},
+    "executions": [
+      {"id": "docker-build", "goal": "dockerBuild", "phase": "install", "skip": "${jib.docker.skip}"},
+      {"id": "registry-build", "goal": "build", "phase": "deploy", "skip": "${jib.registry.skip}"}
+    ],
+    "configuration": {
+      "skip": "true",
+      "from": "azul/zulu-openjdk-alpine:21-jre",
+      "to_image": "${project.groupId}/${project.artifactId}",
+      "to_tags": ["${project.version}"],
+      "workingDirectory": "/app",
+      "jvmFlags": ["-Xms256m", "-Xmx1g"]
+    }
+  },
+  "module_jib": {
+    "skip": "false",
+    "mainClass": "не задаётся (Jib из манифеста Spring Boot-репакета)"
+  },
+  "jib_images": [
+    "net.tyt.process/process-gateway:0.0.1-SNAPSHOT",
+    "net.tyt.process/process-model:0.0.1-SNAPSHOT",
+    "net.tyt.process/process-engine:0.0.1-SNAPSHOT"
+  ],
+  "files_modified": [
+    "pom.xml",
+    "process-gateway/pom.xml",
+    "process-model/pom.xml",
+    "process-engine/pom.xml"
+  ],
+  "files_created": [
+    "artifacts/TASK-005/00-devops/round-03/infra-report.md",
+    "artifacts/TASK-005/00-devops/round-03/env-config.md",
+    "artifacts/TASK-005/00-devops/round-03/runbook.md",
+    "artifacts/TASK-005/00-devops/round-03/changes.md",
+    "artifacts/TASK-005/00-devops/round-03/questions-to-manager.md",
+    "artifacts/TASK-005/00-devops/round-03/step.json"
+  ],
+  "validation": "not_run_docker_and_shell_unavailable",
+  "questions": ["Q-DEVOPS-02"],
+  "note": "Jib перестроен по эталону: dockerBuild привязан к install (образы собираются при ./mvnw install), registry-build@deploy пропускается (skip=true). mainClass не задаётся. Образы совпадают с image: в compose. Запуск jib:dockerBuild и docker compose config/up не выполнялись (docker недоступен). Удаление docker/ (Q-DEVOPS-02) по-прежнему требует ручного действия."
+}

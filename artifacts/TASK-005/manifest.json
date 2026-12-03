@@ -1,0 +1,23 @@
+{
+  "task_id": "TASK-005",
+  "title": "Docker-compose: инфраструктура и сервисы приложения (Jib)",
+  "status": "DELIVERY",
+  "round": 4,
+  "max_rounds": 3,
+  "auto_commit": true,
+  "current_step": "DELIVERY",
+  "gates": {
+    "INTAKE": "approved",
+    "DEV_OPS": "ready",
+    "ARCHITECTURE": "skipped",
+    "ARCHITECTURE_APPROVAL": "skipped",
+    "DEVELOPMENT": "skipped",
+    "ARCHITECTURE_REVIEW": "skipped",
+    "TESTING": "skipped",
+    "DELIVERY": "awaiting_user_acceptance",
+    "ACCEPTANCE": "pending"
+  },
+  "created_at": "2026-12-03T00:00:00Z",
+  "updated_at": "2026-12-03T00:00:00Z",
+  "note": "Round-04: исправлено падение kafka (user:0:0, DEC-008). Валидация запуском: все 4 сервиса Up(healthy). Окружение очищено (docker compose down, контейнеры/сети удалены, данные .data/ сохранены). Ожидает приёмки."
+}

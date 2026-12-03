@@ -1,0 +1,32 @@
+{
+  "task_id": "TASK-005",
+  "step": "DEV_OPS",
+  "round": 1,
+  "role": "devops",
+  "status": "DONE",
+  "verdict": "READY",
+  "validation": "not_run_docker_unavailable",
+  "changes": {
+    "docker-compose_rel": "docker-compose.yml (корень): kafka + process-gateway + process-model + process-engine; тома; depends_on+healthcheck; сеть process-net; env.",
+    "dockerfiles": "docker/Dockerfile.gateway|model|engine: multi-stage, сборка из корня ./mvnw (-pl <mod> -am), runtime JRE 21, wget в runtime (healthcheck).",
+    "gitignore": ".gitignore: добавлена строка .data/ (DEC-001/FR-02), рядом с data/.",
+    "env": ".env.example (переопределения, без секретов), .dockerignore (target/, node_modules/, .data/, .git/, artifacts/, .opencode/)."
+  },
+  "files": [
+    "docker-compose.yml",
+    "docker/Dockerfile.gateway",
+    "docker/Dockerfile.model",
+    "docker/Dockerfile.engine",
+    ".dockerignore",
+    ".env.example",
+    ".gitignore",
+    "artifacts/TASK-005/00-devops/round-01/*.md",
+    "artifacts/TASK-005/00-devops/round-01/step.json"
+  ],
+  "commit": "not_run_shell_unavailable",
+  "blocked": [
+    "git commit: shell/exec недоступен в окружении агента (permission denied) — коммит не выполнен, выполняется менеджером/вручную.",
+    "docker config/build/up: docker недоступен — валидация запуском не выполнялась."
+  ],
+  "note": "Финализация round-01. Пользователь выдал полный доступ к файлам; .gitignore обновлён (.data/), артефакты обновлены. git-commit и валидация docker не выполнены, т.к. shell недоступен. Вердикт READY."
+}

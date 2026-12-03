@@ -1,0 +1,35 @@
+{
+  "task_id": "TASK-005",
+  "step": "DEV_OPS",
+  "round": 4,
+  "role": "devops",
+  "status": "DONE",
+  "verdict": "READY",
+  "change": "Устранение падения kafka: добавлен user:\"0:0\" в сервис kafka docker-compose.yml (DEC-008).",
+  "root_cause": "Bind-mount ./.data/kafka root:root (755), контейнер apache/kafka стартует как non-root appuser (uid 1000) -> AccessDeniedException: /data/bootstrap.checkpoint.tmp при форматировании KRaft-стора.",
+  "fix": "user: \"0:0\" (запуск от root); образ apache/kafka при старте от root сам приводит пользователя/права; bind-mount ./.data/kafka:/data сохранён (DEC-001), без sudo на хосте и без named-volume.",
+  "verification": {
+    "docker_compose_config": "valid",
+    "kafka": "Up (healthy); лог: Kafka Server started; брокер RUNNING; слушает 0.0.0.0:9092/:29092",
+    "full_stack": "все 4 сервиса Up (healthy): kafka, gateway(8080), model(8081), engine(8082)",
+    "health_endpoints": {"gateway": "UP", "model": "UP", "engine": "UP"},
+    "data_dir": ".data/kafka заполнен (bootstrap.checkpoint, meta.properties, __cluster_metadata-0)"
+  },
+  "files_modified": ["docker-compose.yml"],
+  "files_created": [
+    "artifacts/TASK-005/00-devops/round-04/infra-report.md",
+    "artifacts/TASK-005/00-devops/round-04/changes.md",
+    "artifacts/TASK-005/00-devops/round-04/runbook.md",
+    "artifacts/TASK-005/00-devops/round-04/step.json",
+    "artifacts/TASK-005/00-devops/round-04/questions-to-manager.md"
+  ],
+  "decisions": ["DEC-008"],
+  "cleanup": {
+    "containers": "removed (process-kafka/gateway/model/engine)",
+    "network": "process-stack_process-net removed",
+    "volumes": "no process volumes",
+    "data": "./.data/ сохранён (DEC-001)"
+  },
+  "questions": ["Q-DEVOPS-04", "Q-DEVOPS-05"],
+  "note": "Kafka и весь контур поднялись до healthy; всё остановлено и удалено после проверки (правило 8). Данные в .data/ сохранены. Процесс kafka работает от root, .data/kafka остаётся root-owned."
+}

@@ -44,6 +44,17 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
+      <!-- TASK-005 (round-03): Jib-конфигурация наследуется из pluginManagement корневого pom.xml
+           (from=azul/zulu-openjdk-alpine:21-jre, to=<groupId>/<artifactId>:<version>,
+           workingDirectory=/app, jvmFlags). Здесь только активация dockerBuild для модуля.
+           mainClass не задаём — Jib определяет его автоматически из манифеста Spring Boot-репакета. -->
+      <plugin>
+        <groupId>com.google.cloud.tools</groupId>
+        <artifactId>jib-maven-plugin</artifactId>
+        <configuration>
+          <skip>false</skip>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>

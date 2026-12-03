@@ -28,6 +28,11 @@
 
   <properties>
     <java.version>21</java.version>
+    <!-- TASK-005 (round-03): Jib-сборка образов сервисов при install (dockerBuild) / deploy (registry build).
+         registry.skip=true: registry не используем, deploy ничего не пушит. -->
+    <jib-plugin.version>3.4.0</jib-plugin.version>
+    <jib.docker.skip>false</jib.docker.skip>
+    <jib.registry.skip>true</jib.registry.skip>
   </properties>
 
   <dependencyManagement>
@@ -43,6 +48,60 @@
   </dependencyManagement>
 
   <build>
+    <pluginManagement>
+      <plugins>
+        <!-- TASK-005 (round-03): Jib-конфигурация по эталону (oe-sodskb / interplay-parent).
+             from=azul/zulu-openjdk-alpine:21-jre (содержит busybox-wget -> healthcheck AC-02/AC-05);
+             to=<groupId>/<artifactId>:<version> (совпадает с image: в docker-compose);
+             workingDirectory=/app (дефолтные пути H2 ./data/h2/... -> /app/data/h2/... , DEC-004). -->
+        <plugin>
+          <groupId>com.google.cloud.tools</groupId>
+          <artifactId>jib-maven-plugin</artifactId>
+          <version>${jib-plugin.version}</version>
+          <executions>
+            <execution>
+              <id>docker-build</id>
+              <phase>install</phase>
+              <goals>
+                <goal>dockerBuild</goal>
+              </goals>
+              <configuration>
+                <skip>${jib.docker.skip}</skip>
+              </configuration>
+            </execution>
+            <execution>
+              <id>registry-build</id>
+              <phase>deploy</phase>
+              <goals>
+                <goal>build</goal>
+              </goals>
+              <configuration>
+                <skip>${jib.registry.skip}</skip>
+              </configuration>
+            </execution>
+          </executions>
+          <configuration>
+            <skip>true</skip>
+            <from>
+              <image>azul/zulu-openjdk-alpine:21-jre</image>
+            </from>
+            <to>
+              <image>${project.groupId}/${project.artifactId}</image>
+              <tags>
+                <tag>${project.version}</tag>
+              </tags>
+            </to>
+            <container>
+              <workingDirectory>/app</workingDirectory>
+              <jvmFlags>
+                <jvmFlag>-Xms256m</jvmFlag>
+                <jvmFlag>-Xmx1g</jvmFlag>
+              </jvmFlags>
+            </container>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

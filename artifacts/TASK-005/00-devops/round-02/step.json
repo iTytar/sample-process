@@ -1,0 +1,55 @@
+{
+  "task_id": "TASK-005",
+  "step": "DEV_OPS",
+  "round": 2,
+  "role": "devops",
+  "status": "BLOCKED",
+  "verdict": "BLOCKED",
+  "change": "Rework: сборка образов через Jib в модулях, без Dockerfile; compose подключает image:; Jib base=azul/zulu-openjdk-alpine:21-jre, workdir=/app. (DONE по конфигурации.)",
+  "deletion": {
+    "requested": true,
+    "performed": false,
+    "reason": "shell запрещён (permission denied); файлового delete-инструмента в каталоге инструментов нет (только write/read/create/edit/glob/grep)."
+  },
+  "git_commit": {
+    "performed": false,
+    "reason": "git/shell недоступны (permission denied).",
+    "message": "git add -A && git commit -m \"TASK-005: DEV_OPS round-02 (Jib), удалён каталог docker/\""
+  },
+  "jib_images": [
+    "net.tyt.process/process-gateway:0.0.1-SNAPSHOT",
+    "net.tyt.process/process-model:0.0.1-SNAPSHOT",
+    "net.tyt.process/process-engine:0.0.1-SNAPSHOT"
+  ],
+  "jib_config": {
+    "version": "3.4.3",
+    "to_image": "${project.groupId}/${project.artifactId}:${project.version}",
+    "from_image": "azul/zulu-openjdk-alpine:21-jre",
+    "container_workingDirectory": "/app"
+  },
+  "files_modified": [
+    "process-gateway/pom.xml",
+    "process-model/pom.xml",
+    "process-engine/pom.xml",
+    "docker-compose.yml",
+    ".env.example",
+    ".dockerignore"
+  ],
+  "files_created": [
+    "artifacts/TASK-005/00-devops/round-02/infra-report.md",
+    "artifacts/TASK-005/00-devops/round-02/env-config.md",
+    "artifacts/TASK-005/00-devops/round-02/runbook.md",
+    "artifacts/TASK-005/00-devops/round-02/changes.md",
+    "artifacts/TASK-005/00-devops/round-02/questions-to-manager.md",
+    "artifacts/TASK-005/00-devops/round-02/step.json"
+  ],
+  "deletion_pending": [
+    "docker/Dockerfile.gateway",
+    "docker/Dockerfile.model",
+    "docker/Dockerfile.engine",
+    "docker/"
+  ],
+  "validation": "not_run_docker_and_shell_unavailable",
+  "questions": ["Q-DEVOPS-02"],
+  "note": "Конфигурация Jib (base azul/alpine + workdir /app) и compose на image: готовы (DONE). Удаление docker/ (Q-DEVOPS-02) и git-commit НЕ ВЫПОЛНЕНЫ: shell и git недоступны в окружении агента, delete-инструмента нет — требуется ручное действие менеджера/пользователя. Запуск jib:dockerBuild и docker compose config/up не выполнялись (docker недоступен)."
+}
