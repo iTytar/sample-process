@@ -1,11 +1,11 @@
 {
   "task_id": "TASK-005",
   "title": "Docker-compose: инфраструктура и сервисы приложения (Jib)",
-  "status": "DELIVERY",
-  "round": 4,
+  "status": "DONE",
+  "round": 5,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "DELIVERY",
+  "current_step": "ACCEPTANCE",
   "gates": {
     "INTAKE": "approved",
     "DEV_OPS": "ready",
@@ -13,11 +13,11 @@
     "ARCHITECTURE_APPROVAL": "skipped",
     "DEVELOPMENT": "skipped",
     "ARCHITECTURE_REVIEW": "skipped",
-    "TESTING": "skipped",
-    "DELIVERY": "awaiting_user_acceptance",
-    "ACCEPTANCE": "pending"
+    "TESTING": "passed",
+    "DELIVERY": "accepted",
+    "ACCEPTANCE": "accepted"
   },
   "created_at": "2026-12-03T00:00:00Z",
   "updated_at": "2026-12-03T00:00:00Z",
-  "note": "Round-04: исправлено падение kafka (user:0:0, DEC-008). Валидация запуском: все 4 сервиса Up(healthy). Окружение очищено (docker compose down, контейнеры/сети удалены, данные .data/ сохранены). Ожидает приёмки."
+  "note": "Принято. Tester PASS 6/6 AC; DEF-001/DEF-002 закрыты; окружение очищено (правило 8); решение пользователя ACCEPTED_BY_USER. Задача DONE."
 }
