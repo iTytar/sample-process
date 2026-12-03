@@ -54,6 +54,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "Некорректный идентификатор задачи", null);
     }
 
+    @ExceptionHandler(InvalidPaginationException.class)
+    public ResponseEntity<ApiError> handleInvalidPagination(InvalidPaginationException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Некорректный параметр пагинации", null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleGeneric(Exception ex) {
         log.error("Внутренняя ошибка сервера", ex);

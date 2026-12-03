@@ -7,10 +7,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,6 +20,8 @@ import java.util.UUID;
 import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.domain.Urgency;
 import net.tyt.process.model.dto.Task;
+import net.tyt.process.model.dto.TaskEntry;
+import net.tyt.process.model.dto.TaskPage;
 import net.tyt.process.model.dto.TaskState;
 import net.tyt.process.model.exception.TaskNotFoundException;
 import net.tyt.process.model.repository.TaskRepository;
@@ -29,6 +33,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 /**
  * Unit-тесты {@link TaskService} (design.md §14.1): без Spring-контекста,
@@ -345,9 +354,113 @@ class TaskServiceTest {
                 .hasMessageContaining("uq_task_state_task_seq");
     }
 
+    // --- listTasks (design.md §4–§6, ADR-001) ---
+
+    @Test
+    void listTasksUsesPagingSortAndOneStateLookup() {
+        UUID id1 = UUID.randomUUID();
+        UUID id2 = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task1 =
+                new net.tyt.process.model.domain.Task("Задача 1", Urgency.HIGH,
+                        "ivan.petrov", NOW);
+        net.tyt.process.model.domain.Task task2 =
+                new net.tyt.process.model.domain.Task("Задача 2", Urgency.LOW, null,
+                        NOW.plusSeconds(1));
+        // связываем entity с заданными id для предсказуемого маппинга
+        net.tyt.process.model.domain.Task entity1 = bindId(task1, id1);
+        net.tyt.process.model.domain.Task entity2 = bindId(task2, id2);
+        PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
+        when(taskRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entity1, entity2), pageRequest, 2));
+        // findLatestByTaskIdIn возвращает последние состояния по seq (max) на задачу
+        when(stateRepository.findLatestByTaskIdIn(any()))
+                .thenReturn(List.of(
+                        state(entity1, "В РАБОТЕ", NOW.plusSeconds(5), 3L),
+                        state(entity2, "СОЗДАНА", NOW.plusSeconds(1), 1L)));
+
+        TaskPage page = service.listTasks(0, 20);
+
+        // сервис вызывает findAll с правильными page/size/сортировкой createdAt DESC
+        ArgumentCaptor<Pageable> pageableCaptor =
+                ArgumentCaptor.forClass(Pageable.class);
+        verify(taskRepository).findAll(pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(0);
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(20);
+        assertThat(pageableCaptor.getValue().getSort())
+                .isEqualTo(Sort.by("createdAt").descending());
+
+        // ровно один запрос «последнее состояние по набору» (нет N+1)
+        verify(stateRepository).findLatestByTaskIdIn(List.of(id1, id2));
+        verifyNoMoreInteractions(taskRepository, stateRepository);
+
+        // строки — TaskEntry(task.toDto(), currentState.toDto()) с max(seq)
+        assertThat(page).isNotNull();
+        assertThat(page.content()).hasSize(2);
+        assertThat(page.page()).isEqualTo(0);
+        assertThat(page.size()).isEqualTo(20);
+        assertThat(page.totalElements()).isEqualTo(2);
+        assertThat(page.totalPages()).isEqualTo(1);
+
+        TaskEntry first = page.content().get(0);
+        assertThat(first.task().id()).isEqualTo(id1);
+        assertThat(first.task().name()).isEqualTo("Задача 1");
+        assertThat(first.currentState().state()).isEqualTo("В РАБОТЕ");
+        assertThat(first.currentState().seq()).isEqualTo(3L);
+        assertThat(first.currentState().taskId()).isEqualTo(id1);
+
+        TaskEntry second = page.content().get(1);
+        assertThat(second.task().id()).isEqualTo(id2);
+        assertThat(second.currentState().state()).isEqualTo("СОЗДАНА");
+        assertThat(second.currentState().seq()).isEqualTo(1L);
+    }
+
+    @Test
+    void listTasksEmptyPageSkipsStateLookup() {
+        PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
+        when(taskRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), pageRequest, 0));
+
+        TaskPage page = service.listTasks(0, 20);
+
+        assertThat(page.content()).isEmpty();
+        assertThat(page.page()).isEqualTo(0);
+        assertThat(page.size()).isEqualTo(20);
+        assertThat(page.totalElements()).isEqualTo(0);
+        assertThat(page.totalPages()).isEqualTo(0);
+        // пустая страница → запрос «последних состояний» не выполняется
+        verify(taskRepository).findAll(any(Pageable.class));
+        verify(stateRepository, never()).findLatestByTaskIdIn(any());
+        verifyNoMoreInteractions(taskRepository, stateRepository);
+    }
+
+    @Test
+    void listTasksThrowsWhenTaskHasNoState() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task entity = bindId(
+                new net.tyt.process.model.domain.Task("Задача", Urgency.HIGH,
+                        "ivan.petrov", NOW), id);
+        PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
+        when(taskRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entity), pageRequest, 1));
+        // инвариант нарушен: в карте «последних состояний» нет записи для задачи
+        when(stateRepository.findLatestByTaskIdIn(any())).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.listTasks(0, 20))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(id.toString());
+    }
+
     /** Отсоединённая (детached) сущность Task с заданным id — для мок-сценариев. */
     private static net.tyt.process.model.domain.Task task(UUID id) {
         return net.tyt.process.model.domain.Task.fromDto(
                 new Task(id, "Задача", Urgency.LOW, null, NOW));
+    }
+
+    /** Сущность Task с явно заданным id (обходной путь: fromDto + зеркальный id). */
+    private static net.tyt.process.model.domain.Task bindId(
+            net.tyt.process.model.domain.Task source, UUID id) {
+        return net.tyt.process.model.domain.Task.fromDto(
+                new Task(id, source.getName(), source.getUrgency(),
+                        source.getAssignee(), source.getCreatedAt()));
     }
 }

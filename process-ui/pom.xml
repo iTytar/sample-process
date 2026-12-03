@@ -15,13 +15,79 @@
   <packaging>jar</packaging>
 
   <name>process-ui</name>
-  <description>Скелет модуля UI-библиотеки: статические ресурсы (TASK-001)</description>
+  <description>Фронтенд-модуль process-ui: Vite + React + TypeScript, собирается npm-сборкой в рамках Maven-билда (TASK-004, ADR-002/ADR-003)</description>
 
-  <dependencies>
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-test</artifactId>
-      <scope>test</scope>
-    </dependency>
-  </dependencies>
+  <build>
+    <plugins>
+      <!-- ADR-003: сборка фронтенда в рамках Maven-билда (DEC-003, DEC-005).
+           Порядок ВАЖЕН: frontend-maven-plugin объявлен ПЕРВЫМ, maven-resources-plugin
+           копирование — ВТОРЫМ (в одной фазе generate-resources Maven исполняет
+           execution в порядке объявления). installDirectory = target (Node не в git).
+           Выполняется: install-node-and-npm → npm ci → npm run build. -->
+      <plugin>
+        <groupId>com.github.eirslett</groupId>
+        <artifactId>frontend-maven-plugin</artifactId>
+        <version>1.15.1</version>
+        <configuration>
+          <workingDirectory>frontend</workingDirectory>
+          <installDirectory>target</installDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <id>install-node-and-npm</id>
+            <goals>
+              <goal>install-node-and-npm</goal>
+            </goals>
+            <configuration>
+              <nodeVersion>v22.11.0</nodeVersion>
+              <npmVersion>10.9.0</npmVersion>
+            </configuration>
+          </execution>
+          <execution>
+            <id>npm-ci</id>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>ci</arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>npm-build</id>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>run build</arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- ADR-003: копирование собранного бандла frontend/dist → target/classes/static
+           (то, что отдаёт gateway на GET /, AC-02). Тот же фаза generate-resources,
+           идёт ПОСЛЕ frontend-плагина. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>copy-frontend-to-classes</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>frontend/dist</directory>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

@@ -4,7 +4,11 @@ spring:
 
   cloud:
     gateway:
-      routes: []          # placeholder: в скелете маршрутов нет
+      routes:
+        - id: process-model-api   # DEC-001: /api/v1/** → process-model (8081)
+          uri: http://localhost:8081
+          predicates:
+            - Path=/api/v1/**
 
 server:
   port: 8080

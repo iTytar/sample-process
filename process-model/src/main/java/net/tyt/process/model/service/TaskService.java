@@ -2,15 +2,23 @@ package net.tyt.process.model.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.dto.Task;
+import net.tyt.process.model.dto.TaskPage;
 import net.tyt.process.model.dto.TaskState;
 import net.tyt.process.model.exception.TaskNotFoundException;
 import net.tyt.process.model.repository.TaskRepository;
 import net.tyt.process.model.repository.TaskStateRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -114,5 +122,44 @@ public class TaskService {
         net.tyt.process.model.domain.TaskState saved = stateRepository.save(
                 new net.tyt.process.model.domain.TaskState(task, request.state(), now, nextSeq));
         return saved.toDto();
+    }
+
+    /**
+     * Список задач с пагинацией (design.md §4–§6, ADR-001): по странице
+     * (≤ 100) — ровно **два** запроса, без N+1:
+     * <ol>
+     *   <li>страница задач через Spring Data {@code Pageable}
+     *       ({@code findAll(PageRequest)}, сортировка {@code createdAt DESC});</li>
+     *   <li>один JPQL-запрос «последнее состояние по набору id»
+     *       ({@code findLatestByTaskIdIn}).</li>
+     * </ol>
+     * Каждая задача транзакционно создаётся с начальной записью {@code СОЗДАНА}
+     * ({@code seq=1}), поэтому в карте «последних состояний» всегда есть запись
+     * на задачу. Если записи нет — нарушение инварианта →
+     * {@link IllegalStateException} (→ 500, как {@code getCurrentState} §9).
+     */
+    @Transactional(readOnly = true)
+    public TaskPage listTasks(int page, int size) {
+        Page<net.tyt.process.model.domain.Task> pageResult =
+                taskRepository.findAll(PageRequest.of(page, size,
+                        Sort.by("createdAt").descending()));
+        List<UUID> ids = pageResult.getContent().stream()
+                .map(net.tyt.process.model.domain.Task::getId)
+                .toList();
+        Map<UUID, net.tyt.process.model.domain.TaskState> latest =
+                ids.isEmpty() ? Map.of() : stateRepository.findLatestByTaskIdIn(ids).stream()
+                        .collect(Collectors.toMap(
+                                s -> s.getTask().getId(),
+                                Function.identity()));
+        List<net.tyt.process.model.dto.TaskEntry> content = new ArrayList<>();
+        for (net.tyt.process.model.domain.Task t : pageResult.getContent()) {
+            net.tyt.process.model.domain.TaskState st = latest.get(t.getId());
+            if (st == null) {
+                throw new IllegalStateException("Отсутствует состояние задачи: " + t.getId());
+            }
+            content.add(new net.tyt.process.model.dto.TaskEntry(t.toDto(), st.toDto()));
+        }
+        return new TaskPage(content, pageResult.getNumber(), pageResult.getSize(),
+                pageResult.getTotalElements(), pageResult.getTotalPages());
     }
 }

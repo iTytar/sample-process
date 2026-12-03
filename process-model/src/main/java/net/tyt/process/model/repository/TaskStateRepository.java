@@ -2,7 +2,10 @@ package net.tyt.process.model.repository;
 
 import net.tyt.process.model.domain.TaskState;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,4 +18,23 @@ public interface TaskStateRepository extends JpaRepository<TaskState, UUID> {
 
     /** Текущее состояние — запись с {@code max(seq)} (design.md §5.3, FR-03, AC-04). */
     Optional<TaskState> findFirstByTaskIdOrderBySeqDesc(UUID taskId);
+
+    /**
+     * Последнее состояние по набору задач — один запрос на всю страницу,
+     * без N+1 (design.md §4.3, §6.2, ADR-001).
+     *
+     * <p>Запись — максимальный {@code seq} на задачу; {@code UNIQUE (task_id, seq)}
+     * (ADR-006) гарантирует ровно одну запись на задачу.
+     *
+     * @param taskIds набор id задач (≤ размера страницы)
+     * @return последние состояния задач набора
+     */
+    @Query("""
+            select ts from net.tyt.process.model.domain.TaskState ts
+            where ts.task.id in :taskIds
+              and ts.seq = (select max(ts2.seq)
+                            from net.tyt.process.model.domain.TaskState ts2
+                            where ts2.task.id = ts.task.id)
+            """)
+    List<TaskState> findLatestByTaskIdIn(@Param("taskIds") Collection<UUID> taskIds);
 }

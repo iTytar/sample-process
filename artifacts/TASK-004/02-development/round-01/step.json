@@ -1,0 +1,28 @@
+{
+  "task_id": "TASK-004",
+  "step": "02-development",
+  "round": 1,
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "01-architecture/design.md",
+    "01-architecture/tasks.md",
+    "01-architecture/approval.md",
+    "01-architecture/adr/ADR-001-список-с-пагинацией-TaskPage-без-N1.md",
+    "01-architecture/adr/ADR-002-process-ui-фронтенд-модуль-удаление-скелета.md",
+    "01-architecture/adr/ADR-003-сборка-фронтенда-frontend-maven-plugin.md",
+    "01-architecture/adr/ADR-004-маршрут-gateway-к-model-без-cors.md"
+  ],
+  "outputs": [
+    "02-development/round-01/plan.md",
+    "02-development/round-01/changes.md",
+    "02-development/round-01/self-check.md",
+    "02-development/round-01/questions-to-manager.md"
+  ],
+  "open_questions": 1,
+  "started_at": "2026-12-03T11:50:00Z",
+  "finished_at": "2026-12-03T12:01:00Z"
+}

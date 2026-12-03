@@ -7,7 +7,9 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 
 import net.tyt.process.model.dto.Task;
+import net.tyt.process.model.dto.TaskPage;
 import net.tyt.process.model.dto.TaskState;
+import net.tyt.process.model.exception.InvalidPaginationException;
 import net.tyt.process.model.service.TaskService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -40,6 +43,32 @@ public class TaskController {
         return ResponseEntity
                 .created(URI.create("/api/v1/tasks/" + response.id()))
                 .body(response);
+    }
+
+    /**
+     * 6. GET /api/v1/tasks?page=..&size=.. → 200, {@link TaskPage}
+     * (список задач с текущим состоянием, design.md §4, ADR-001).
+     *
+     * <p>Валидация/нормализация (design.md §4.1, §6.3): {@code page} ≥ 0
+     * (default 0), {@code size} 1..100 (default 20; &gt; 100 обрезается до 100).
+     * {@code page < 0} / {@code size <= 0} → {@link InvalidPaginationException}
+     * (→ 400); нечисловое значение → штатная {@code 400} через существующий
+     * {@code MethodArgumentTypeMismatchException}-обработчик.
+     */
+    @GetMapping
+    public TaskPage list(@RequestParam(defaultValue = "0") int page,
+                         @RequestParam(defaultValue = "20") int size) {
+        if (page < 0) {
+            throw new InvalidPaginationException("page");
+        }
+        if (size <= 0 || size > 100) {
+            if (size > 100) {
+                size = 100;
+            } else {
+                throw new InvalidPaginationException("size");
+            }
+        }
+        return taskService.listTasks(page, size);
     }
 
     /** 2. GET /api/v1/tasks/{id} → 200, Task. */
