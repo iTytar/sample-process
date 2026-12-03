@@ -1,22 +1,22 @@
 {
   "task_id": "TASK-007",
   "title": "Боковое меню «Задачи / Процессы», список процессов и добавление процесса с загрузкой BPMN (backend process-engine + gateway + UI)",
-  "status": "INTAKE",
+  "status": "DEVELOPMENT",
   "round": 1,
   "max_rounds": 3,
   "stack": "java-spring + frontend (npm)",
   "auto_commit": true,
   "created_at": "2026-12-03T11:00:00Z",
-  "updated_at": "2026-12-03T11:20:00Z",
+  "updated_at": "2026-12-03T11:40:00Z",
   "gates": {
     "intake": "passed",
-    "architecture": "",
-    "architecture_approval": "",
-    "frontend_development": "",
-    "review": "",
-    "testing": "",
-    "delivery": "",
-    "acceptance": ""
+    "architecture": "passed",
+    "architecture_approval": "passed",
+    "development": "in_progress",
+    "review": "pending",
+    "testing": "pending",
+    "delivery": "pending",
+    "acceptance": "pending"
   },
   "cycles": []
 }

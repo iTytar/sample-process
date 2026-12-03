@@ -5,3 +5,14 @@
 - Файлы: 00-intake/requirements.md, questions.md, decisions.md, step.json.
 - Вопросы: Q-MGR-01 → DEC-001 (список загруженных в Camunda процессов), Q-MGR-02 → DEC-002 (деплой BPMN по файлу), Q-MGR-03 → DEC-003 (спец. маршрут gateway /api/v1/processes/** → engine), Q-MGR-04 → DEC-004 (меню слева + модал).
 - Комментарий: затрагивает backend process-engine (Camunda: список определений + деплой по файлу) и process-gateway (маршрут к движку), UI (боковое меню, список процессов, модал загрузки). AC-01..07 измеримы; контракт существующего запуска процесса не ломается.
+
+## 2026-12-03T11:35:00Z — 01-architecture
+- Роль: architect. Статус: DONE, вердикт: READY_FOR_DEVELOPMENT.
+- Файлы: design.md, adr/ADR-001..005, tasks.md, questions-to-manager.md, step.json.
+- Решения: список определений (ADR-001), деплой BPMN по файлу + идемпотентность (ADR-002), маршрут gateway к движку (ADR-003), нативное меню/модал (ADR-004), переиспользование ApiError (ADR-005).
+- Вопрос: Q-ARCH-01 → DEC-005 (идемпотентный успех при повторной загрузке идентичного BPMN).
+
+## 2026-12-03T11:40:00Z — ARCHITECTURE_APPROVAL
+- Роль: manager. Статус: DONE, вердикт: APPROVED_BY_USER.
+- Файлы: 01-architecture/approval.md; DEC-006 в 00-intake/decisions.md.
+- Пользователь согласовал дизайн (итерация 1/3) без замечаний → переход к DEVELOPMENT.
