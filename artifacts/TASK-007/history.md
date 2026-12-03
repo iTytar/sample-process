@@ -66,3 +66,15 @@
 - Команды: ./mvnw -B verify — BUILD SUCCESS (engine IT 12, model 34, gateway 2); live-подъём engine(8082)+gateway(8080) из jar.
 - DEF-001 (blocker) — **verified/закрыт**: AC-07 PASS (GET 200/POST 201 через gateway, специфичный маршрут выигрывает, CORS нет); AC-02/04/05 подтверждены; AC-01/03/06 без регресса. OBS-001 (minor) — информационное.
 - Вопросы: нет (Q-TEST-01 закрыт DEC-009). Окружение очищено (процессы остановлены, data/ и временные файлы удалены).
+
+## 2026-12-03T14:05:00Z — DELIVERY (round-02)
+- Роль: manager. Статус: DONE, вердикт: ACCEPTED_BY_USER.
+- Файлы: 04-delivery/round-02/delivery-report.md, step.json.
+- Пользователь принял задачу без замечаний (итерация 1/1). DEC-010.
+- Ограничения: список без пагинации (ADR-001); инстансы вне scope; UI-сценарии контрактно+сборка.
+
+## 2026-12-03T14:10:00Z — ACCEPTANCE — DONE
+- Роль: manager. Статус: DONE, вердикт: ACCEPTED.
+- Файлы: 05-acceptance/checklist.md, decision.md, step.json.
+- Чек-лист закрыт (7/7 AC, review APPROVED, тест PASS, DEF-001 закрыт, сборка зелёная, APPROVED_BY_USER, ACCEPTED_BY_USER; окружение очищено).
+- Задача завершена: ACCEPTANCE → DONE.

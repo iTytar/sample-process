@@ -1,0 +1,20 @@
+{
+  "task_id": "TASK-007",
+  "step": "05-acceptance",
+  "round": 2,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "ACCEPTED",
+  "inputs": [
+    "04-delivery/round-02/delivery-report.md",
+    "01-architecture/review.md",
+    "03-testing/round-02/test-report.md"
+  ],
+  "outputs": [
+    "05-acceptance/checklist.md",
+    "05-acceptance/decision.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-03T14:05:00Z",
+  "finished_at": "2026-12-03T14:10:00Z"
+}
