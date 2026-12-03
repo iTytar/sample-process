@@ -1,0 +1,25 @@
+{
+  "task_id": "TASK-006",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": 1,
+  "role": "frontend",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "date": "2026-12-03",
+  "closed_tasks": ["T-01", "T-02", "T-03", "T-04", "T-05", "T-06", "T-07"],
+  "files_changed": [
+    "process-ui/frontend/src/components/Modal.tsx",
+    "process-ui/frontend/src/components/TaskCreateForm.tsx",
+    "process-ui/frontend/src/components/StateChangeControl.tsx",
+    "process-ui/frontend/src/components/TaskListView.tsx",
+    "process-ui/frontend/src/App.tsx",
+    "process-ui/frontend/src/styles.css"
+  ],
+  "commands": [
+    { "cmd": "npm ci", "result": "ok" },
+    { "cmd": "npm run build", "result": "ok" },
+    { "cmd": "npx tsc --noEmit", "result": "ok" }
+  ],
+  "open_questions": [],
+  "notes": "Контракт API и типы (api/tasksApi.ts, types/task.ts) не изменены (ADR-003); package.json/vite.config.ts/pom.xml без изменений; новых зависимостей нет. Backend-контракт не менялся — отсутствие регресса backend *IT подтверждается тестировщиком (./mvnw -B verify). Фронтенд-юнит-тестов нет (вне scope)."
+}

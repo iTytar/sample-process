@@ -17,3 +17,10 @@
 - Роль: manager. Статус: DONE, вердикт: APPROVED_BY_USER.
 - Файлы: 01-architecture/approval.md; DEC-004 в 00-intake/decisions.md.
 - Пользователь согласовал дизайн (итерация 1/3) без замечаний → переход к FRONTEND_DEVELOPMENT.
+
+## 2026-12-03T10:00:00Z — FRONTEND_DEVELOPMENT (round-01)
+- Роль: frontend. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- Убрано: старый встроенный TaskCreateForm из верха и под-табличный блок «Сменить состояние».
+- Файлы: components/Modal.tsx (новый), StateChangeControl.tsx (инлайн-редактор ячейки), TaskCreateForm.tsx (onCancel), TaskListView.tsx (иконка+редактор в ячейке, onStateChanged), App.tsx, styles.css.
+- Команды: npm ci OK, npm run build OK, npx tsc --noEmit OK.
+- Вопросы: нет. Контракт API/типы/backend/pom/package.json не менялись (ADR-003). Регресс backend *IT — зона тестировщика.
