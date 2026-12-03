@@ -24,3 +24,9 @@
 - Файлы: components/Modal.tsx (новый), StateChangeControl.tsx (инлайн-редактор ячейки), TaskCreateForm.tsx (onCancel), TaskListView.tsx (иконка+редактор в ячейке, onStateChanged), App.tsx, styles.css.
 - Команды: npm ci OK, npm run build OK, npx tsc --noEmit OK.
 - Вопросы: нет. Контракт API/типы/backend/pom/package.json не менялись (ADR-003). Регресс backend *IT — зона тестировщика.
+
+## 2026-12-03T10:20:00Z — ARCHITECTURE_REVIEW (round-01)
+- Роль: architect. Статус: DONE, вердикт: APPROVED.
+- Файлы: 01-architecture/review.md; questions-to-manager.md (Q-ARCH-01).
+- Violations: минорное отклонение от design.md §4.4 — отмена инлайн-редактора через кнопку «Отмена» (не «иконка/клик вне»), не влияет на AC.
+- Вопрос: Q-ARCH-01 → DEC-005 (принять кнопку «Отмена», вариант A). Verdict review.md = APPROVED; step.json (01) не перезаписывался.
