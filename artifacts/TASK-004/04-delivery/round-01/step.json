@@ -1,0 +1,21 @@
+{
+  "task_id": "TASK-004",
+  "step": "04-delivery",
+  "round": 1,
+  "role": "manager",
+  "status": "DELIVERY",
+  "verdict": "pending_user_acceptance",
+  "inputs": [
+    "03-testing/round-01/test-report.md",
+    "01-architecture/review.md",
+    "00-intake/requirements.md",
+    "00-intake/decisions.md"
+  ],
+  "outputs": [
+    "04-delivery/round-01/delivery-report.md"
+  ],
+  "ac_confirmed": "AC-01..AC-05 (5/5)",
+  "defects_open": 0,
+  "started_at": "2026-12-03T12:50:00Z",
+  "finished_at": "2026-12-03T12:55:00Z"
+}
