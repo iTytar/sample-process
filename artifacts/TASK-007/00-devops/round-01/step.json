@@ -1,0 +1,26 @@
+{
+  "task": "TASK-007",
+  "step": "DEV_OPS",
+  "round": 1,
+  "purpose": "Доработка: устранение DEF-001 (часть 2) — боевой маршрут в gateway-routes.yml",
+  "verdict": "READY",
+  "files_changed": [
+    "gateway-routes.yml"
+  ],
+  "routes_final": [
+    {
+      "id": "process-engine-processes",
+      "order": -1,
+      "uri": "http://process-engine:8082",
+      "predicates": ["Path=/api/v1/processes/**"]
+    },
+    {
+      "id": "process-model-api",
+      "uri": "http://process-model:8081",
+      "predicates": ["Path=/api/v1/**"]
+    }
+  ],
+  "yaml_valid": true,
+  "questions_to_manager": [],
+  "notes": "Часть 1 (префикс spring.cloud.gateway.server.webflux.routes в application.yml) — зона разработчика, не затрагивалась."
+}

@@ -1,0 +1,40 @@
+{
+  "task_id": "TASK-007",
+  "step": "02-development",
+  "round": 2,
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "reason": "DEF-001 (REWORK), часть 1 решения DEC-009 — исправление standalone-конфигурации маршрутов process-gateway",
+  "inputs": [
+    "00-intake/decisions.md (DEC-009, DEC-010)",
+    "01-architecture/design.md (section 7.1)",
+    "01-architecture/adr/ADR-003",
+    "03-testing/round-01/defects.md (DEF-001)",
+    "process-gateway/src/main/resources/application.yml",
+    "gateway-routes.yml (консистентность префикса, только чтение)"
+  ],
+  "outputs": [
+    "02-development/round-02/plan.md",
+    "02-development/round-02/changes.md",
+    "02-development/round-02/self-check.md",
+    "02-development/round-02/questions-to-manager.md",
+    "02-development/round-02/step.json",
+    "process-gateway/src/main/resources/application.yml"
+  ],
+  "deleted": [],
+  "tasks_done": ["DEF-001 (часть 1)"],
+  "in_scope": ["T-09 (config)"],
+  "not_in_scope": ["часть 2 DEC-009 (боевой маршрут в gateway-routes.yml — зона devops)"],
+  "build": {
+    "gateway_verify": "BUILD SUCCESS",
+    "gateway_it_tests": 2,
+    "failures": 0,
+    "errors": 0
+  },
+  "open_questions": 0,
+  "open_question_ids": [],
+  "resolved_questions": [],
+  "started_at": "2026-12-03T19:30:00Z",
+  "finished_at": "2026-12-03T19:33:00Z"
+}

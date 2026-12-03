@@ -1,0 +1,7 @@
+# Изменения: TASK-007, 02-development, раунд 02 (REWORK, DEF-001)
+
+| Файл | Что изменено | Зачем | Задача/дефект |
+|---|---|---|---|
+| `process-gateway/src/main/resources/application.yml` | Префикс маршрутов заменён `spring.cloud.gateway.routes` → `spring.cloud.gateway.server.webflux.routes`; вложенность `server:`/`webflux:` добавлена, маршруты переодифицированы на новый уровень. Оба маршрута сохранены: `process-engine-processes` (`order: -1`, `Path=/api/v1/processes/**` → `http://localhost:8082`) **до** `process-model-api` (`Path=/api/v1/**` → `http://localhost:8081`). Порты `server`/`management` не тронуты | DEF-001 под префиксом `spring.cloud.gateway.routes` при standalone-запуске список маршрутов пуст (GateWayProperties видит пустой `routes`), маршруты `process-engine-processes` и `process-model-api` не регистрируются → 404 по `GET`/`POST /api/v1/processes` (AC-07). Актуальный префикс для Spring Cloud Gateway 2026 / Boot 4.2 — `spring.cloud.gateway.server.webflux.routes` (DEC-010, консистентно с корневым `gateway-routes.yml`). Порядок и значения — по design §7.1 / ADR-003 (специфичный маршрут первым, явный `order: -1`) | DEF-001 (DEC-009); T-09 (config) |
+
+> Примечание: номер раунда — 02, причина `DEF-001_REWORK`. В этом раунде правится только standalone-конфигурация `application.yml` (часть 1 решения DEC-009). Боевой compose-маршрут `process-engine-processes` в `gateway-routes.yml` — в зоне devops (часть 2) и не изменялся.

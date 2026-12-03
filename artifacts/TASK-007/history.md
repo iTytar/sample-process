@@ -50,3 +50,12 @@
 - Вопрос: Q-TEST-01 → DEC-009 (вариант A: исправить префикс application.yml + добавить маршрут в gateway-routes.yml).
 - Покрытие AC: 3/7 подтверждено (AC-01, AC-03, AC-06); AC-02/04/05 — IT (перепроверка после fix); AC-07 — FAIL.
 - Комментарий: цикл FAIL → DEVELOPMENT (round-02, DEF-001).
+
+## 2026-12-03T13:20:00Z — 02-development (round-02, DEF-001 часть 1)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- Файл: process-gateway/src/main/resources/application.yml — префикс `spring.cloud.gateway.routes` → `spring.cloud.gateway.server.webflux.routes` (DEC-010); оба маршрута сохранены в нужном порядке (process-engine-processes order -1 → 8082 до process-model-api → 8081).
+- Команда: ./mvnw -B -pl process-gateway verify — BUILD SUCCESS (2 теста).
+
+## 2026-12-03T13:20:00Z — DEV_OPS (round-02, DEF-001 часть 2)
+- Роль: devops. Статус: DONE, verdict: READY.
+- Файл: gateway-routes.yml — добавлен маршрут process-engine-processes (order -1, /api/v1/processes/** → http://process-engine:8082) перед process-model-api (→ 8081). YAML валиден. Контракт маршрутов боевого compose-стенда закрыт.
