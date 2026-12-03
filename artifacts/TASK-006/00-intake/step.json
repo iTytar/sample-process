@@ -1,0 +1,27 @@
+{
+  "task_id": "TASK-006",
+  "step": "00-intake",
+  "round": 1,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "READY_FOR_ARCHITECTURE",
+  "inputs": [
+    "AGENTS.md",
+    "skill:project-rules",
+    "skill:project-rules/references/stacks/java-spring.md",
+    "artifacts/TASK-004/01-architecture/design.md",
+    "process-ui/frontend/src/App.tsx",
+    "process-ui/frontend/src/components/*.tsx",
+    "process-ui/frontend/src/api/tasksApi.ts",
+    "process-ui/frontend/src/types/task.ts",
+    "git log", "git status"
+  ],
+  "outputs": [
+    "00-intake/requirements.md",
+    "00-intake/questions.md",
+    "00-intake/decisions.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-03T09:25:41Z",
+  "finished_at": "2026-12-03T09:30:00Z"
+}
