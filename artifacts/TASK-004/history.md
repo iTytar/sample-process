@@ -28,3 +28,13 @@
   process-engine вне scope (DEC-008)
 - Комментарий: архитектура согласована пользователем (итерация 1/3). Далее — DEVELOPMENT.
 
+## 2026-12-03T12:01:00Z — 02-development round-01
+- Роль: developer
+- Статус: DONE, вердикт: READY_FOR_REVIEW
+- Файлы: 02-development/round-01/{plan,changes,self-check,questions-to-manager,step}.md|json
+- Вопросы: Q-DEV-01 (неблокирующий) → DEC-009 (принять, результат корректен)
+- Комментарий: T-01..T-06 закрыты. `./mvnw -B verify` — BUILD SUCCESS (reactor 5 модулей),
+  unit 29 (18 TaskServiceTest), фронтенд-сборка (npm ci + vite build) → static (AC-02),
+  маршрут gateway добавлен (config), скелет process-ui удалён. Далее — ARCHITECTURE_REVIEW.
+
+
