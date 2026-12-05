@@ -83,3 +83,8 @@
 - Команды: `./mvnw -B verify` — BUILD SUCCESS (ui SUCCESS, gateway SUCCESS unit 1+IT 2, model SUCCESS unit 47+IT 41, engine SUCCESS unit 51+IT 15).
 - DEF-001 verified/closed (boxed Boolean, DEC-009): createTaskReturns201WithLocationAndSystemFields → 201 (было 400); 0 вхождений 'Cannot map null into boolean' и 'expected 201 but was 400'.
 - AC-03/04 без регресса: ProcessStartWithTaskIdIT 3/3, ProcessLifecycleEventsIT 1/1, TaskEventConsumerIT 3/3. Новых blocker/major нет. Q-TEST-01 перенесён (не блокирует). Окружение очищено (предсуществующие root-процессы 8051/8054 — вне зоны).
+
+## 2026-12-05T14:00:00Z — DELIVERY (round-03-3) — замечание пользователя #2 → DEC-010
+- Роль: manager. Вердикт: замечание пользователя → DELIVERY_REWORK (cycle round-04).
+- Замечания: (1) после запуска процесса состояние задачи не меняется — нужно исправить по событиям + добавить переходное состояние «НЕ ОПРЕДЕЛЕНО» (после «Старт» и между событиями); (2) исключить повторный запуск процесса по задаче; (3) добавить колонку «процесс» (processInstanceId + processKey, при null — '-') в UI.
+- DEC-010. AC-08/09/10 добавлены. max_rounds увеличен до 4. Направлено архитектору на ревизию дизайна (revision 2).
