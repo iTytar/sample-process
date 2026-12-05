@@ -1,0 +1,22 @@
+{
+  "taskId": "TASK-008",
+  "step": "01-architecture",
+  "round": "01",
+  "revision": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "READY_FOR_DEVELOPMENT",
+  "artifacts": [
+    "01-architecture/design.md",
+    "01-architecture/adr/ADR-001-start-process-business-key.md",
+    "01-architecture/adr/ADR-002-businesskey-correlation.md",
+    "01-architecture/adr/ADR-003-process-completion.md",
+    "01-architecture/adr/ADR-004-kafka-consumer.md",
+    "01-architecture/adr/ADR-005-event-to-state-mapping.md",
+    "01-architecture/adr/ADR-006-ui-launch-icon.md",
+    "01-architecture/tasks.md",
+    "01-architecture/questions-to-manager.md"
+  ],
+  "openQuestions": ["Q-ARCH-01", "Q-ARCH-02", "Q-ARCH-03"],
+  "notes": "Дизайн покрывает FR-01..07, NFR-01..06 и AC-01..07. Все значимые решения закреплены ADR-001..006 (Proposed — на подтверждение пользователем на шаге ARCHITECTURE_APPROVAL). Открытые вопросы Q-ARCH-01..03 — уточнение меток состояния, события завершения процесса и литерала специфики UI; рекомендованные варианты приняты в дизайне по умолчанию."
+}
