@@ -153,3 +153,116 @@ AC-06 (`./mvnw -B verify`).
   DB-уникального индекса `(task_id, sourceEventId)` (ADR-004 §6.1); литерал
   `'СОЗДАНА'` в UI (DEC-007, известное ограничение). Оба — зафиксированы в дизайне,
   не являются нарушениями ревью.
+
+---
+
+# Review: TASK-008 — ARCHITECTURE_REVIEW, round-02 (DELIVERY_REWORK, DEC-008)
+
+- Роль: architect
+- Раунд: 02
+- Причина цикла: `DELIVERY_REWORK` (замечание пользователя на сдаче, DEC-008)
+- Вердикт: **APPROVED**
+- Дата: 2026-12-05
+- Проверяемая база round-02: `00-intake/decisions.md` DEC-008 (и DEC-005),
+  `01-architecture/adr/ADR-006-ui-launch-icon.md`, `02-development/round-02/changes.md`,
+  `02-frontend/round-02/changes.md`; роль архитектора — сверка реализации с решением
+  DEC-008 и отсутствие регресса AC-01/AC-05.
+- Основание замечания: пользователь на сдаче TASK-008 просил убрать хардкод
+  `'СОЗДАНА'` из UI и перенести источник признака «запускаемости» в модель
+  (DEC-008). Ранее (round-01) литерал был зафиксирован как известное ограничение
+  (DEC-007) — DEC-008 пересматривает это решение.
+
+> Примечание к ревизии: ниже зафиксирован только итог round-02. Выводы и вердикт
+> round-01 (APPROVED) сохранены выше без изменений.
+
+## 1. Что проверено (round-02)
+
+Сверка с DEC-008: признак `launchable` вычисляется в process-model из
+`process-model.task.initial-state` (конфигурируемо, DEC-005) и отдаётся в контракте
+DTO задачи; UI показывает иконку «Запуск» по `task.launchable`, литерал `'СОЗДАНА'`
+из кода UI удалён.
+
+### 1.1 process-model (DEC-008, backend-часть)
+
+| Пункт | Ожидание | Факт | Оценка |
+|---|---|---|---|
+| `dto/Task` содержит `launchable: boolean` | record-компонент, сериализуется как `launchable` | `dto/Task.java:40` — последний компонент `boolean launchable` (record → Jackson сериализует как `launchable`) | ✅ |
+| `launchable` не входит в POST тело | `fromDto` игнорирует; `launchable` в сущность не переносится (асимметрия как `id`/`createdAt`, §7.2) | `domain/Task.java:106-112` — `fromDto` читает `id/name/urgency/assignee/createdAt`, **не** `dto.launchable()`; покрыто тестом `fromDtoIgnoresLaunchable` | ✅ |
+| `domain/Task.toDto` | принимает `launchable` аргументом (внешне вычисляемое) | `domain/Task.java:93-96` — `toDto(boolean launchable)` | ✅ |
+| `TaskService.createTask` → `launchable=true` | новая задача в начальном состоянии | `TaskService.java:66` — `return saved.toDto(true)` | ✅ |
+| `TaskService.getTask` — по текущему состоянию | `launchable` из текущего (max seq) состояния | `TaskService.java:74` — `task.toDto(isLaunchable(currentStateOf(task).getState()))` | ✅ |
+| `TaskService.listTasks` — по текущему состоянию, без N+1 | `launchable` по каждому ряду; без N+1 | `TaskService.java:150-162` — единый `findLatestByTaskIdIn(ids)` (один запрос на страницу), `t.toDto(isLaunchable(st.getState()))`; `st==null` → `IllegalStateException` (инвариант) | ✅ |
+| `isLaunchable` | `currentState == initial-state` из конфигурации | `TaskService.java:173-176` — `currentState != null && currentState.equals(properties.getTask().getInitialState())` | ✅ |
+| Источник `initial-state` | `process-model.task.initial-state`, конфигурируемо (DEC-005) | `TaskProperties.java:37` — `initialState = "СОЗДАНА"` (default), сеттер/геттер; `getInitialState()` используется в `isLaunchable`/`createTask` | ✅ |
+| Unit-тесты на новую логику | create/get/list + DTO | `TaskServiceTest` (`createTaskSavesTaskWithSystemCreatedAtAndInitialRecordSeqOne` → `launchable()==true`, `getTaskReturnsDtoWhenFound` → `launchable()==true`, `listTasksUsesPagingSortAndOneStateLookup` → «В РАБОТЕ»==false / «СОЗДАНА»==true, `listTasksEmptyPageSkipsStateLookup` — без N+1), `TaskDtoTest` (`toDtoCarriesLaunchableAsPassed`, `fromDtoIgnoresLaunchable`), `TaskStateDtoTest` (`detachedTask` с `launchable`), `TaskEventServiceTest` (`task()` с `launchable`) | ✅ |
+
+### 1.2 process-ui/frontend (DEC-008, UI-часть)
+
+| Пункт | Ожидание | Факт | Оценка |
+|---|---|---|---|
+| `types/task.ts` — `launchable: boolean` | признак в контракте | `types/task.ts:15` — `launchable: boolean` с doc-комментарием (DEC-008/DEC-005) | ✅ |
+| `LaunchControl` — иконка по `launchable` | ▶ рендерится при `launchable === true`; литерал/константа удалены | `LaunchControl.tsx:26` — `{launchable ? (<button …>▶</button>) : null}`; константа `TASK_STATE_CREATED` и сравнение `currentState === 'СОЗДАНА'` **удалены** | ✅ |
+| Литерал `'СОЗДАНА'` убран из исполняемого кода | нет сравнения с литералом | grep по `src/` — единственное вхождение `'СОЗДАНА'` в **doc-комментарии** `LaunchControl.tsx:8` (пояснение), в исполняемом коде отсутствует | ✅ |
+| `TaskListView` передаёт `entry.task.launchable` | проп `launchable` | `TaskListView.tsx:43` — `launchable={entry.task.launchable}` | ✅ |
+| `tasksApi.ts` не сломан | контракт задач сохранён | `tasksApi.ts` — пути относительные, `changeState`/`ApiError`/`parseResponse` без изменений | ✅ |
+| `StateChangeControl` не вернулся | удалён (round-01) и не reintroduce | файл `StateChangeControl.tsx` отсутствует; grep — нет импортов/вхождений; `changeState` не вызывается ни в одном `.tsx` | ✅ |
+| AC-01 | иконка только для запускаемых | условие теперь из модели (`launchable`), а не из литерала | ✅ |
+| AC-05 — нет регресса разделов | создание/пагинация/разделы TASK-007 сохранены | `TaskListView` (таблица+пагинация), `App.tsx`, `LaunchProcessModal`, список процессов — без изменений в round-02; `changeState` как API остаётся для обратной совместимости (NFR-05), из UI не используется | ✅ |
+
+## 2. Критерии приёмки / DEC-008 — подтверждение
+
+| AC | Статус | Примечание (round-02) |
+|---|---|---|
+| AC-01 | ✅ | Источник признака — `task.launchable` из контракта process-model; литерал `'СОЗДАНА'` из кода UI удалён. Иконка показывается строго по `launchable`. |
+| AC-05 | ✅ | Ручная смена статуса из UI по-прежнему отсутствует (`StateChangeControl` удалён, `changeState` не вызывается из `.tsx`); разделы/пагинация/создание не регрессированы. |
+
+## 3. Нарушения (violations, round-02)
+
+**Критичных нарушений не обнаружено.** Реализация соответствует DEC-008 (и опирается
+на DEC-005) по всем проверенным пунктам — backend (process-model) и UI (process-ui).
+Формальных дефектов (файл+строка), требующих REWORK, — нет.
+
+### Минорные наблюдения (не блокируют, REWORK не требуется)
+
+1. `LaunchControl.tsx:8` — `'СОЗДАНА'` остаётся в doc-комментарии (пояснение, а не
+   сравнение/рендер). Исполняемый код от литерала избавлен; на поведение не влияет.
+   Влияния на AC-01 нет — только косметика.
+2. `tasksApi.ts:34` — `changeState` остаётся экспортированным, но больше не
+   вызывается ни одним компонентом (мёртвый код API-обёртки). Сохранён намеренно
+   (обратная совместимость NFR-05: эндпоинт `PUT /tasks/{id}/state` остаётся в
+   backend). Не регресс; кандидат на удаление в будущем при согласовании — вне
+   scope DEC-008.
+3. Известная контрактная зависимость (отмечена в `self-check.md` фронтенда):
+   пока process-model не отдаёт `launchable`, UI при чтении получит `undefined` и
+   иконка будет скрыта. Обе части реализованы в этом же цикле (developer+frontend),
+   поэтому для сквозного e2e требуется согласованный выпуск `process-model` +
+   `process-ui`. Это **не нарушение ревью** — зона тестировщика при AC-03/AC-04/AC-06.
+
+## 4. Вердикт (round-02)
+
+**APPROVED.**
+
+Реализация round-02 корректно закрывает замечание пользователя (DEC-008): признак
+`launchable` полностью перенесён в модель (process-model), вычисляется из
+`process-model.task.initial-state` (конфигурируемо, DEC-005) и отдаётся в контракте
+DTO задачи; UI отображает иконку «Запуск» по `task.launchable`, хардкод-литерал
+`'СОЗДАНА'` из исполняемого кода UI удалён; `StateChangeControl` не
+вернулся; `tasksApi` и разбивка AC-01/AC-05 не регрессированы. Прошлые выводы
+round-01 (APPROVED) сохранены.
+
+Передача в TESTING возможна. Рекомендация тестировщику: в сквозном e2e (AC-03/
+AC-04/AC-06) учесть, что `launchable` заполняется только при согласованном выпуске
+process-model + process-ui; подтвердить AC-01 (иконка только для запускаемых).
+
+## 5. Открытые вопросы (round-02)
+
+`Q-ARCH-*` — нет. `Q-DEV-02` (зафиксирован разработчиком) — это разделение зон
+(передача `launchable` в `LaunchControl` — зона frontend), закрыт фактической
+реализацией frontend в round-02. Новых вопросов архитектору не требуется.
+
+## 6. Риски (round-02)
+
+- Контрактная зависимость «process-model ↔ process-ui» при сквозном e2e (см. §3.3):
+  управляется согласованным выпуском; в рамках ревью — не нарушение.
+- Никаких новых рисков архитектуры DEC-008 не добавляет; дедупликация (ADR-004)
+  и обратная совместимость контракта задач (NFR-05) — без изменений от round-01.

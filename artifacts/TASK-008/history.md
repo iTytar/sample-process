@@ -58,3 +58,9 @@
 - process-model: dto.Task.launchable (boolean), service/TaskService — isLaunchable(currentState)=currentState==initial-state, createTask→true; маппинг инкрементирован (record 6 args); unit обновлены. `./mvnw -B -pl process-model -am test` — BUILD SUCCESS (46).
 - process-ui: types/task.launchable, LaunchControl — показ иконки по `launchable` (удалён литерал 'СОЗДАНА'/TASK_STATE_CREATED), TaskListView передаёт entry.task.launchable. tsc 0 ошибок, npm run build — SUCCESS.
 - Q-DEV-02 снят (frontend завершился позже — поле фактически передаётся). Согласованность подтверждена.
+
+## 2026-12-05T12:20:00Z — ARCHITECTURE_REVIEW (round-02, DEC-008)
+- Роль: architect. Статус: DONE, вердикт: APPROVED.
+- Файл: 01-architecture/review.md (секция round-02, выводы round-01 сохранены).
+- Проверено: dto.Task.launchable, fromDto не переносит (асимметрия), createTask→true, getTask/listTasks по тек. состоянию, isLaunchable=currentState==initialState, listTasks без N+1; UI LaunchControl по launchable, литерал удалён, TaskListView передаёт launchable, tasksApi цел.
+- Violations: нет критичных; минор — 'СОЗДАНА' в doc-комментарии, неиспользуемый changeState. Q-DEV-02 закрыт. Передача на TESTING.
