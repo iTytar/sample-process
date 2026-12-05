@@ -1,0 +1,38 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 2,
+  "role": "tester",
+  "reason": "DELIVERY_REWORK (DEC-008)",
+  "status": "DONE",
+  "verdict": "FAIL",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "01-architecture/design.md",
+    "01-architecture/review.md",
+    "02-development/round-02/changes.md",
+    "02-frontend/round-02/changes.md",
+    "03-testing/round-01/test-report.md"
+  ],
+  "outputs": [
+    "03-testing/round-02/test-plan.md",
+    "03-testing/round-02/test-report.md",
+    "03-testing/round-02/defects.md",
+    "03-testing/round-02/questions-to-manager.md",
+    "process-model/src/test/java/net/tyt/process/model/TaskApiIT.java",
+    "process-model/src/test/java/net/tyt/process/model/TaskListIT.java"
+  ],
+  "defects": [
+    {
+      "id": "DEF-001",
+      "severity": "blocker",
+      "criterion": "NFR-05, AC-05, AC-06",
+      "summary": "process-model: POST /api/v1/tasks без поля launchable возвращает 400 (Cannot map null into type boolean) — примитивный boolean launchable в DTO ломает создание задачи",
+      "status": "open"
+    }
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-05T17:15:00Z",
+  "finished_at": "2026-12-05T17:25:00Z"
+}

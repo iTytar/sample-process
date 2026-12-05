@@ -64,3 +64,9 @@
 - Файл: 01-architecture/review.md (секция round-02, выводы round-01 сохранены).
 - Проверено: dto.Task.launchable, fromDto не переносит (асимметрия), createTask→true, getTask/listTasks по тек. состоянию, isLaunchable=currentState==initialState, listTasks без N+1; UI LaunchControl по launchable, литерал удалён, TaskListView передаёт launchable, tasksApi цел.
 - Violations: нет критичных; минор — 'СОЗДАНА' в doc-комментарии, неиспользуемый changeState. Q-DEV-02 закрыт. Передача на TESTING.
+
+## 2026-12-05T12:40:00Z — 03-testing (round-02) — FAIL (DEF-001)
+- Роль: tester. Статус: DONE, вердикт: FAIL (открыт blocker DEF-001).
+- Файлы: 03-testing/round-02/{test-plan,test-report,defects,questions-to-manager,step}; добавил TaskApiIT 3 теста на launchable + TaskListIT (listEntriesCarryLaunchableByCurrentState).
+- DEF-001 (blocker): `POST /api/v1/tasks` без поля launchable → 400 `Cannot map 'null' into type 'boolean'`. Причина: record DTO Task — примитивный boolean launchable; Jackson 3 при отсутствии поля падает на null→boolean (FAIL_ON_NULL_FOR_PRIMITIVES). Регресс контракта (NFR-05), создание задач (AC-05), verify (AC-06).
+- Команды: ./mvnw -B verify — BUILD FAILURE (process-model FAILURE: unit 46/46, IT 25 failures из-за DEF-001; engine SKIPPED). Рекомендация → boxed Boolean (направлено DEC-009). Цикл FAIL → DEVELOPMENT (round-03).
