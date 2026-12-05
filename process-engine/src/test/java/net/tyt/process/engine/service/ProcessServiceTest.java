@@ -3,6 +3,7 @@ package net.tyt.process.engine.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,6 +11,8 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import net.tyt.process.engine.dto.ProcessDefinition;
 import net.tyt.process.engine.exception.InvalidBpmnException;
@@ -67,24 +70,59 @@ class ProcessServiceTest {
         when(processInstance.getProcessInstanceId()).thenReturn(PI_ID);
         when(runtimeService.startProcessInstanceByKey(PROCESS_KEY)).thenReturn(processInstance);
 
-        String result = processService.startProcess(PROCESS_KEY);
+        String result = processService.startProcess(PROCESS_KEY, null);
 
         assertThat(result).isEqualTo(PI_ID);
     }
 
     @Test
+    void startProcessWithTaskIdUsesBusinessKeyAndVariable() {
+        // TASK-008/ADR-001/DEC-002: при taskId != null — startProcessInstanceByKey(key,
+        // businessKey, {taskId}), где businessKey = переменная taskId = id задачи.
+        UUID taskId = UUID.randomUUID();
+        stubDeployed(true);
+        ProcessInstance processInstance = org.mockito.Mockito.mock(ProcessInstance.class);
+        when(processInstance.getProcessInstanceId()).thenReturn(PI_ID);
+        when(runtimeService.startProcessInstanceByKey(
+                eq(PROCESS_KEY), eq(taskId.toString()), anyMap()))
+                .thenReturn(processInstance);
+
+        String result = processService.startProcess(PROCESS_KEY, taskId);
+
+        assertThat(result).isEqualTo(PI_ID);
+        verify(runtimeService).startProcessInstanceByKey(
+                PROCESS_KEY, taskId.toString(), Map.of("taskId", taskId.toString()));
+    }
+
+    @Test
+    void startProcessWithoutTaskIdUsesLegacyCall() {
+        // TASK-008 обратная совместимость (NFR-05): taskId == null → прежнее поведение,
+        // перегрузка startProcessInstanceByKey(key) БЕЗ businessKey/переменных.
+        UUID taskId = null;
+        stubDeployed(true);
+        ProcessInstance processInstance = org.mockito.Mockito.mock(ProcessInstance.class);
+        when(processInstance.getProcessInstanceId()).thenReturn(PI_ID);
+        when(runtimeService.startProcessInstanceByKey(PROCESS_KEY)).thenReturn(processInstance);
+
+        String result = processService.startProcess(PROCESS_KEY, taskId);
+
+        assertThat(result).isEqualTo(PI_ID);
+        verify(runtimeService).startProcessInstanceByKey(PROCESS_KEY);
+    }
+
+    @Test
     void startProcessThrowsWhenProcessKeyBlank() {
-        assertThatThrownBy(() -> processService.startProcess("   "))
+        assertThatThrownBy(() -> processService.startProcess("   ", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("processKey");
-        assertThatThrownBy(() -> processService.startProcess(null))
+        assertThatThrownBy(() -> processService.startProcess(null, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void startProcessThrowsProcessNotFoundWhenNotDeployed() {
         stubDeployed(false);
-        assertThatThrownBy(() -> processService.startProcess(PROCESS_KEY))
+        assertThatThrownBy(() -> processService.startProcess(PROCESS_KEY, null))
                 .isInstanceOf(ProcessNotFoundException.class)
                 .hasMessage("Процесс не найден: " + PROCESS_KEY);
     }
@@ -98,7 +136,7 @@ class ProcessServiceTest {
         when(runtimeService.startProcessInstanceByKey(PROCESS_KEY))
                 .thenThrow(new ProcessEngineException("engine failure"));
 
-        assertThatThrownBy(() -> processService.startProcess(PROCESS_KEY))
+        assertThatThrownBy(() -> processService.startProcess(PROCESS_KEY, null))
                 .isInstanceOf(ProcessEngineException.class)
                 .hasMessage("engine failure");
     }

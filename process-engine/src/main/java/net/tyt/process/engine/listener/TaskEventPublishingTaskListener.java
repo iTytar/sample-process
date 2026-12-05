@@ -51,12 +51,15 @@ public class TaskEventPublishingTaskListener implements TaskListener {
         }
         // task-уровень: taskId = delegateTask.getId() — ресурс Camunda Task существует
         // (create/complete), поэтому идентификатор гарантированно не-null (DEC-018).
+        // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id доменной задачи);
+        // для процессов, запущенных без задачи, — null.
         TaskEventPayload payload = new TaskEventPayload(
                 delegateTask.getProcessInstanceId(),
                 delegateTask.getId(),
                 delegateTask.getTaskDefinitionKey(),
                 event,
-                Instant.now());
+                Instant.now(),
+                (String) delegateTask.getVariable("taskId"));
         publisher.publish(event, payload);
     }
 }

@@ -49,12 +49,15 @@ public class TaskEventPublishingListener implements ExecutionListener {
         // node-уровень: taskId = null всегда (событие описывает переход узла, а не ресурс
         // Camunda Task; на «входе» узла задача ещё не создана, для service — нет вовсе,
         // на «выходе» уже снята — Q-DEV-02). Корреляция — pi+taskDefinitionKey.
+        // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id доменной задачи);
+        // для процессов, запущенных без задачи, — null.
         TaskEventPayload payload = new TaskEventPayload(
                 execution.getProcessInstanceId(),
                 null,
                 execution.getCurrentActivityId(),
                 event,
-                Instant.now());
+                Instant.now(),
+                (String) execution.getVariable("taskId"));
         publisher.publish(event, payload);
     }
 }

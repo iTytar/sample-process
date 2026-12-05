@@ -50,6 +50,15 @@ public class TaskState {
     @Column(name = "seq", nullable = false)
     private Long seq;
 
+    /**
+     * Идентификатор события движка (CloudEvent {@code id}), породившего запись
+     * состояния — дедупликация при повторной доставке (ADR-004, TASK-008).
+     * {@code null} для записей, созданных не из события движка (создание/ручная
+     * смена). В DTO не выводится (контракт задач без изменений, NFR-05).
+     */
+    @Column(name = "source_event_id", length = 64)
+    private String sourceEventId;
+
     /** Для JPA. */
     protected TaskState() {
     }
@@ -64,11 +73,27 @@ public class TaskState {
      * @param seq       порядковый номер на задачу (ADR-006)
      */
     public TaskState(Task task, String state, Instant startedAt, Long seq) {
+        this(task, state, startedAt, seq, null);
+    }
+
+    /**
+     * Создаёт запись состояния с системным id и идентификатором события
+     * (ADR-004, TASK-008): используется при применении события движка.
+     *
+     * @param task          задача-владелец (FK, обязательная)
+     * @param state         состояние — открытое множество строк, 1..100 (DEC-005)
+     * @param startedAt     время наступления события (система, из {@code Clock})
+     * @param seq           порядковый номер на задачу (ADR-006)
+     * @param sourceEventId id CloudEvents-события, породившего запись (nullable)
+     */
+    public TaskState(Task task, String state, Instant startedAt, Long seq,
+                     String sourceEventId) {
         this.id = UUID.randomUUID();
         this.task = task;
         this.state = state;
         this.startedAt = startedAt;
         this.seq = seq;
+        this.sourceEventId = sourceEventId;
     }
 
     public UUID getId() {
@@ -89,6 +114,10 @@ public class TaskState {
 
     public Long getSeq() {
         return seq;
+    }
+
+    public String getSourceEventId() {
+        return sourceEventId;
     }
 
     /**

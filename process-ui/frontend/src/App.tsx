@@ -7,6 +7,7 @@ import TaskListView from './components/TaskListView';
 import TaskCreateForm from './components/TaskCreateForm';
 import ProcessListView from './components/ProcessListView';
 import ProcessCreateModal from './components/ProcessCreateModal';
+import LaunchProcessModal from './components/LaunchProcessModal';
 import Sidebar from './components/Sidebar';
 import Modal from './components/Modal';
 
@@ -14,9 +15,10 @@ const PAGE_SIZE = 20;
 
 /** Корневой компонент (design.md §9.1, ADR-004): постоянное боковое меню
  *  «Задачи / Процессы» (Sidebar) + условный контент. Раздел «Задачи» — это
- *  существующая функциональность TASK-006 (список, модал создания, инлайн-смена
- *  состояния) — **без изменений по существу** (FR-02). Раздел «Процессы» —
- *  ProcessListView + модал деплоя BPMN. Данные — через gateway (same-origin). */
+ *  существующая функциональность TASK-006 (список, модал создания) + иконка
+ *  «Запуск»/модал запуска процесса (ADR-006, TASK-008) — ручная смена статуса
+ *  удалена (FR-05, DEC-004). Раздел «Процессы» — ProcessListView + модал
+ *  деплоя BPMN. Данные — через gateway (same-origin). */
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('tasks');
 
@@ -26,6 +28,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [launchTaskId, setLaunchTaskId] = useState<string | null>(null);
 
   const load = useCallback(async (pageIndex: number) => {
     setLoading(true);
@@ -55,6 +58,14 @@ export default function App() {
   }, [load, currentPage]);
 
   const closeCreate = useCallback(() => setIsCreateOpen(false), []);
+
+  const openLaunch = useCallback((taskId: string) => setLaunchTaskId(taskId), []);
+  const closeLaunch = useCallback(() => setLaunchTaskId(null), []);
+
+  const onLaunched = useCallback(() => {
+    closeLaunch();
+    refreshCurrent(); // после запуска — перезапрос текущей страницы (FR-07)
+  }, [closeLaunch, refreshCurrent]);
 
   // --- раздел «Процессы» (FR-03..06) ---
   const [processes, setProcesses] = useState<ProcessDefinition[] | null>(null);
@@ -119,6 +130,16 @@ export default function App() {
                 />
               </Modal>
 
+              <Modal open={launchTaskId !== null} onClose={closeLaunch} title="Запуск процесса">
+                {launchTaskId !== null && (
+                  <LaunchProcessModal
+                    taskId={launchTaskId}
+                    onCancel={closeLaunch}
+                    onLaunched={onLaunched}
+                  />
+                )}
+              </Modal>
+
               <section>
                 <div className="section-head">
                   <h2>Задачи</h2>
@@ -136,7 +157,7 @@ export default function App() {
                   <TaskListView
                     page={page}
                     onPageChange={setCurrentPage}
-                    onStateChanged={refreshCurrent}
+                    onLaunch={openLaunch}
                   />
                 ) : (
                   <p>Нет данных</p>

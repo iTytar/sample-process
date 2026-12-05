@@ -30,13 +30,18 @@ import java.time.Instant;
  *                          (TASK_CREATED/TASK_COMPLETED) — DEC-018
  * @param taskDefinitionKey ключ (id) task-узла BPMN, {@code currentActivityId}
  * @param eventType         тип события: {@code STARTED} | {@code COMPLETED} |
- *                          {@code TASK_CREATED} | {@code TASK_COMPLETED}
+ *                          {@code TASK_CREATED} | {@code TASK_COMPLETED} |
+ *                          {@code PROCESS_COMPLETED}
  * @param timestamp         момент публикации, ISO-8601 UTC (Z)
+ * @param businessKey       бизнес-ключ процесса == id доменной задачи (processVariable
+ *                          {@code taskId}, ADR-001/002, TASK-008); {@code null} для
+ *                          процессов, запущенных без задачи
  */
 public record TaskEventPayload(
         String processInstanceId,
         String taskId,
         String taskDefinitionKey,
         TaskEvent eventType,
-        Instant timestamp) {
+        Instant timestamp,
+        String businessKey) {
 }

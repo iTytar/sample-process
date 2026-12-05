@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -18,7 +19,9 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
  *
  * <ul>
  *   <li>400 — {@code IllegalArgumentException} (пустой/невалидный {@code processKey})
- *       и несовпадение типа параметра пути;</li>
+ *       и несовпадение типа параметра пути;
+ *   <li>400 — {@code HttpMessageNotReadableException} (невалидный {@code taskId}
+ *       в теле {@code StartProcessRequest}, TASK-008/ADR-001);</li>
  *   <li>404 — {@link ProcessNotFoundException} (процесс не задеплоен);</li>
  *   <li>500 — прочее; {@code message} фиксирован, детали только в лог.</li>
  * </ul>
@@ -66,6 +69,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return build(HttpStatus.BAD_REQUEST, "Некорректный параметр пути", null);
+    }
+
+    /**
+     * Нечитаемое/невалидное тело запроса (напр. {@code taskId} не-UUID в
+     * {@code StartProcessRequest}) → 400 (TASK-008, ADR-001). Ошибка
+     * контракта клиента, не сбой сервера.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleNotReadable(HttpMessageNotReadableException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Некорректное тело запроса", null);
     }
 
     @ExceptionHandler(Exception.class)

@@ -1,17 +1,17 @@
 import type { TaskPage } from '../types/task';
-import StateChangeControl from './StateChangeControl';
+import LaunchControl from './LaunchControl';
 
 interface Props {
   page: TaskPage;
   onPageChange: (page: number) => void;
-  onStateChanged: () => void;
+  onLaunch: (taskId: string) => void;
 }
 
 /** Таблица задач + пагинация (design.md §4.5): name, urgency, assignee,
  *  createdAt, currentState.state, currentState.startedAt. Ячейка «Состояние»
- *  — интерактивная: StateChangeControl (иконка → инлайн-редактор, ADR-002).
+ *  — LaunchControl (иконка «Запуск» только для «СОЗДАНА», ADR-006).
  *  Остальные колонки и пагинация — без изменений (FR-07). */
-export default function TaskListView({ page, onPageChange, onStateChanged }: Props) {
+export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
   if (page.content.length === 0) {
     return <p className="empty">Задачи не найдены</p>;
   }
@@ -37,10 +37,10 @@ export default function TaskListView({ page, onPageChange, onStateChanged }: Pro
               <td>{entry.task.assignee ?? '—'}</td>
               <td>{formatInstant(entry.task.createdAt)}</td>
               <td>
-                <StateChangeControl
+                <LaunchControl
                   taskId={entry.task.id}
                   currentState={entry.currentState.state}
-                  onChanged={onStateChanged}
+                  onLaunch={onLaunch}
                 />
               </td>
               <td>{formatInstant(entry.currentState.startedAt)}</td>

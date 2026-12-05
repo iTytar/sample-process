@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import net.tyt.process.engine.dto.ProcessDefinition;
 import net.tyt.process.engine.dto.StartProcessResponse;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -51,7 +53,7 @@ class ProcessControllerTest {
 
     @Test
     void startReturns202AcceptedWithProcessInstanceId() throws Exception {
-        when(processService.startProcess("sampleProcess")).thenReturn(PI_ID);
+        when(processService.startProcess("sampleProcess", null)).thenReturn(PI_ID);
 
         mockMvc.perform(post("/api/v1/processes/sampleProcess/start"))
                 .andExpect(status().isAccepted())
@@ -59,9 +61,33 @@ class ProcessControllerTest {
     }
 
     @Test
+    void startWithTaskIdBodyPassesTaskIdToService() throws Exception {
+        // TASK-008/ADR-001: опц. тело {taskId} → в сервис передаётся taskId (businessKey+переменная).
+        UUID taskId = UUID.randomUUID();
+        when(processService.startProcess("sampleProcess", taskId)).thenReturn(PI_ID);
+
+        mockMvc.perform(post("/api/v1/processes/sampleProcess/start")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":\"" + taskId + "\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.processInstanceId").value(PI_ID));
+    }
+
+    @Test
+    void startWithInvalidTaskIdBodyReturns400() throws Exception {
+        // TASK-008/ADR-001: невалидный taskId (не UUID) → 400 (ошибка десериализации типа).
+        mockMvc.perform(post("/api/v1/processes/sampleProcess/start")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskId\":\"not-a-uuid\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Некорректное тело запроса"));
+    }
+
+    @Test
     void invalidProcessKeyReturns400() throws Exception {
         // processKey валидируется в сервисе (пустой/blank → IllegalArgumentException → 400)
-        when(processService.startProcess("bad")).thenThrow(
+        when(processService.startProcess("bad", null)).thenThrow(
                 new IllegalArgumentException("processKey не может быть пустым"));
 
         mockMvc.perform(post("/api/v1/processes/bad/start"))
@@ -72,7 +98,7 @@ class ProcessControllerTest {
 
     @Test
     void unknownProcessReturns404() throws Exception {
-        when(processService.startProcess("nonexistent"))
+        when(processService.startProcess("nonexistent", null))
                 .thenThrow(new ProcessNotFoundException("nonexistent"));
 
         mockMvc.perform(post("/api/v1/processes/nonexistent/start"))

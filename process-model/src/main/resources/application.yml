@@ -10,13 +10,27 @@ spring:
     hibernate:
       ddl-auto: update       # ADR-007 (DEC-014): создание+обновление схемы через Hibernate
     open-in-view: false
+  # TASK-008/ADR-004: потребитель событий движка (topic task-events), ручной ack.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${PROCESS_MODEL_KAFKA_GROUP_ID:process-model}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      enable-auto-commit: false       # ручной ack — идемпотентность (ADR-004)
+    listener:
+      ack-mode: manual_immediate       # commit только по явному ack.acknowledge()
 
 server:
   port: 8081                # DEC-006
 
 process-model:
+  kafka:
+    topic: task-events      # ADR-004 (переопределяется env PROCESS_MODEL_KAFKA_TOPIC)
   task:
     initial-state: СОЗДАНА  # DEC-005 (переопределяется окружением, см. §10.3)
+    event-state-mapping: {}  # ADR-005: пустая мапа → state = имя eventType по умолчанию
 
 management:
   endpoints:

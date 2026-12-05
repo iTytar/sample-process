@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <process id="itTestProcess" name="IT Test Process" isExecutable="true"
+           camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="endEvent"/>
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

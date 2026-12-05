@@ -1,6 +1,7 @@
 package net.tyt.process.engine.listener;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,7 @@ class TaskEventPublishingListenerTest {
 
     private static final String PI_ID = "01a2b3c4-d5e6-4f78-9a1b-cdef01234567";
     private static final String TASK_KEY = "sampleTask";
+    private static final String BUSINESS_KEY = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
     @Mock
     private TaskEventPublisher publisher;
@@ -51,6 +53,8 @@ class TaskEventPublishingListenerTest {
         // lenient, чтобы не падать по UnnecessaryStubbing (strictness Mockito).
         lenient().when(execution.getProcessInstanceId()).thenReturn(PI_ID);
         lenient().when(execution.getCurrentActivityId()).thenReturn(TASK_KEY);
+        // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id задачи)
+        lenient().when(execution.getVariable("taskId")).thenReturn(BUSINESS_KEY);
         return execution;
     }
 
@@ -72,6 +76,8 @@ class TaskEventPublishingListenerTest {
         assertThat(payload.taskId()).isNull();
         assertThat(payload.eventType()).isEqualTo(TaskEvent.STARTED);
         assertThat(payload.timestamp()).isNotNull();
+        // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
+        assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
     }
 
     @Test
@@ -92,6 +98,8 @@ class TaskEventPublishingListenerTest {
         assertThat(payload.taskDefinitionKey()).isEqualTo(TASK_KEY);
         assertThat(payload.eventType()).isEqualTo(TaskEvent.COMPLETED);
         assertThat(payload.timestamp()).isNotNull();
+        // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
+        assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
     }
 
     @Test
@@ -101,5 +109,21 @@ class TaskEventPublishingListenerTest {
         listener.notify(execution);
 
         verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void startEventPublishesNullBusinessKeyWhenTaskVariableAbsent() {
+        // Процесс запущен без задачи (variable "taskId" не установлена): businessKey = null
+        DelegateExecution execution = mock(DelegateExecution.class);
+        when(execution.getEventName()).thenReturn(ExecutionListener.EVENTNAME_START);
+        lenient().when(execution.getProcessInstanceId()).thenReturn(PI_ID);
+        lenient().when(execution.getCurrentActivityId()).thenReturn(TASK_KEY);
+
+        listener.notify(execution);
+
+        ArgumentCaptor<TaskEventPayload> payloadCaptor =
+                ArgumentCaptor.forClass(TaskEventPayload.class);
+        verify(publisher).publish(any(TaskEvent.class), payloadCaptor.capture());
+        assertThat(payloadCaptor.getValue().businessKey()).isNull();
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- Невалидная BPMN-модель: корректный XML, но sequenceFlow ссылается на
+       отсутствующий узел "missing" -> ParseException (ENGINE-09005) -> 400. -->
+  <process id="itBrokenProcess" isExecutable="true" camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="missing"/>
+  </process>
+</definitions>

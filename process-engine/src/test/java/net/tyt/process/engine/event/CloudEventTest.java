@@ -27,6 +27,7 @@ class CloudEventTest {
     private static final String PI_ID = "01a2b3c4-d5e6-4f78-9a1b-cdef01234567";
     private static final String TASK_ID = "5c8e9f0a-b1c2-4d3e-a5f6-718293445566";
     private static final String TASK_KEY = "sampleTask";
+    private static final String BUSINESS_KEY = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
     private EngineProperties props;
     private TaskEventPayload payload;
@@ -34,7 +35,7 @@ class CloudEventTest {
     @BeforeEach
     void setUp() {
         props = new EngineProperties();
-        payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.STARTED, NOW);
+        payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.STARTED, NOW, BUSINESS_KEY);
     }
 
     @Test
@@ -59,7 +60,7 @@ class CloudEventTest {
     @Test
     void completedEventUsesCompletedTypeSuffix() {
         CloudEvent completed = CloudEvent.of(TaskEvent.COMPLETED,
-                new TaskEventPayload(PI_ID, null, TASK_KEY, TaskEvent.COMPLETED, NOW), props);
+                new TaskEventPayload(PI_ID, null, TASK_KEY, TaskEvent.COMPLETED, NOW, BUSINESS_KEY), props);
 
         assertThat(completed.type()).isEqualTo("net.tyt.process.task.completed");
         assertThat(completed.data().eventType()).isEqualTo(TaskEvent.COMPLETED);
@@ -69,7 +70,7 @@ class CloudEventTest {
     @Test
     void taskCreatedEventUsesTaskCreatedTypeSuffix() {
         CloudEvent taskCreated = CloudEvent.of(TaskEvent.TASK_CREATED,
-                new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.TASK_CREATED, NOW), props);
+                new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.TASK_CREATED, NOW, BUSINESS_KEY), props);
 
         assertThat(taskCreated.type()).isEqualTo("net.tyt.process.task.task-created");
         assertThat(taskCreated.data().eventType()).isEqualTo(TaskEvent.TASK_CREATED);
@@ -79,7 +80,7 @@ class CloudEventTest {
     @Test
     void taskCompletedEventUsesTaskCompletedTypeSuffix() {
         CloudEvent taskCompleted = CloudEvent.of(TaskEvent.TASK_COMPLETED,
-                new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.TASK_COMPLETED, NOW), props);
+                new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY, TaskEvent.TASK_COMPLETED, NOW, BUSINESS_KEY), props);
 
         assertThat(taskCompleted.type()).isEqualTo("net.tyt.process.task.task-completed");
         assertThat(taskCompleted.data().eventType()).isEqualTo(TaskEvent.TASK_COMPLETED);

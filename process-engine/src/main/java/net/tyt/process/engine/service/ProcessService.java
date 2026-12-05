@@ -3,6 +3,8 @@ package net.tyt.process.engine.service;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import net.tyt.process.engine.dto.ProcessDefinition;
 import net.tyt.process.engine.exception.InvalidBpmnException;
@@ -50,8 +52,19 @@ public class ProcessService {
      * Прочие ошибки движка ({@code ProcessEngineException}) НЕ маскируются под 404 —
      * пробрасываются наружу и обрабатываются как 500 (design.md §7, ADR-005),
      * чтобы реальная причина (конфигурирование/DI/выполнение) не скрывалась.
+     *
+     * <p><b>Расширение (TASK-008, ADR-001, DEC-002):</b> при {@code taskId != null}
+     * процесс запускается с {@code businessKey = taskId} и processVariable
+     * {@code taskId} (ид доменной задачи). При {@code taskId == null} — прежнее
+     * поведение ({@link RuntimeService#startProcessInstanceByKey(String)},
+     * обратная совместимость NFR-05).
+     *
+     * @param processKey ключ определения процесса
+     * @param taskId     id доменной задачи {@code process-model}; {@code null} —
+     *                   запуск без привязки к задаче
+     * @return идентификатор запущенного инстанса процесса (Camunda)
      */
-    public String startProcess(String processKey) {
+    public String startProcess(String processKey, UUID taskId) {
         if (processKey == null || processKey.isBlank()) {
             throw new IllegalArgumentException("processKey не может быть пустым");
         }
@@ -61,8 +74,15 @@ public class ProcessService {
         if (!deployed) {
             throw new ProcessNotFoundException(processKey);
         }
-        ProcessInstance processInstance =
-                runtimeService.startProcessInstanceByKey(processKey);
+        ProcessInstance processInstance;
+        if (taskId != null) {
+            // ADR-001: businessKey = id задачи + processVariable "taskId" = id задачи
+            // (DEC-002); единый идентификатор для корреляции событий (ADR-002).
+            processInstance = runtimeService.startProcessInstanceByKey(
+                    processKey, taskId.toString(), Map.of("taskId", taskId.toString()));
+        } else {
+            processInstance = runtimeService.startProcessInstanceByKey(processKey);
+        }
         return processInstance.getProcessInstanceId();
     }
 

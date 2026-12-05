@@ -20,6 +20,12 @@ public interface TaskStateRepository extends JpaRepository<TaskState, UUID> {
     Optional<TaskState> findFirstByTaskIdOrderBySeqDesc(UUID taskId);
 
     /**
+     * Существует ли запись состояния задачи, порождённая событием с данным
+     * {@code sourceEventId} (дедупликация при повторной доставке, ADR-004, TASK-008).
+     */
+    boolean existsByTaskIdAndSourceEventId(UUID taskId, String sourceEventId);
+
+    /**
      * Последнее состояние по набору задач — один запрос на всю страницу,
      * без N+1 (design.md §4.3, §6.2, ADR-001).
      *

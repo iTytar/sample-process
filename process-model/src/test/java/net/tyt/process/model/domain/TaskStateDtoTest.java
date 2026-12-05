@@ -32,6 +32,31 @@ class TaskStateDtoTest {
     }
 
     @Test
+    void toDtoDoesNotExposeSourceEventId() {
+        // TASK-008/ADR-004, NFR-05: sourceEventId — внутреннее поле (дедупликация),
+        // в DTO не выводится — публичный контракт задач без изменений.
+        Task task = detachedTask();
+        TaskState state = new TaskState(task, "TASK_CREATED", NOW, 2L, "evt-123");
+
+        net.tyt.process.model.dto.TaskState dto = state.toDto();
+
+        // DTO не содержит sourceEventId (в record его полей нет); проверяем,
+        // что сущность его хранит, а маппинг/round-trip его теряет.
+        assertThat(state.getSourceEventId()).isEqualTo("evt-123");
+        assertThat(dto.state()).isEqualTo("TASK_CREATED");
+    }
+
+    @Test
+    void fromDtoYieldsNullSourceEventId() {
+        // fromDto зеркалит DTO (без sourceEventId) → поле = null (внутреннее).
+        TaskState restored = TaskState.fromDto(
+                new net.tyt.process.model.dto.TaskState(
+                        UUID.randomUUID(), UUID.randomUUID(), "В РАБОТЕ", NOW, 1L));
+
+        assertThat(restored.getSourceEventId()).isNull();
+    }
+
+    @Test
     void roundTripPreservesAllFieldsIncludingSeq() {
         TaskState state = new TaskState(detachedTask(), "В РАБОТЕ", NOW, 3L);
 

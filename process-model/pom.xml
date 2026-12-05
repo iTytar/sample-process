@@ -34,6 +34,13 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- TASK-008/ADR-004: Kafka-потребитель событий движка (topic task-events).
+         Boot 4.2.0 (родитель) поставляет spring-boot-starter-kafka/spring-kafka из BOM —
+         доп. версий не задаём. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-kafka</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
@@ -45,6 +52,13 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- TASK-008/ADR-004 (зона тестировщика, но зависимость для @EmbeddedKafka IT):
+         встроенный Kafka-брокер для end-to-end сценария AC-04. -->
+    <dependency>
+      <groupId>org.springframework.kafka</groupId>
+      <artifactId>spring-kafka-test</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

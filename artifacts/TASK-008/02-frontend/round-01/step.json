@@ -1,0 +1,30 @@
+{
+  "task": "TASK-008",
+  "role": "frontend",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": 1,
+  "date": "2026-12-05",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "summary": "Ручная смена статуса заменена на иконку «Запуск» (только для «СОЗДАНА») + модал выбора и запуска процесса с передачей id задачи; контракт задач не изменён, backend не затронут.",
+  "tasks_closed": ["T-11"],
+  "files_changed": [
+    "process-ui/frontend/src/api/processesApi.ts",
+    "process-ui/frontend/src/components/LaunchControl.tsx",
+    "process-ui/frontend/src/components/LaunchProcessModal.tsx",
+    "process-ui/frontend/src/components/TaskListView.tsx",
+    "process-ui/frontend/src/components/StateChangeControl.tsx (deleted)",
+    "process-ui/frontend/src/App.tsx",
+    "process-ui/frontend/src/styles.css"
+  ],
+  "checks": {
+    "tsc": "0 errors",
+    "npm_run_build": "BUILD SUCCESS",
+    "npm_install": "not needed (deps unchanged, lock+node_modules present)"
+  },
+  "open_questions": [],
+  "notes": [
+    "changeState remains exported in tasksApi.ts (contract kept, unused in UI per DEC-004/NFR-05)",
+    "TASK_STATE_CREATED literal 'СОЗДАНА' per DEC-007 (known limitation, non-blocking)"
+  ]
+}

@@ -53,7 +53,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishSendsCloudEventsJsonToTopicWithProcessInstanceKey() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_KEY, TASK_KEY,
-                TaskEvent.STARTED, NOW);
+                TaskEvent.STARTED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.STARTED, payload);
 
@@ -81,7 +81,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishCompletedSendsCorrectType() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, null, TASK_KEY,
-                TaskEvent.COMPLETED, NOW);
+                TaskEvent.COMPLETED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.COMPLETED, payload);
 
@@ -97,7 +97,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishTaskCreatedSendsTaskCreatedTypeWithNonNullTaskId() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
-                TaskEvent.TASK_CREATED, NOW);
+                TaskEvent.TASK_CREATED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.TASK_CREATED, payload);
 
@@ -113,7 +113,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishTaskCompletedSendsTaskCompletedTypeWithNonNullTaskId() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
-                TaskEvent.TASK_COMPLETED, NOW);
+                TaskEvent.TASK_COMPLETED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.TASK_COMPLETED, payload);
 
@@ -136,7 +136,7 @@ class KafkaTaskEventPublisherTest {
                 kafkaTemplate, evil, props);
 
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_KEY, TASK_KEY,
-                TaskEvent.STARTED, NOW);
+                TaskEvent.STARTED, NOW, TASK_ID);
 
         assertThatThrownBy(() -> broken.publish(TaskEvent.STARTED, payload))
                 .isInstanceOf(IllegalStateException.class)

@@ -20,3 +20,17 @@
 - Роль: manager. Итерация 1/3, вердикт: APPROVED_BY_USER.
 - Файл: 01-architecture/approval.md.
 - Пользователь согласовал дизайн без замечаний. Переход к DEVELOPMENT.
+
+## 2026-12-05T10:30:00Z — 02-development (round-01, backend)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- process-engine (ADR-001/002/003): StartProcessRequest, ProcessController.start +@RequestBody(required=false), ProcessService.startProcess(String,UUID) businessKey+переменная taskId (обратная совместимость), TaskEventPayload.businessKey, TaskEvent.PROCESS_COMPLETED, businessKey в node-/task-слушателях, новый ProcessCompletionListener, bpmn/sample-process.bpmn, HttpMessageNotReadableException→400.
+- process-model (ADR-004/005): spring-boot-starter-kafka +spring-kafka-test, application.yml (spring.kafka.consumer.*, ack manual_immediate, topic), TaskProperties.eventStateMapping/kafka, зеркальные CloudEvent+TaskEventPayload, TaskState.sourceEventId (nullable, в DTO не выводится), TaskStateRepository.existsByTaskIdAndSourceEventId, TaskEventService.applyProcessEvent (маппинг default=eventType, дедупликация, seq=max+1), Kafka TaskEventConsumer.
+- Команды: `-pl process-engine,process-model -am test` — BUILD SUCCESS (unit engine 51, model 44); `-am verify` — model SUCCESS, engine FAILURE только из-за ProcessLifecycleEventsIT (4→5 событий, зона тестировщика — хэндофф по tasks.md T-04).
+- Q-DEV-01: плановый хэндофф ProcessLifecycleEventsIT тестировщику (не дефект). taskId/processVariable в Camunda 7.24 подтверждён на VariableScope.
+- Замеч.: 5 событий STARTED→TASK_CREATED→TASK_COMPLETED→COMPLETED→PROCESS_COMPLETED.
+
+## 2026-12-05T10:20:00Z — 02-frontend (round-01)
+- Роль: frontend. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- Файлы: api/processesApi.ts (+startProcess), нов. components/{LaunchControl,LaunchProcessModal}.tsx, TaskListView (StateChangeControl→LaunchControl), App.tsx (модал запуска+refresh), styles.css; StateChangeControl.tsx удалён (FR-05/DEC-004).
+- Контракт tasksApi/types/task не изменён (NFR-05). npx tsc --noEmit 0 ошибок; npm run build — SUCCESS (41 модуль).
+- Замеч.: литерал 'СОЗДАНА' (DEC-007) — известное ограничение; changeState остаётся неиспользуемым экспортом (контракт сохранён).

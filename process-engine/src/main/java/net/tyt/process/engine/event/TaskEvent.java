@@ -21,7 +21,8 @@ package net.tyt.process.engine.event;
  *
  * <p>Имена node-событий приведены к {@code STARTED}/{@code COMPLETED} по решению
  * пользователя (DEC-013, было {@code ENTERED}/{@code EXITED}); task-события добавлены
- * в ревизии 6 (DEC-018).
+ * в ревизии 6 (DEC-018). Событие {@link #PROCESS_COMPLETED} добавлено в TASK-008
+ * (ADR-003, DEC-006 — расширение списка значений, а не переработка механизма).
  */
 public enum TaskEvent {
 
@@ -35,7 +36,16 @@ public enum TaskEvent {
     TASK_CREATED("task-created"),
 
     /** Camunda-задача завершена (task-уровень), {@code typeSuffix=task-completed}. */
-    TASK_COMPLETED("task-completed");
+    TASK_COMPLETED("task-completed"),
+
+    /**
+     * Процесс завершён (process-level {@code ExecutionListener} {@code end}),
+     * {@code typeSuffix=process-completed} (ADR-003, TASK-008). Событие
+     * публикуется при переходе инстанса процесса в состояние «завершён»;
+     * {@code data.taskId}/{@code taskDefinitionKey} — {@code null} на этом
+     * уровне (это событие процесса, а не узла/задачи).
+     */
+    PROCESS_COMPLETED("process-completed");
 
     private final String typeSuffix;
 
@@ -45,7 +55,8 @@ public enum TaskEvent {
 
     /**
      * Суффикс события CloudEvents {@code type}
-     * ({@code started} / {@code completed} / {@code task-created} / {@code task-completed}).
+     * ({@code started} / {@code completed} / {@code task-created} / {@code task-completed}
+     * / {@code process-completed}).
      * Итоговый {@code type} строится как {@code typePrefix + "." + typeSuffix()}
      * (design.md §9.2; префикс — {@code net.tyt.process.task}, DEC-014).
      */

@@ -8,6 +8,11 @@ import type { ProcessDefinition } from '../types/process';
 
 const PROCESSES_URL = '/api/v1/processes';
 
+/** Ответ запуска процесса — POST .../{processKey}/start → 202 (ADR-001). */
+export interface StartProcessResponse {
+  processInstanceId: string;
+}
+
 /** Список загруженных определений процессов — GET /api/v1/processes. */
 export async function listProcesses(): Promise<ProcessDefinition[]> {
   const response = await fetch(PROCESSES_URL, {
@@ -34,6 +39,24 @@ export async function uploadProcess(
     body: formData,
   });
   return parseResponse<ProcessDefinition>(response);
+}
+
+/** Запуск процесса с передачей id задачи — POST /api/v1/processes/{key}/start
+ *  (ADR-001/ADT-006): тело `{ taskId }`, → 202 `StartProcessResponse`.
+ *  `response.ok` покрывает 2xx, включая 202. Пути — относительные (NFR-03). */
+export async function startProcess(
+  processKey: string,
+  taskId: string,
+): Promise<StartProcessResponse> {
+  const response = await fetch(
+    `${PROCESSES_URL}/${encodeURIComponent(processKey)}/start`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ taskId }),
+    },
+  );
+  return parseResponse<StartProcessResponse>(response);
 }
 
 // --- вспомогательные (минимальная копия логики tasksApi, ADR-005) ---

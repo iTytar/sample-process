@@ -5,6 +5,10 @@
              targetNamespace="http://net.tyt.process/bpmn">
   <process id="sampleProcess" name="Sample process (task event audit)" isExecutable="true"
            camunda:historyTimeToLive="30">
+    <extensionElements>
+      <!-- process-level: завершение процесса (TASK-008, ADR-003) → PROCESS_COMPLETED -->
+      <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
+    </extensionElements>
     <startEvent id="startEvent" name="Start"/>
     <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="sampleTask"/>
     <userTask id="sampleTask" name="Sample user task" camunda:assignee="demo">

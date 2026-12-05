@@ -1,8 +1,10 @@
 package net.tyt.process.engine.controller;
 
 import java.util.List;
+import java.util.UUID;
 
 import net.tyt.process.engine.dto.ProcessDefinition;
+import net.tyt.process.engine.dto.StartProcessRequest;
 import net.tyt.process.engine.dto.StartProcessResponse;
 import net.tyt.process.engine.service.ProcessService;
 import org.springframework.http.HttpStatus;
@@ -11,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -64,12 +67,20 @@ public class ProcessController {
     /**
      * Запуск процесса по ключу: {@code POST /api/v1/processes/{processKey}/start}.
      * Успех — {@code 202 Accepted} + {@link StartProcessResponse} (processInstanceId).
-     * Ошибки: 400 (пустой/невалидный {@code processKey}), 404 (процесс не задеплоен).
+     * Ошибки: 400 (пустой/невалидный {@code processKey}, невалидный {@code taskId}),
+     * 404 (процесс не задеплоен).
+     *
+     * <p><b>Расширение (TASK-008, ADR-001):</b> тело запроса — опциональное
+     * ({@link StartProcessRequest}). При {@code taskId != null} процесс запускается
+     * с businessKey/переменной {@code taskId}; без тела (или при {@code taskId =
+     * null}) — прежнее поведение (обратная совместимость NFR-05).
      */
     @PostMapping("/{processKey}/start")
     public ResponseEntity<StartProcessResponse> start(
-            @PathVariable("processKey") String processKey) {
-        String processInstanceId = processService.startProcess(processKey);
+            @PathVariable("processKey") String processKey,
+            @RequestBody(required = false) StartProcessRequest request) {
+        UUID taskId = (request != null) ? request.taskId() : null;
+        String processInstanceId = processService.startProcess(processKey, taskId);
         return ResponseEntity.accepted()
                 .body(new StartProcessResponse(processInstanceId));
     }
