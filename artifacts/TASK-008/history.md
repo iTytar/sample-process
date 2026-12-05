@@ -47,3 +47,8 @@
 - Новые IT: ProcessStartWithTaskIdIT (3: старт с taskId→202+businessKey=id задачи; без тела→202; невалидный taskId→400), TaskEventConsumerIT (3, @EmbeddedKafka AC-04 end-to-end: статус из события, корреляция по businessKey, дедупликация по sourceEventId, sourceEventId не в DTO).
 - Команды: `./mvnw -B verify` — BUILD SUCCESS (process-ui, gateway, model, engine).
 - Дефекты: нет. Наблюдение: шумная KafkaStorageException при teardown @EmbeddedKafka (не падение). Q-TEST-01 (не блокирует): live-e2e через gateway — вариант A (smoke в DELIVERY). Окружение очищено.
+
+## 2026-12-05T11:40:00Z — DELIVERY (round-01) — замечание пользователя
+- Роль: manager. Вердикт: замечание пользователя на сдаче → DELIVERY_REWORK (cycle round-02).
+- Замечание: убрать хардкод `'СОЗДАНА'` из UI, перенести в модель.
+- DEC-008: в DTO задачи добавить `launchable: boolean` (вычисляется из `process-model.task.initial-state`); UI показывает иконку по `task.launchable`.
