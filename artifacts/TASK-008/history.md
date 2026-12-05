@@ -34,3 +34,8 @@
 - Файлы: api/processesApi.ts (+startProcess), нов. components/{LaunchControl,LaunchProcessModal}.tsx, TaskListView (StateChangeControl→LaunchControl), App.tsx (модал запуска+refresh), styles.css; StateChangeControl.tsx удалён (FR-05/DEC-004).
 - Контракт tasksApi/types/task не изменён (NFR-05). npx tsc --noEmit 0 ошибок; npm run build — SUCCESS (41 модуль).
 - Замеч.: литерал 'СОЗДАНА' (DEC-007) — известное ограничение; changeState остаётся неиспользуемым экспортом (контракт сохранён).
+
+## 2026-12-05T11:00:00Z — ARCHITECTURE_REVIEW (round-01)
+- Роль: architect. Статус: DONE, вердикт: APPROVED.
+- Файл: 01-architecture/review.md. Violations: нет критичных; минор — устаревшая javadoc-ссылка в ProcessService.
+- Q-DEV-01 подтверждён как плановый хэндофф тестировщику (IT 4→5, DEC-006), не дефект. Передача в TESTING.
