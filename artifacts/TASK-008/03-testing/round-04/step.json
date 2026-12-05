@@ -1,0 +1,48 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 4,
+  "role": "tester",
+  "reason": "TESTING (ревизия 2, DEC-010/ADR-007/ADR-008; плановый хэндофф Q-DEV-01: контракт IT rev 1 -> 2)",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "01-architecture/design.md (ревизия 2)",
+    "01-architecture/adr/ADR-007.md",
+    "01-architecture/adr/ADR-008.md",
+    "01-architecture/tasks.md (T-13..T-20)",
+    "01-architecture/review.md (round-04 APPROVED)",
+    "02-development/round-04/changes.md",
+    "02-development/round-04/self-check.md",
+    "02-frontend/round-04/changes.md",
+    "02-frontend/round-04/self-check.md",
+    "03-testing/round-03/test-report.md"
+  ],
+  "outputs": [
+    "03-testing/round-04/test-plan.md",
+    "03-testing/round-04/test-report.md",
+    "03-testing/round-04/defects.md",
+    "03-testing/round-04/questions-to-manager.md"
+  ],
+  "defects": [],
+  "handoffs": [
+    {
+      "id": "Q-DEV-01",
+      "criterion": "AC-09, AC-06",
+      "summary": "Плановый хэндофф: TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState ожидал ревизию 1 (COMPLETED/TASK_COMPLETED -> имя eventType); по ревизии 2 -> переходное «НЕ ОПРЕДЕЛЕНО»",
+      "resolution": "Контракт IT обновлён тестировщиком (зона *IT.java) до «НЕ ОПРЕДЕЛЕНО»; подтверждено review round-04 §4 / design §11 (AC-09)"
+    }
+  ],
+  "open_questions": 1,
+  "open_question_ids": ["Q-TEST-01 (round-01, не блокирует)"],
+  "ac_covered": "10/10",
+  "commands": [
+    "./mvnw -B verify (root) -> BUILD SUCCESS",
+    "./mvnw -B -pl process-model verify -> BUILD SUCCESS (unit 75/75, IT 51/51)",
+    "./mvnw -B -pl process-model verify (до обновления IT) -> 1 падение TaskEventConsumerIT (Q-DEV-01, ожидаемо)"
+  ],
+  "started_at": "2026-12-05T22:40:00Z",
+  "finished_at": "2026-12-05T23:12:00Z"
+}

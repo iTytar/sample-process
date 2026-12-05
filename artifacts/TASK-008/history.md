@@ -110,3 +110,11 @@
 - Файл: 01-architecture/review.md (секция round-04; выводы round-01/02 сохранены).
 - Подтверждено: processInstanceId/processKey nullable, associateProcess 404/409/append «НЕ ОПРЕДЕЛЕНО» @Transactional, launchable=state==initial&&pid==null, applyProcessEvent COMPLETED/TASK_COMPLETED→«НЕ ОПРЕДЕЛЕНО», резервная корреляция по pid, DEBUG-логи без PII; UI колонка «Процесс»+associateTaskProcess+иконка по launchable.
 - Violations: нет критичных; минор — DEBUG в finally, 'СОЗДАНА' в JSDoc. Q-DEV-01 — плановый хэндофф тестировщику (TaskEventConsumerIT ревизии 1→2). Передача в TESTING.
+
+## 2026-12-05T16:00:00Z — 03-testing (round-04) — PASS
+- Роль: tester. Статус: DONE, вердикт: PASS (10/10 AC).
+- Файлы: 03-testing/round-04/{test-plan,test-report,defects,questions-to-manager,step}.
+- Обновлён TaskEventConsumerIT (rev1→2): COMPLETED/TASK_COMPLETED → «НЕ ОПРЕДЕЛЕНО», финал PROCESS_COMPLETED; +резервная запись processInstanceId (Q-DEV-01 закрыт тестировщиком).
+- Новые IT: TaskProcessLinkIT (8: POST /tasks/{id}/process→200, повторный→409, 404, 400, launchable=false при pid, nullable-поля AC-10), TaskEventConsumerIT (3→5: резервная корреляция при businessKey null; резервная запись инстанса).
+- Команды: `./mvnw -B verify` — BUILD SUCCESS (ui SUCCESS, gateway unit 1+IT 2, model unit 75+IT 51, engine unit 51+IT 15).
+- AC-01..07 без регресса. Новых blocker/major нет. Q-TEST-01 перенесён (не блокирует). Окружение чистое.
