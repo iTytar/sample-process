@@ -2,7 +2,9 @@
   "taskId": "TASK-008",
   "step": "01-architecture",
   "round": "01",
-  "revision": 1,
+  "revision": 2,
+  "cycle_reason": "DELIVERY_REWORK",
+  "basis": "DEC-010",
   "role": "architect",
   "status": "DONE",
   "verdict": "READY_FOR_DEVELOPMENT",
@@ -14,9 +16,11 @@
     "01-architecture/adr/ADR-004-kafka-consumer.md",
     "01-architecture/adr/ADR-005-event-to-state-mapping.md",
     "01-architecture/adr/ADR-006-ui-launch-icon.md",
+    "01-architecture/adr/ADR-007-task-process-instance-undefined-state.md",
+    "01-architecture/adr/ADR-008-debug-event-logging.md",
     "01-architecture/tasks.md",
     "01-architecture/questions-to-manager.md"
   ],
-  "openQuestions": ["Q-ARCH-01", "Q-ARCH-02", "Q-ARCH-03"],
-  "notes": "Дизайн покрывает FR-01..07, NFR-01..06 и AC-01..07. Все значимые решения закреплены ADR-001..006 (Proposed — на подтверждение пользователем на шаге ARCHITECTURE_APPROVAL). Открытые вопросы Q-ARCH-01..03 — уточнение меток состояния, события завершения процесса и литерала специфики UI; рекомендованные варианты приняты в дизайне по умолчанию."
+  "openQuestions": [],
+  "notes": "Ревизия 2 (по DEC-010): переходное состояние «НЕ ОПРЕДЕЛЕНО» (в момент старта синхронно, и между COMPLETED/TASK_COMPLETED и следующим шагом), хранение processInstanceId/processKey на задаче, launchable = state==initial && processInstanceId==null, защита от повторного запуска (409 на POST /api/v1/tasks/{id}/process), резервная корреляция по processInstanceId, колонка «процесс» в UI. Причина «статус не меняется» зафиксирована в design.md §5.6 (латентность/порядок + хрупкая корреляция по businessKey + нечитаемый статус) со способом устранения. Дополнение по замечанию пользователя: debug-логирование получения/обработки событий в process-model (design.md §9.1, ADR-008; задача T-20; включается через logging.level.<package>, по умолчанию INFO). Решения ревизии 1 (ADR-001..006, DEC-001..009) сохранены, переписывание задним числом не выполнялось. Новых открытых вопросов Q-ARCH-* нет. Вердикт READY_FOR_DEVELOPMENT."
 }

@@ -1,6 +1,6 @@
-# Tasks: TASK-008 — декомпозиция (разработка round-01)
+# Tasks: TASK-008 — декомпозиция (разработка round-01 + ревизия 2 по DEC-010)
 
-Реализация по design.md (ревизия 1) и ADR-001..006. Зоны записи — согласно AGENTS.md:
+Реализация по design.md (ревизия 2) и ADR-001..007. Зоны записи — согласно AGENTS.md:
 разработчик — `src/main/**`, `src/test/**` (кроме `*IT.java`), `pom.xml`,
 `.artifacts/02-development/**`; тестировщик — `*IT.java`, `src/test/resources/it/**`,
 `.artifacts/03-testing/**`; frontend — `process-ui/**`, `.artifacts/02-frontend/**`.
@@ -8,8 +8,13 @@
 > Замечание: TASK-008 может выполняться суб-агентом `developer` (backend) для
 > `process-engine`/`process-model` и `frontend` для `process-ui`. Декомпозиция ниже —
 > сквозная, с указанием модуля и зоны.
+>
+> **Ревизия 2 (DEC-010):** задачи ревизии 1 — T-01..T-12 (реализованы и согласованы).
+> Ревизия 2 добавляет T-13..T-19 (process-model + process-ui) по ADR-007; **T-01..T-12
+> не переписываются** (принятые решения ревизии 1 сохраняются). Ниже: сводка ревизии 1
+> (для справки) + детализация новых T-13..T-19.
 
-## Сводка
+## Сводка (ревизия 1 — для справки)
 
 | ID | Модуль | Работа | Зависит от |
 |---|---|---|---|
@@ -162,3 +167,117 @@
   идентичность при повторной доставке.
 - **gateway IT**: маршрут `/api/v1/processes/**` → engine для `start` (без изменений
   конфигурации — подтверждение отсутствия регресса).
+
+---
+
+# Ревизия 2 (DEC-010, ADR-007): переходное «НЕ ОПРЕДЕЛЕНО», процессInstanceId/processKey на задаче, защита от повторного запуска, колонка «процесс»
+
+> Основание: DEC-010 (замечание пользователя на сдаче round-03) + AC-08/AC-09/AC-10 +
+> **доп. замечание пользователя (debug-логирование получения событий — ADR-008)**.
+> Область: **process-model** + **process-ui/frontend**. process-engine/gateway — без изменений.
+> Ссылка: design.md §3.2, §3.3, §4.2–§4.4, §5.3–§5.6, §6.1, §8.2, §9.1; ADR-007, ADR-008.
+
+## Сводка (ревизия 2)
+
+| ID | Модуль | Работа | Зависит от |
+|---|---|---|---|
+| T-13 | process-model | `domain.Task`: поля `processInstanceId`/`processKey` (nullable) + геттеры; `toDto`/`fromDto` | — |
+| T-14 | process-model | `dto.Task`: поля `processInstanceId`/`processKey`; `dto.TaskProcessLink` (новый) | T-13 |
+| T-15 | process-model | `TaskService`: `isLaunchable(state, processInstanceId)` + `associateProcess(id, link)` (409-guard + append «НЕ ОПРЕДЕЛЕНО»); обновить `createTask`/`getTask`/`listTasks`; `TaskProperties.undefinedState` | T-13, T-14 |
+| T-16 | process-model | `TaskController`: `POST /api/v1/tasks/{id}/process`; `GlobalExceptionHandler`: `TaskAlreadyInProcessException` → 409 | T-15 |
+| T-17 | process-model | `TaskEventService`/`TaskEventConsumer`: переходное «НЕ ОПРЕДЕЛЕНО» (COMPLETED/TASK_COMPLETED); резервная ветка корреляции по `processInstanceId`; резервная запись `processInstanceId` | T-13, T-15 |
+| T-18 | process-model | unit-тесты: `associateProcess` (409/404/«НЕ ОПРЕДЕЛЕНО»/launchable→false), `isLaunchable` с processInstanceId, маппинг переходного состояния, резервная корреляция | T-13..T-17 |
+| T-19 | process-ui | `types/task.ts` (+processInstanceId/processKey), `tasksApi.associateTaskProcess`, колонка «процесс» в `TaskListView`, `LaunchProcessModal`/`App.tsx` (обратная связь после 202) | T-14 |
+| T-20 | process-model | debug-логирование приёма/обработки событий: `TaskEventConsumer` (DEBUG приёма + итог корреляции), `TaskEventService` (DEBUG применения + дедупликации), `application.yml` `logging.level.*` | T-17 |
+| (IT) | все | контракт IT для тестировщика (`*IT.java`): обратная связь, 409, переходное «НЕ ОПРЕДЕЛЕНО», колонка «процесс» в DTO | T-13..T-20 |
+
+## Детализация (ревизия 2)
+
+### T-13 — поля процесса на задаче (process-model), ADR-007
+- `domain/Task`: добавить `processInstanceId` (String, `@Column(name="process_instance_id", length=64)`, nullable), `processKey` (String, `@Column(name="process_key", length=255)`, nullable) + геттеры.
+- `toDto(boolean launchable)` — передавать `processInstanceId`/`processKey` из сущности в DTO; `fromDto` их **не** читает (внешние/системные, как `id`/`createdAt`).
+- Критерии готовности: поля nullable; существующие задачи — `null`; контракт валиден.
+- Тесты (unit): `TaskEntityTest`/маппинг — `toDto` несёт поля; `fromDto` игнорирует.
+
+### T-14 — DTO задачи + вход эндпоинта (process-model), ADR-007
+- `dto/Task` record: добавить последними компоненты `processInstanceId` (String, nullable), `processKey` (String, nullable) — обратная совместимость (NFR-05).
+- `dto/TaskProcessLink` (record, новый): `{ @NotBlank @Size(max=255) String processKey, @NotBlank @Size(max=255) String processInstanceId }`.
+- Критерии готовности: JSON-ответ содержит поля; `POST /api/v1/tasks` без этих полей → 201 (не регресс).
+- Тесты (unit): `TaskDtoTest` — сериализация nullable-полей; `fromDto` игнорирует.
+
+### T-15 — launchable-логика и associateProcess (process-model), ADR-007
+- `TaskService.isLaunchable(String state, String processInstanceId)` == `state != null && state.equals(initialState) && processInstanceId == null`.
+- `createTask` → `launchable = isLaunchable(initialState, null)` (true). `getTask`/`listTasks` — передавать `task.getProcessInstanceId()` в `isLaunchable`.
+- **Новый** `associateProcess(UUID id, TaskProcessLink link)` (`@Transactional`):
+  - задача не найдена → `TaskNotFoundException` (404);
+  - `task.getProcessInstanceId() != null` → `TaskAlreadyInProcessException` (409) — защита AC-08;
+  - иначе: `task.setProcessInstanceId(link.processInstanceId())`, `task.setProcessKey(link.processKey())`; append `TaskState(task, undefinedState, now, seq=max+1)` (AC-09);
+  - вернуть `task.toDto(isLaunchable(...))`.
+- `TaskProperties` — добавить `task.undefinedState = "НЕ ОПРЕДЕЛЕНО"` (getter/setter).
+- Критерии готовности: `launchable=false` после привязки; привязка атомарна; 409 при повторном вызове.
+- Тесты (unit): `TaskServiceTest` — `isLaunchable` (null/не-null processInstanceId), `associateProcess` 200/404/409, переход в «НЕ ОПРЕДЕЛЕНО», `launchable→false`; `TaskPropertiesTest` — default `undefinedState`.
+
+### T-16 — эндпоинт обратной связи (process-model), ADR-007
+- `TaskController`: `@PostMapping("/{id}/process")` → `associateProcess(id, body)` → `200` `dto.Task`.
+- `GlobalExceptionHandler`: `@ExceptionHandler(TaskAlreadyInProcessException.class)` → **409** (единый `ApiError`).
+- Критерии готовности: контракт §4.3; ошибки 404/400/409; `@Valid` на теле.
+- Тесты (unit): `TaskControllerTest` — 200/404/409; `GlobalExceptionHandlerTest` — 409-формат.
+
+### T-17 — переходное «НЕ ОПРЕДЕЛЕНО» + резервная корреляция (process-model), ADR-007
+- `TaskEventService.applyProcessEvent`:
+  - `stateText`: для `COMPLETED`/`TASK_COMPLETED` → `taskProperties.getTask().getUndefinedState()`; иначе `eventStateMapping.getOrDefault(eventType, eventType)`;
+  - после записи состояния: если `task.getProcessInstanceId() == null`, установить `task.setProcessInstanceId(eventProcessInstanceId)` (резервная синхронизация, AC-08; `processKey` — `null`).
+- `TaskEventConsumer`:
+  - открыть задачу по `businessKey`; если не найдена/пуст/не-UUID → **резервная ветка**: найти по `data.processInstanceId` через `taskRepository.findByProcessInstanceId(...)`; совпало → применять; не совпало → WARN+ack;
+  - передавать `processInstanceId` в `applyProcessEvent`.
+- `TaskRepository`: `Optional<Task> findByProcessInstanceId(String processInstanceId)` (или `List`, учесть единственность).
+- Критерии готовности: §5.5 маппинг; резервная корреляция; резервная запись `processInstanceId`.
+- Тесты (unit): `TaskEventServiceTest` — «НЕ ОПРЕДЕЛЕНО» на COMPLETED/TASK_COMPLETED, реальное состояние на STARTED/TASK_CREATED/PROCESS_COMPLETED, запись `processInstanceId` при null; `TaskEventConsumerTest` — резервная корреляция по processInstanceId.
+
+### T-18 — unit-тесты (process-model, ревизия 2)
+- Собрать unit-тесты по T-13..T-17 (Mockito/AssertJ, без Spring-контекста для сервиса/маппинга).
+
+### T-19 — UI: колонка «процесс» + обратная связь (process-ui/frontend), ADR-007
+- `types/task.ts`: добавить `processInstanceId: string | null`, `processKey: string | null` в `Task`.
+- `api/tasksApi.ts`: `associateTaskProcess(taskId, processKey, processInstanceId)` → `POST /api/v1/tasks/{id}/process`, тело `{ processKey, processInstanceId }`, `200` → `Task`.
+- `components/TaskListView.tsx`: **новая** колонка «процесс»: `?? '-'` — показывает `processKey` + `processInstanceId` (например `sampleProcess — <uuid>`), при `null`/`undefined` — `-` (AC-10).
+- `components/LaunchProcessModal`: после `startProcess` → передать `processKey` + `processInstanceId` наверх (новый проп/callback).
+- `App.tsx`: после успешного `startProcess` вызвать `associateTaskProcess(...)`, затем `refreshCurrent()`.
+- `LaunchControl` — без изменений (по `task.launchable`).
+- Критерии готовности: AC-08 (блокировка повторного запуска в UI), AC-10 (колонка), `npm run build`.
+- **Замечание:** `associateTaskProcess` вызывается **после** `202` от `start` (движок вернул `processInstanceId`); при ошибке привязки — показать в модале (AC-07), не закрывать без успешного `refresh`.
+
+### T-20 — debug-логирование получения и обработки событий (process-model), ADR-008
+- `kafka/TaskEventConsumer` (package `net.tyt.process.model.kafka`):
+  - **DEBUG при приёме** сырого сообщения: `topic`, `partition`, `offset`, `data.eventType`,
+    `data.businessKey`, `data.processInstanceId`, `cloudEvent.id`, `cloudEvent.type`;
+  - **DEBUG по итогу корреляции**: `resolvedTaskId` + ветка (`по businessKey` / `по
+    processInstanceId`) или причина пропуска (`businessKey null` / `не UUID` / `задача не
+    найдена` / `processInstanceId не совпал`).
+- `service/TaskEventService.applyProcessEvent` (package `net.tyt.process.model.service`):
+  - **DEBUG при применении**: `taskId`, `eventType`, `sourceEventId`, `seq`, `businessKey`,
+    `processInstanceId`, `state` → прошлое → новое;
+  - **DEBUG при дедупликации** (повтор `sourceEventId`): `sourceEventId уже обработан → skip`.
+- `application.yml`: `logging.level.net.tyt.process.model.kafka: INFO` и
+  `logging.level.net.tyt.process.model.service: INFO` (по умолчанию DEBUG выключен; включается
+  для диагностики).
+- Критерии готовности (§9.1):
+  - DEBUG-лог пишется при приёме каждого события и при обработке (в т.ч. при пропуске и
+    дедупликации) с полями выше; без PII и секретов (NFR-04);
+  - при `logging.level.*=INFO` (по умолчанию) debug-логи отсутствуют, поведение не меняется;
+  - WARN-логи пропусков (ревизия 1) сохраняются; новое поведение не меняет API/статусы.
+- Тесты (unit, разработчик): `TaskEventConsumerTest` — на DEBUG-уровне (или через
+  `ListAppender`) проверка наличия лога приёма/корреляции и поля-аргументов (в т.ч. при
+  пропуске и резервной ветке); `TaskEventServiceTest` — лог применения (прошлое→новое) и
+  дедупликации (`sourceEventId` повтор → skip), без PII.
+
+## Ожидаемые интеграционные тесты (ревизия 2, зона тестировщика — `*IT.java`)
+
+- **process-model IT (AC-08/09/10):**
+  - `POST /api/v1/tasks/{id}/process` → 200, `processInstanceId`/`processKey` записаны, `launchable → false`, состояние «НЕ ОПРЕДЕЛЕНО»; повторный `POST` → **409**;
+  - `launchable = state==initial && processInstanceId==null` (создание → true; после `associateProcess` → false; после возврата состояния в initial, но при processInstanceId!=null → **false**);
+  - потребитель: `COMPLETED`/`TASK_COMPLETED` → запись «НЕ ОПРЕДЕЛЕНО»; `STARTED`/`TASK_CREATED` → реальное состояние; `PROCESS_COMPLETED` → финал (`@EmbeddedKafka` end-to-end) — расширение AC-04/AC-09;
+  - резервная корреляция: событие с `businessKey=null`, но корректным `processInstanceId` → статус меняется (AC-04);
+  - DTO-контракт: `processKey`/`processInstanceId` присутствуют в JSON-ответе (AC-10).
+- **process-engine IT** — без изменений (уже проверяет 5 событий — ревизия 1).
+- **gateway IT** — без изменений.

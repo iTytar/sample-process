@@ -88,3 +88,9 @@
 - Роль: manager. Вердикт: замечание пользователя → DELIVERY_REWORK (cycle round-04).
 - Замечания: (1) после запуска процесса состояние задачи не меняется — нужно исправить по событиям + добавить переходное состояние «НЕ ОПРЕДЕЛЕНО» (после «Старт» и между событиями); (2) исключить повторный запуск процесса по задаче; (3) добавить колонку «процесс» (processInstanceId + processKey, при null — '-') в UI.
 - DEC-010. AC-08/09/10 добавлены. max_rounds увеличен до 4. Направлено архитектору на ревизию дизайна (revision 2).
+
+## 2026-12-05T14:40:00Z — 01-architecture (ревизия 2) + APPROVAL
+- Роль: architect + manager. Статус: DONE, вердикт: READY_FOR_DEVELOPMENT → APPROVED_BY_USER.
+- Дизайн ревизия 2: переходное состояние «НЕ ОПРЕДЕЛЕНО» (после «Старт» + между событиями), хранение processInstanceId/processKey на задаче, launchable = state==initial && processInstanceId==null, эндпоинт POST /api/v1/tasks/{id}/process, резервная корреляция по processInstanceId, UI колонка «процесс». Причина «статус не меняется» — латентность + хрупкая корреляция по businessKey + нечитаемый статус (params §5.6).
+- ADR-007 (task-process-instance-undefined-state), ADR-008 (debug-логирование событий; DEBUG по умолч. INFO через logging.level).
+- tasks.md дополнен T-13..T-20. Вопросы: нет. Пользователь согласовал ревизию 2 (итерация 2/3). Переход к DEVELOPMENT.
