@@ -104,3 +104,9 @@
 - Роль: frontend. Статус: DONE, вердикт: READY_FOR_REVIEW.
 - types/task.ts +processKey/processInstanceId (nullable)+TaskProcessLink; tasksApi +associateTaskProcess (POST /tasks/{id}/process); TaskListView +колонка «Процесс» (renderProcess, при отсутствии — '-'); LaunchProcessModal захватывает processInstanceId, onLaunched(taskId,processKey,processInstanceId); App.onLaunched вызывает associateTaskProcess потом refresh; styles.css +.process-cell. LaunchControl/processesApi без изменений (иконка по launchable).
 - npm ci OK; tsc 0 ошибок; npm run build — SUCCESS (41 модуль). Хардкод 'СОЗДАНА' только в JSDoc.
+
+## 2026-12-05T15:30:00Z — ARCHITECTURE_REVIEW (round-04)
+- Роль: architect. Статус: DONE, вердикт: APPROVED.
+- Файл: 01-architecture/review.md (секция round-04; выводы round-01/02 сохранены).
+- Подтверждено: processInstanceId/processKey nullable, associateProcess 404/409/append «НЕ ОПРЕДЕЛЕНО» @Transactional, launchable=state==initial&&pid==null, applyProcessEvent COMPLETED/TASK_COMPLETED→«НЕ ОПРЕДЕЛЕНО», резервная корреляция по pid, DEBUG-логи без PII; UI колонка «Процесс»+associateTaskProcess+иконка по launchable.
+- Violations: нет критичных; минор — DEBUG в finally, 'СОЗДАНА' в JSDoc. Q-DEV-01 — плановый хэндофф тестировщику (TaskEventConsumerIT ревизии 1→2). Передача в TESTING.

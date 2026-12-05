@@ -266,3 +266,171 @@ process-model + process-ui; подтвердить AC-01 (иконка толь�
   управляется согласованным выпуском; в рамках ревью — не нарушение.
 - Никаких новых рисков архитектуры DEC-008 не добавляет; дедупликация (ADR-004)
   и обратная совместимость контракта задач (NFR-05) — без изменений от round-01.
+
+---
+
+# Review: TASK-008 — ARCHITECTURE_REVIEW, round-04 (ревизия 2 дизайна, DEC-010/ADR-007/ADR-008)
+
+- Роль: architect
+- Раунд: 04
+- Причина цикла: пересмотр дизайна (ревизия 2, DEC-010) после APPROVED_BY_USER; проверка
+  реализации `process-model` (developer, T-13..T-18, T-20) и `process-ui/frontend`
+  (frontend, T-19) против **ревизии 2** `design.md`.
+- Вердикт: **APPROVED**
+- Дата: 2026-12-05
+- Проверяемая база round-04: `design.md` (ревизия 2, §3.2/§3.3/§4.2/§4.3/§5.3/§5.5/§5.6/
+  §6.1/§8.2/§9.1/§11), `tasks.md` (T-13..T-20), `adr/ADR-007-...md`, `adr/ADR-008-...md`,
+  `00-intake/decisions.md` (DEC-008, DEC-009, DEC-010), `requirements.md` (AC-08..AC-10),
+  `02-development/round-04/*`, `02-frontend/round-04/*`.
+
+> Примечание к ревизии: ниже зафиксирован итог round-04. Выводы и вердикты round-01
+> (APPROVED) и round-02 (APPROVED) сохранены выше без изменений.
+
+## 1. Что проверено (round-04)
+
+Сверка реализации с ревизией 2 дизайна (ADR-007/ADR-008). Каждый пункт — по фактическому
+коду process-model (backend) и process-ui/frontend (UI).
+
+### 1.1 process-model — хранение `processInstanceId`/`processKey` и DTO (ADR-007, T-13/T-14)
+
+| Пункт | Ожидание (ревизия 2) | Факт | Оценка |
+|---|---|---|---|
+| `domain/Task` — два nullable-поля | `processInstanceId` (String, `process_instance_id`), `processKey` (String, `process_key`), nullable | `domain/Task.java:47` (`@Column(name="process_instance_id", length=64)`), `:55` (`@Column(name="process_key", length=255)`) — оба без `nullable=false` → nullable | ✅ |
+| Геттеры/сеттеры | чтение/запись полей | `getProcessInstanceId`/`getProcessKey` `:104-110`, `setProcessInstanceId`/`setProcessKey` `:118-128` | ✅ |
+| `toDto(boolean launchable)` несёт поля | в DTO передаются `processKey`/`processInstanceId` из сущности | `domain/Task.java:138-142` — `new Task(..., processKey, processInstanceId)` | ✅ |
+| `fromDto` их не читает | системные/внешние — игнорируются | `domain/Task.java:152-158` — читает только id/name/urgency/assignee/createdAt | ✅ |
+| `dto/Task` — nullable-поля в конец record | обратная совместимость (NFR-05), порядок как в JSON §4.2 | `dto/Task.java:40-52` — record: `..., Boolean launchable, String processKey, String processInstanceId` | ✅ |
+| `dto/TaskProcessLink` (новый) | `{ @NotBlank @Size(max=255) processKey, processInstanceId }` | `dto/TaskProcessLink.java:20-26` — `@NotBlank`+`@Size(max=255)` на обоих | ✅ |
+
+### 1.2 process-model — `launchable` и эндпоинт обратной связи (ADR-007, T-15/T-16)
+
+| Пункт | Ожидание | Факт | Оценка |
+|---|---|---|---|
+| `isLaunchable(state, processInstanceId)` | `state==initial && processInstanceId==null` | `TaskService.java:183-187` — `currentState != null && currentState.equals(initialState) && processInstanceId == null` | ✅ |
+| `createTask` → `launchable=true` | processInstanceId==null → true | `TaskService.java:69-70` — `isLaunchable(initialState, null)` → true | ✅ |
+| `getTask`/`listTasks` учитывают processInstanceId | передают `task.getProcessInstanceId()` | `getTask` `:79`, `listTasks` `:167` | ✅ |
+| `associateProcess(id, link)` — `@Transactional` | 404 / guard 409 / установка полей + append `undefinedState` | `TaskService.java:205-222` — `@Transactional`; `findById`→404 (`:208`); `getProcessInstanceId()!=null`→409 (`:209-211`); `setProcessInstanceId`/`setProcessKey` `:212-213`; append `TaskState(task, undefinedState, now, nextSeq=max+1)` `:215-219` | ✅ |
+| Возврат после привязки | `launchable=false` | `TaskService.java:220-221` — `toDto(isLaunchable(undefinedState, processInstanceId))`; processInstanceId!=null → false | ✅ |
+| `POST /api/v1/tasks/{id}/process` | `@Valid TaskProcessLink` → 200 `dto.Task` | `TaskController.java:107-111` | ✅ |
+| `TaskAlreadyInProcessException` → 409 | единый `ApiError`, CONFLICT | `GlobalExceptionHandler.java:40-43` — `@ExceptionHandler` → `HttpStatus.CONFLICT` | ✅ |
+| `TaskProperties.undefinedState` | default `НЕ ОПРЕДЕЛЕНО` | `TaskProperties.java:55` — `String undefinedState = "НЕ ОПРЕДЕЛЕНО"`, геттер/сеттер `:75-81`; `application.yml:34` | ✅ |
+
+### 1.3 process-model — событийная модель (ADR-007/ADR-008, T-17/T-20)
+
+| Пункт | Ожидание | Факт | Оценка |
+|---|---|---|---|
+| Маппинг: `COMPLETED`/`TASK_COMPLETED` → «НЕ ОПРЕДЕЛЕНО» | ревизия 2 (AC-09) | `TaskEventService.java:136-142` — `stateTextFor` для `COMPLETED`/`TASK_COMPLETED` → `undefinedState`; иначе `eventStateMapping.getOrDefault(eventType, eventType)` | ✅ |
+| `STARTED`/`TASK_CREATED`/`PROCESS_COMPLETED` → состояние | реальное состояние | default/маппинг, не «НЕ ОПРЕДЕЛЕНО» | ✅ |
+| Резервная запись `processInstanceId` при `null` | если задача ещё без инстанса — записать (AC-08) | `TaskEventService.java:117-122` — при `getProcessInstanceId()==null && processInstanceId != null && !blank` → `setProcessInstanceId` | ✅ |
+| Дедупликация по `sourceEventId` | повтор события → skip (идемпотентно) | `TaskEventService.java:93-100` — `existsByTaskIdAndSourceEventId` → skip | ✅ |
+| `TaskRepository.findByProcessInstanceId` | резервная ветка | `TaskRepository.java:22` — `Optional<Task>` | ✅ |
+| `TaskEventConsumer` резервная корреляция | основная по businessKey → резервная по processInstanceId; иначе WARN+ack | `TaskEventConsumer.java:130-164` — `resolveTaskId`: businessKey (не пуст → UUID → existsById), иначе processInstanceId → `findByProcessInstanceId`; null → WARN+ack `:100-106` | ✅ |
+| DEBUG-логи приёма | topic/partition/offset + поля события (ADR-008), без PII | `TaskEventConsumer.java:79-81` (приём), `:88-91` (распарсено: eventType/businessKey/processInstanceId/cloudEventId/cloudEventType) | ✅ |
+| DEBUG-логи итога корреляции | какая ветка / причина пропуска | `TaskEventConsumer.java:136-147,154-163` | ✅ |
+| DEBUG-логи применения/дедупликации | прошлое→новое, seq, sourceEventId; skip | `TaskEventService.java:94-95` (дедупликация), `:120-121` (резервная запись), `:124-127` (применение: state 'прошлое'→'новое', seq) | ✅ |
+| `application.yml` logging.level | INFO по умолчанию (DEBUG выключен) | `application.yml:39-42` — `net.tyt.process.model.kafka/service: INFO` | ✅ |
+
+### 1.4 process-ui/frontend (ADR-007, T-19)
+
+| Пункт | Ожидание | Факт | Оценка |
+|---|---|---|---|
+| `types/task.ts` — nullable-поля | `processKey`/`processInstanceId: string \| null` | `types/task.ts:17-21` | ✅ |
+| `TaskProcessLink` интерфейс | `{ processKey, processInstanceId }` | `types/task.ts:60-63` | ✅ |
+| `tasksApi.associateTaskProcess` | `POST /api/v1/tasks/{id}/process` → 200 `Task`; остальной контракт не сломан (NFR-05) | `tasksApi.ts:39-52`; `listTasks`/`createTask`/`changeState` без изменений `:16-65` | ✅ |
+| Колонка «Процесс» | processKey + processInstanceId, `-` при null (AC-10) | `TaskListView.tsx:32` (`<th>Процесс</th>`), `:51` (`<td className="process-cell">`), `renderProcess` `:94-103` (parts.join(' — '), `-` если пусто) | ✅ |
+| `App.onLaunched` → `associateTaskProcess` → refresh | обратная связь после `202`, затем `refreshCurrent()` | `App.tsx:70-83` — `await associateTaskProcess(...)`; успех → `closeLaunch()`+`refreshCurrent()`; ошибка → `throw` (модал остаётся) | ✅ |
+| `LaunchProcessModal` — передача данных наверх | `onLaunched(taskId, processKey, processInstanceId)`, асинхронная | `LaunchProcessModal.tsx:12-16,67-72,71` — `await onLaunched(taskId, selectedKey, result.processInstanceId)` | ✅ |
+| Иконка по `launchable` | без литерала `'СОЗДАНА'` в исполняемом коде | `LaunchControl.tsx:26` — `{launchable ? ...}`; grep по `src` — единственное `'СОЗДАНА'` в **JSDoc** `LaunchControl.tsx:8` | ✅ |
+
+## 2. Критерии приёмки ревизии 2 — способ проверки (design.md §11)
+
+| AC | Способ проверки (ревизия 2) | Статус | Примечание (round-04) |
+|---|---|---|---|
+| AC-08 | IT/юнит: `POST /tasks/{id}/process` → 200 + поля записаны + `launchable=false`; повторный POST → 409; `launchable = state==initial && processInstanceId==null` | ✅ (unit-механизм) | `TaskService.associateProcess` (409-guard, установка полей, возврат launchable=false); `isLaunchable` учитывает processInstanceId; unit `TaskServiceTest` (200/404/409) зелёные; сквозной 409 — зона тестировщика (IT) |
+| AC-09 | IT потребителя: `COMPLETED`/`TASK_COMPLETED` → «НЕ ОПРЕДЕЛЕНО»; `STARTED`/`TASK_CREATED` → реальное; `PROCESS_COMPLETED` → финал; `associateProcess` → «НЕ ОПРЕДЕЛЕНО» | ✅ (unit-механизм) | `stateTextFor` (COMPLETED/TASK_COMPLETED → undefinedState, AC-09); `associateProcess` append `undefinedState`; unit `TaskEventServiceTest.completedAndTaskCompletedMapToUndefinedState`/`startedUsesDefaultMappingNotUndefined` зелёные; сквозной — зона тестировщика |
+| AC-10 | Ручной + контракт: `types/task.ts` поля; колонка «Процесс» `renderProcess` (`-` при null); `npm run build` | ✅ | `types/task.ts:17-21`, `TaskListView.tsx:32,94-103`; `npm run build`/`tsc` зелёные (self-check фронтенда); данные из контракта process-model (DTO расширен, IT `TaskApiIT` зелёный) |
+
+`AC-01..AC-07` — без регресса (реализованы ревизией 1, round-01/02 APPROVED); ревизия 2
+их не затрагивает процессуально, изменения локализованы (NFR-05).
+
+## 3. Нарушения (violations, round-04)
+
+**Критичных нарушений не обнаружено.** Реализация соответствует `design.md` (ревизия 2),
+ADR-007 и ADR-008 по всем проверенным пунктам — backend (process-model) и UI (process-ui).
+Формальных дефектов (файл+строка), требующих REWORK, — нет.
+
+### Минорные наблюдения (не блокируют, REWORK не требуется)
+
+1. `TaskEventConsumer.java:76-81` — DEBUG «приёма сырого сообщения» размещён в `finally`
+   после попытки парсинга (формально «до парсинга» переносим не исполнен — результат тот же:
+   лог пишется при получении любого сообщения, включая непарсируемое). Детальные поля
+   (`eventType`/`businessKey`/`processInstanceId`/`cloudEvent.id`/`cloudEvent.type`) логируются
+   отдельным DEBUG-логом после парсинга (`:88-91`), что покрывает требования §9.1. Косметика,
+   на поведение/диагностику не влияет.
+2. `LaunchControl.tsx:8` — `'СОЗДАНА'` остаётся в doc-комментарии (пояснение, а не сравнение/
+   рендер). Исполняемый код от литерала избавлен (AC-01/DEC-008). Косметика, как в round-02.
+3. `dto/Task` record: поля `processKey`/`processInstanceId` идут после `launchable` (порядок
+   в record), JSON-контракт §4.2 соответствует приведённому порядку; задние nullable-поля —
+   обратная совместимость (NFR-05). Замечаний нет.
+
+## 4. Q-DEV-01 — плановый хэндофф тестировщику (НЕ нарушение)
+
+`TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState` (`process-model`, зона
+тестировщика, `*IT.java`) ожидает **ревизию 1**: `assertHistoryState(history, 3, "TASK_COMPLETED")`
+и `(history, 4, "COMPLETED")` (`TaskEventConsumerIT.java:123-124`) — то есть состояние = имя
+`eventType`. По **одобренной ревизии 2** (design §5.5, AC-09, ADR-007) `COMPLETED`/`TASK_COMPLETED`
+→ переходное **«НЕ ОПРЕДЕЛЕНО»**, а не имя eventType. `verify` падает именно на этом IT
+(develop self-check: `expected: "TASK_COMPLETED" but was: "НЕ ОПРЕДЕЛЕНО"`).
+
+- Это **зона тестировщика** (`*IT.java`) — разработчик обоснованно **не правил** `*IT.java`
+  (AGENTS.md, зоны записи).
+- Разработчик корректно **не менял** контракт процесса/статусов вне дизайна: `process-engine`/
+  `process-gateway` без изменений; `TaskApiIT`/`TaskListIT`/`PersistenceIT` зелёные
+  (DTO-расширение обратно совместимо — AC-10/NFR-05 подтверждены).
+- **Подтверждаю как плановый хэндофф тестировщику в TESTING**, а НЕ как дефект реализации.
+  Обновление контракта IT предусмотрено `tasks.md` (ожидаемые IT ревизии 2, §«process-model IT
+  (AC-08/09/10)») и `design.md` §11 (AC-09). Открытый `Q-ARCH`-вопрос не требуется.
+
+Это единственная причина не-зелёного `./mvnw -B verify` по process-model; закрывается
+тестировщиком в шаге TESTING. К качеству реализации (backend + UI) отношения не имеет.
+
+## 5. Вердикт (round-04)
+
+**APPROVED.**
+
+Реализация round-04 корректно закрывает ревизию 2 (DEC-010, ADR-007, ADR-008):
+- backend (process-model): `processInstanceId`/`processKey` (nullable) на задаче и в DTO;
+  `launchable = state==initial && processInstanceId==null`; эндпоинт `POST /api/v1/tasks/{id}/process`
+  (404/409/append «НЕ ОПРЕДЕЛЕНО», `@Transactional`); переходное «НЕ ОПРЕДЕЛЕНО» для
+  `COMPLETED`/`TASK_COMPLETED`; резервная корреляция по `processInstanceId`; дедупликация по
+  `sourceEventId`; DEBUG-логи (ADR-008, без PII); `undefinedState` в `TaskProperties`/`application.yml`;
+- UI (process-ui): колонка «Процесс» (`-` при null, AC-10); `associateTaskProcess` →
+  `POST /tasks/{id}/process` в `App.onLaunched` → `refresh` (AC-08/FR-07); иконка по
+  `launchable` (AC-01/DEC-008), литерал `'СОЗДАНА'` только в JSDoc; контракт `tasksApi`
+  не сломан (NFR-05).
+
+Передача в TESTING возможна. Рекомендация тестировщику: обновить
+`TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState` — индексы истории 3/4
+(`COMPLETED`/`TASK_COMPLETED`) теперь «НЕ ОПРЕДЕЛЕНО», финал `PROCESS_COMPLETED` сохраняется;
+покрыть сквозные AC-08 (409) / AC-09 / AC-10. `AC-01..AC-07` подтверждаются без регресса
+(round-01/02/03 — APPROVED).
+
+## 6. Открытые вопросы (round-04)
+
+`Q-ARCH-*` — нет. Зафиксированный `Q-DEV-01` (IT-контракт ревизии 1 vs 2) — **подтверждён как
+плановый хэндофф** (см. §4), нового вопроса архитектору не требует. Дизайн ревизии 2
+однозначен (DEC-010 + ADR-007/ADR-008).
+
+## 7. Риски (round-04)
+
+- Передача в TESTING при 1 падении `TaskEventConsumerIT` (устаревший контракт ревизии 1):
+  управляется плановой доработкой тестировщиком; к качеству реализации не относится.
+- Контрактная зависимость «process-model ↔ process-ui» (поля процесса в DTO): обе части
+  реализованы в этом цикле (developer + frontend); при сквозном e2e требуется согласованный
+  выпуск — не нарушение (как в round-02).
+- Ограничение (не новое): `processKey` в событии движка отсутствует → резервная запись
+  идентификатора потребителем оставляет `processKey=null` (ADR-007 §5.5); UI корректно
+  показывает только `processInstanceId` (`renderProcess`, `TaskListView.tsx:94-103`).
+- Ограничение (design §5.6/§14): первопричина «статус не меняется» (корреляция по businessKey)
+  не подтверждена сквозным live-e2e; ревизия 2 спроектирована избыточно (синхронное
+  «НЕ ОПРЕДЕЛЕНО» + резервная корреляция + хранение `processInstanceId` + debug-логи).
