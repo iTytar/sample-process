@@ -16,6 +16,7 @@ import java.util.UUID;
 
 import net.tyt.process.model.domain.Urgency;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -145,6 +146,51 @@ class TaskApiIT {
         assertThat(createdAt)
                 .isBetween(before.minus(DATE_TOLERANCE), Instant.now().plus(DATE_TOLERANCE));
         assertThat(response.location().get()).isEqualTo("/api/v1/tasks/" + id);
+    }
+
+    // ---------------------------------------------------------------
+    // DEC-008: признак launchable в контракте DTO задачи
+    // ---------------------------------------------------------------
+
+    @Test
+    @DisplayName("POST /api/v1/tasks → 201, launchable=true (новая задача в начальном состоянии)")
+    void createTaskReturnsLaunchableTrueForInitialState() throws Exception {
+        HttpResult response = exchange("POST", taskUrl(""), taskJson("Запускаемая", "LOW", null));
+
+        assertThat(response.status()).isEqualTo(201);
+        assertThat(response.body().get("launchable").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("launchable не участвует на входе: POST с launchable=false → 201, launchable=true (асимметрия DEC-008)")
+    void createTaskIgnoresLaunchableFromBody() throws Exception {
+        String body = "{"
+                + "\"name\":\"Игнорирование launchable\","
+                + "\"urgency\":\"LOW\","
+                + "\"assignee\":null,"
+                + "\"launchable\":false}";
+        HttpResult response = exchange("POST", taskUrl(""), body);
+
+        assertThat(response.status()).isEqualTo(201);
+        // системное/выводимое поле: на вход не влияет, новая задача — в начальном состоянии → true
+        assertThat(response.body().get("launchable").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("launchable по текущему состоянию: СОЗДАНА → true, В РАБОТЕ → false, возврат в СОЗДАНА → true")
+    void launchableReflectsCurrentStateAmongCreateGetAndStateChange() throws Exception {
+        UUID id = createTask("Состояние и запускаемость", Urgency.MEDIUM, null);
+
+        // новая задача — в начальном состоянии «СОЗДАНА» → запускаемая
+        assertThat(getTask(id).get("launchable").asBoolean()).isTrue();
+
+        // смена на состояние, отличное от начального → не запускаемая
+        changeState(id, "В РАБОТЕ");
+        assertThat(getTask(id).get("launchable").asBoolean()).isFalse();
+
+        // возврат в начальное состояние → снова запускаемая
+        changeState(id, "СОЗДАНА");
+        assertThat(getTask(id).get("launchable").asBoolean()).isTrue();
     }
 
     @Test
@@ -422,6 +468,13 @@ class TaskApiIT {
         HttpResult response = exchange("PUT", taskUrl("/" + taskId + "/state"),
                 "{\"state\":\"" + state + "\"}");
         assertThat(response.status()).isEqualTo(200);
+    }
+
+    /** Читает задачу целиком (GET /{id}) — для проверки поля {@code launchable}. */
+    private JsonNode getTask(UUID taskId) throws Exception {
+        HttpResult response = exchange("GET", taskUrl("/" + taskId), null);
+        assertThat(response.status()).isEqualTo(200);
+        return response.body();
     }
 
     private void assertNotFound(UUID missing, String url, String method, String jsonBody)

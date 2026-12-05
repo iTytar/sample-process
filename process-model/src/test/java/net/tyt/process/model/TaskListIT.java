@@ -121,6 +121,8 @@ class TaskListIT {
             assertThat(task.hasNonNull("name")).isTrue();
             assertThat(task.hasNonNull("urgency")).isTrue();
             assertThat(task.hasNonNull("createdAt")).isTrue();
+            // DEC-008: признак запускаемости присутствует в контракте каждой задачи
+            assertThat(task.hasNonNull("launchable")).isTrue();
             assertThat(state.hasNonNull("id")).isTrue();
             assertThat(state.hasNonNull("taskId")).isTrue();
             assertThat(state.hasNonNull("state")).isTrue();
@@ -182,6 +184,27 @@ class TaskListIT {
         JsonNode currentState = entry.get("currentState");
         assertThat(currentState.get("seq").asLong()).isEqualTo(1L);
         assertThat(currentState.get("state").asText()).isEqualTo("СОЗДАНА");
+    }
+
+    @Test
+    @DisplayName("launchable в списке присутствует и корректен по текущему состоянию (СОЗДАНА → true, иное → false)")
+    void listEntriesCarryLaunchableByCurrentState() throws Exception {
+        UUID initialId = createTask("Запускаемая в списке", Urgency.LOW, null);
+        UUID changedId = createTask("Незапускаемая в списке", Urgency.LOW, null);
+        changeState(changedId, "В РАБОТЕ");
+
+        JsonNode page = exchange("GET", listUrl("?size=100"), null).body();
+        JsonNode initialEntry = findEntryById(page, initialId.toString());
+        JsonNode changedEntry = findEntryById(page, changedId.toString());
+
+        assertThat(initialEntry).isNotNull();
+        assertThat(changedEntry).isNotNull();
+        // каждый entry несёт поле launchable в task (контракт DEC-008)
+        assertThat(initialEntry.get("task").hasNonNull("launchable")).isTrue();
+        assertThat(changedEntry.get("task").hasNonNull("launchable")).isTrue();
+        // по текущему состоянию: СОЗДАНА → true; В РАБОТЕ → false
+        assertThat(initialEntry.get("task").get("launchable").asBoolean()).isTrue();
+        assertThat(changedEntry.get("task").get("launchable").asBoolean()).isFalse();
     }
 
     // ---------------------------------------------------------------

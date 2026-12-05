@@ -70,3 +70,9 @@
 - Файлы: 03-testing/round-02/{test-plan,test-report,defects,questions-to-manager,step}; добавил TaskApiIT 3 теста на launchable + TaskListIT (listEntriesCarryLaunchableByCurrentState).
 - DEF-001 (blocker): `POST /api/v1/tasks` без поля launchable → 400 `Cannot map 'null' into type 'boolean'`. Причина: record DTO Task — примитивный boolean launchable; Jackson 3 при отсутствии поля падает на null→boolean (FAIL_ON_NULL_FOR_PRIMITIVES). Регресс контракта (NFR-05), создание задач (AC-05), verify (AC-06).
 - Команды: ./mvnw -B verify — BUILD FAILURE (process-model FAILURE: unit 46/46, IT 25 failures из-за DEF-001; engine SKIPPED). Рекомендация → boxed Boolean (направлено DEC-009). Цикл FAIL → DEVELOPMENT (round-03).
+
+## 2026-12-05T13:10:00Z — 02-development (round-03, DEF-001)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- dto/Task.java: boolean launchable → **Boolean launchable** (boxed, DEC-009); потребители проверены (toDto автобоксит, fromDto не переносит); Jackson-настройки/pom не менялись.
+- Unit: dtoAcceptsNullLaunchable (TaskDtoTest). Команды: `-pl process-model -am test` — BUILD SUCCESS (unit 47/47); `-am verify` — BUILD SUCCESS (unit 47/47 + IT 41/41).
+- IT тестировщика не правил — все зелёные. DEF-001 устранён. Передача на TESTING (round-03).

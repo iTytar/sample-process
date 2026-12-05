@@ -1,0 +1,46 @@
+{
+  "task_id": "TASK-008",
+  "step": "02-development",
+  "round": 3,
+  "role": "developer",
+  "cycle_reason": "FAIL (DEF-001, REWORK)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "00-intake/decisions.md (DEC-009)",
+    "03-testing/round-02/defects.md (DEF-001)",
+    "02-development/round-02/changes.md",
+    "process-model/src/main/java/net/tyt/process/model/dto/Task.java",
+    "process-model/src/test/java/net/tyt/process/model/domain/TaskDtoTest.java"
+  ],
+  "outputs": [
+    "02-development/round-03/plan.md",
+    "02-development/round-03/changes.md",
+    "02-development/round-03/self-check.md",
+    "02-development/round-03/questions-to-manager.md",
+    "02-development/round-03/step.json",
+    "process-model/src/main/java/net/tyt/process/model/dto/Task.java",
+    "process-model/src/test/java/net/tyt/process/model/domain/TaskDtoTest.java"
+  ],
+  "deleted": [],
+  "tasks_done": ["DEF-001 (blocker, REWORK по DEC-009)"],
+  "not_in_scope": [
+    "*IT.java и src/test/resources/it/** (зона тестировщика; не изменял, зелёные)",
+    "01-architecture/** и 03-testing/**",
+    "process-ui/** (поле модели напрямую UI не ломает)",
+    "pom.xml (Jackson не настраивался — boxed Boolean решает без глобальных изменений)"
+  ],
+  "build": {
+    "modules_test": "./mvnw -B -pl process-model -am test -> BUILD SUCCESS",
+    "module_unit_tests": "Tests run: 47, Failures: 0, Errors: 0, Skipped: 0",
+    "module_verify": "./mvnw -B -pl process-model -am verify -> BUILD SUCCESS (unit 47/47 + IT 41/41: TaskApiIT 24, TaskListIT 13, PersistenceIT 1, TaskEventConsumerIT 3)",
+    "it_unchanged": "true (не правил; зона тестировщика)"
+  },
+  "open_questions": 0,
+  "open_question_ids": [],
+  "resolved_questions": [
+    "DEF-001 -> DEC-009 (boxed Boolean launchable)"
+  ],
+  "started_at": "2026-12-05T17:20:00Z",
+  "finished_at": "2026-12-05T17:26:00Z"
+}

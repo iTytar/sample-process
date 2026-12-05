@@ -25,7 +25,10 @@ import java.util.UUID;
  * @param launchable признак «задача может быть запущена в процесс» — вычисляется
  *                   в process-model из {@code process-model.task.initial-state}
  *                   (DEC-008, DEC-005); системное, на входе POST /api/v1/tasks
- *                   не участвует (игнорируется, §7.2)
+ *                   не участвует (игнорируется, §7.2). Boxed {@link Boolean}
+ *                   (DEC-009): при отсутствии поля в теле запроса — {@code null},
+ *                   и Jackson 3 не падает на {@code null → boolean}; в ответе
+ *                   всегда {@code true}/{@code false}.
  */
 public record Task(
         UUID id,
@@ -37,5 +40,5 @@ public record Task(
         @Size(max = 255, message = "длина не должна превышать 255 символов")
         String assignee,
         Instant createdAt,
-        boolean launchable) {
+        Boolean launchable) {
 }

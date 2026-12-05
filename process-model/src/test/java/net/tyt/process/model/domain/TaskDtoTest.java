@@ -89,6 +89,20 @@ class TaskDtoTest {
     }
 
     @Test
+    void dtoAcceptsNullLaunchable() {
+        // DEC-009 (DEF-001): launchable — boxed Boolean; при создании задачи без
+        // поля launchable Jackson отдаёт null, и это не должно приводить к 400.
+        net.tyt.process.model.dto.Task dto = new net.tyt.process.model.dto.Task(
+                UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, null);
+
+        assertThat(dto.launchable()).isNull();
+        // fromDto не переносит launchable в сущность (системное, §7.2) — null не мешает
+        Task entity = Task.fromDto(dto);
+        assertThat(entity.getAssignee()).isNull();
+        assertThat(entity.getId()).isEqualTo(dto.id());
+    }
+
+    @Test
     void fromDtoIgnoresLaunchable() {
         // launchable — системное/выводимое (DEC-008): из тела запроса не
         // берётся, сущность его не хранит (§7.2)
