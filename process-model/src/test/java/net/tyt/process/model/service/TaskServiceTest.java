@@ -84,7 +84,7 @@ class TaskServiceTest {
 
         // id/createdAt — системные поля, на входе могут отсутствовать (§7.2)
         Task response = service.createTask(
-                new Task(null, "Мигрировать сервис", Urgency.HIGH, "ivan.petrov", null));
+                new Task(null, "Мигрировать сервис", Urgency.HIGH, "ivan.petrov", null, false));
 
         ArgumentCaptor<net.tyt.process.model.domain.Task> taskCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.Task.class);
@@ -109,6 +109,8 @@ class TaskServiceTest {
         assertThat(response.id()).isEqualTo(savedTask.getId());
         assertThat(response.name()).isEqualTo("Мигрировать сервис");
         assertThat(response.createdAt()).isEqualTo(NOW);
+        // новая задача — в начальном состоянии → может быть запущена (DEC-008)
+        assertThat(response.launchable()).isTrue();
         verifyNoMoreInteractions(taskRepository, stateRepository);
     }
 
@@ -121,7 +123,7 @@ class TaskServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.createTask(new Task(requestedId, "Задача", Urgency.LOW, null, requestedCreatedAt));
+        service.createTask(new Task(requestedId, "Задача", Urgency.LOW, null, requestedCreatedAt, false));
 
         ArgumentCaptor<net.tyt.process.model.domain.Task> taskCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.Task.class);
@@ -145,7 +147,7 @@ class TaskServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.createTask(new Task(null, "Задача", Urgency.LOW, null, null));
+        service.createTask(new Task(null, "Задача", Urgency.LOW, null, null, false));
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
@@ -160,6 +162,9 @@ class TaskServiceTest {
         net.tyt.process.model.domain.Task task =
                 new net.tyt.process.model.domain.Task("Задача", Urgency.LOW, null, NOW);
         when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
+        // текущее состояние = СОЗДАНА (= initialState по умолчанию) → launchable=true
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(task.getId()))
+                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
 
         Task response = service.getTask(task.getId());
 
@@ -168,6 +173,7 @@ class TaskServiceTest {
         assertThat(response.urgency()).isEqualTo(Urgency.LOW);
         assertThat(response.assignee()).isNull();
         assertThat(response.createdAt()).isEqualTo(NOW);
+        assertThat(response.launchable()).isTrue();
     }
 
     @Test
@@ -404,12 +410,16 @@ class TaskServiceTest {
         TaskEntry first = page.content().get(0);
         assertThat(first.task().id()).isEqualTo(id1);
         assertThat(first.task().name()).isEqualTo("Задача 1");
+        // состояние «В РАБОТЕ» ≠ initialState → иконка «Запуск» скрыта (DEC-008)
+        assertThat(first.task().launchable()).isFalse();
         assertThat(first.currentState().state()).isEqualTo("В РАБОТЕ");
         assertThat(first.currentState().seq()).isEqualTo(3L);
         assertThat(first.currentState().taskId()).isEqualTo(id1);
 
         TaskEntry second = page.content().get(1);
         assertThat(second.task().id()).isEqualTo(id2);
+        // состояние = initialState → задача может быть запущена (DEC-008)
+        assertThat(second.task().launchable()).isTrue();
         assertThat(second.currentState().state()).isEqualTo("СОЗДАНА");
         assertThat(second.currentState().seq()).isEqualTo(1L);
     }
@@ -453,7 +463,7 @@ class TaskServiceTest {
     /** Отсоединённая (детached) сущность Task с заданным id — для мок-сценариев. */
     private static net.tyt.process.model.domain.Task task(UUID id) {
         return net.tyt.process.model.domain.Task.fromDto(
-                new Task(id, "Задача", Urgency.LOW, null, NOW));
+                new Task(id, "Задача", Urgency.LOW, null, NOW, false));
     }
 
     /** Сущность Task с явно заданным id (обходной путь: fromDto + зеркальный id). */
@@ -461,6 +471,6 @@ class TaskServiceTest {
             net.tyt.process.model.domain.Task source, UUID id) {
         return net.tyt.process.model.domain.Task.fromDto(
                 new Task(id, source.getName(), source.getUrgency(),
-                        source.getAssignee(), source.getCreatedAt()));
+                        source.getAssignee(), source.getCreatedAt(), false));
     }
 }

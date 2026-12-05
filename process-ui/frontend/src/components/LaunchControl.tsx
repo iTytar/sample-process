@@ -1,35 +1,34 @@
 import type { ReactNode } from 'react';
 
-// DEC-007: начальное состояние задачи, для которого доступна иконка «Запуск».
-// Принято как константа в рамках задачи (без изменения контракта API); замечание
-// о конфигурируемости `process-model.task.initial-state` — см. Q-ARCH-03 (риск).
-export const TASK_STATE_CREATED = 'СОЗДАНА';
-
 interface Props {
   taskId: string;
   currentState: string;
+  /** Признак «задача может быть запущена в процесс» (DEC-008): UI показывает
+   *  иконку «Запуск» по этому признаку из контракта process-model, а не по
+   *  сравнению с литералом состояния (например `'СОЗДАНА'`). */
+  launchable: boolean;
   onLaunch: (taskId: string) => void;
 }
 
-/** Иконка «Запуск» (▶) для задач в состоянии «СОЗДАНА» (ADR-006, FR-01/FR-02,
- *  AC-01): отображается только при `currentState === TASK_STATE_CREATED`,
- *  в прочих состояниях — только текст состояния (иконки нет). Клик →
- *  `onLaunch(taskId)` (открытие модала выбора процесса). Нативная иконка ▶,
- *  без внешних библиотек (NFR-02). */
+/** Иконка «Запуск» (▶) для задач, у которых `launchable` (ADR-006, FR-01/FR-02,
+ *  AC-01): отображается при `launchable === true`, в прочих случаях — только
+ *  текст состояния (иконки нет). Клик → `onLaunch(taskId)` (открытие модала
+ *  выбора процесса). Нативная иконка ▶, без внешних библиотек (NFR-02). */
 export default function LaunchControl({
   taskId,
   currentState,
+  launchable,
   onLaunch,
 }: Props): ReactNode {
   return (
     <div className="state-view">
       <span className="state-text">{currentState}</span>
-      {currentState === TASK_STATE_CREATED ? (
+      {launchable ? (
         <button
           type="button"
           className="launch-icon"
           onClick={() => onLaunch(taskId)}
-          aria-label={`Запустить процесс для задачи: ${currentState}`}
+          aria-label={`Запустить процесс для задачи: ${taskId}`}
           title="Запустить процесс"
         >
           ▶

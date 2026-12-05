@@ -1,0 +1,53 @@
+{
+  "task_id": "TASK-008",
+  "step": "02-development",
+  "round": 2,
+  "role": "developer",
+  "cycle_reason": "DELIVERY_REWORK (DEC-008)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "00-intake/decisions.md (DEC-008)",
+    "01-architecture/design.md",
+    "02-development/round-01/changes.md",
+    "process-model/src/main/java/net/tyt/process/model/dto/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/domain/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/service/TaskService.java",
+    "process-model/src/main/java/net/tyt/process/model/TaskProperties.java",
+    "process-model/src/test/java/net/tyt/process/model/**/*Test.java"
+  ],
+  "outputs": [
+    "02-development/round-02/plan.md",
+    "02-development/round-02/changes.md",
+    "02-development/round-02/self-check.md",
+    "02-development/round-02/questions-to-manager.md",
+    "02-development/round-02/step.json",
+    "process-model/src/main/java/net/tyt/process/model/dto/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/domain/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/service/TaskService.java",
+    "process-model/src/test/java/net/tyt/process/model/domain/TaskDtoTest.java",
+    "process-model/src/test/java/net/tyt/process/model/domain/TaskStateDtoTest.java",
+    "process-model/src/test/java/net/tyt/process/model/service/TaskServiceTest.java",
+    "process-model/src/test/java/net/tyt/process/model/service/TaskEventServiceTest.java"
+  ],
+  "deleted": [],
+  "tasks_done": ["T-09 (расширение DTO/сервиса process-model)", "T-10 (backend-часть контракта launchable)"],
+  "not_in_scope": [
+    "process-ui/** (frontend-часть DEC-008: передача task.launchable в LaunchControl)",
+    "*IT.java и src/test/resources/it/** (зона тестировщика)",
+    "01-architecture/** и 03-testing/**",
+    "process-engine/**, process-gateway/** (без изменений по DEC-008)"
+  ],
+  "build": {
+    "modules_test": "./mvnw -B -pl process-model -am test -> BUILD SUCCESS",
+    "module_unit_tests": "Tests run: 46, Failures: 0, Errors: 0, Skipped: 0",
+    "it_unchanged": "true (не запускал/не правил; зона тестировщика)"
+  },
+  "open_questions": 1,
+  "open_question_ids": ["Q-DEV-02"],
+  "resolved_questions": [
+    "Q-ARCH-03 -> DEC-007 (литерал 'СОЗДАНА'), пересмотрено -> DEC-008 (launchable из модели)"
+  ],
+  "started_at": "2026-12-05T15:20:00Z",
+  "finished_at": "2026-12-05T17:14:00Z"
+}

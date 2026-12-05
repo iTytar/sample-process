@@ -1,0 +1,31 @@
+{
+  "task": "TASK-008",
+  "role": "frontend",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": 2,
+  "reason": "DELIVERY_REWORK",
+  "date": "2026-12-05",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "summary": "Хардкод литерала 'СОЗДАНА' удалён из UI: константа TASK_STATE_CREATED и сравнение с состоянием убраны; иконка «Запуск» рендерится по признаку task.launchable (DEC-008). В DTO Task добавлено поле launchable: boolean.",
+  "tasks_closed": [],
+  "files_changed": [
+    "process-ui/frontend/src/types/task.ts",
+    "process-ui/frontend/src/components/LaunchControl.tsx",
+    "process-ui/frontend/src/components/TaskListView.tsx"
+  ],
+  "checks": {
+    "tsc": "0 errors",
+    "npm_run_build": "BUILD SUCCESS",
+    "npm_install": "not needed (deps unchanged, lock+node_modules present)",
+    "grep_COЗДАНА": "no match in executable code (only doc comment)",
+    "grep_StateChangeControl": "no matches"
+  },
+  "open_questions": [],
+  "notes": [
+    "launchable: boolean added to Task DTO (types/task.ts); backend fills it (developer)",
+    "LaunchControl now takes launchable prop instead of comparing with literal 'СОЗДАНА'",
+    "requirements: no new deps (NFR-02), relative paths (NFR-03), tasksApi contract unchanged (NFR-05)",
+    "StateChangeControl.tsx remains deleted (unchanged in this round)"
+  ]
+}

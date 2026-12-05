@@ -57,7 +57,7 @@ class TaskEventServiceTest {
 
     private static net.tyt.process.model.domain.Task task(UUID id) {
         return net.tyt.process.model.domain.Task.fromDto(
-                new Task(id, "Задача", Urgency.LOW, null, NOW));
+                new Task(id, "Задача", Urgency.LOW, null, NOW, false));
     }
 
     private static net.tyt.process.model.domain.TaskState state(

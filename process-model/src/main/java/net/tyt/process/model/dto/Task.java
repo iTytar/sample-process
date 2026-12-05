@@ -22,6 +22,10 @@ import java.util.UUID;
  *                  невалидное значение в JSON → 400 (design.md §7.3)
  * @param assignee  исполнитель — опционально, 0..255, {@code null} допустим (DEC-009)
  * @param createdAt момент создания, ISO-8601 UTC (система, ADR-003)
+ * @param launchable признак «задача может быть запущена в процесс» — вычисляется
+ *                   в process-model из {@code process-model.task.initial-state}
+ *                   (DEC-008, DEC-005); системное, на входе POST /api/v1/tasks
+ *                   не участвует (игнорируется, §7.2)
  */
 public record Task(
         UUID id,
@@ -32,5 +36,6 @@ public record Task(
         Urgency urgency,
         @Size(max = 255, message = "длина не должна превышать 255 символов")
         String assignee,
-        Instant createdAt) {
+        Instant createdAt,
+        boolean launchable) {
 }

@@ -86,11 +86,13 @@ public class Task {
 
     /**
      * Сущность → {@link net.tyt.process.model.dto.Task} (ADR-008):
-     * полный маппинг всех 5 полей.
+     * полный маппинг всех полей; {@code launchable} — внешнее (вычисляется
+     * в сервисе из текущего состояния и {@code process-model.task.initial-state},
+     * DEC-008), поэтому передаётся аргументом.
      */
-    public net.tyt.process.model.dto.Task toDto() {
+    public net.tyt.process.model.dto.Task toDto(boolean launchable) {
         return new net.tyt.process.model.dto.Task(
-                id, name, urgency, assignee, createdAt);
+                id, name, urgency, assignee, createdAt, launchable);
     }
 
     /**

@@ -52,3 +52,9 @@
 - Роль: manager. Вердикт: замечание пользователя на сдаче → DELIVERY_REWORK (cycle round-02).
 - Замечание: убрать хардкод `'СОЗДАНА'` из UI, перенести в модель.
 - DEC-008: в DTO задачи добавить `launchable: boolean` (вычисляется из `process-model.task.initial-state`); UI показывает иконку по `task.launchable`.
+
+## 2026-12-05T12:00:00Z — 02-development (round-02, DELIVERY_REWORK DEC-008)
+- Роль: developer+frontend. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- process-model: dto.Task.launchable (boolean), service/TaskService — isLaunchable(currentState)=currentState==initial-state, createTask→true; маппинг инкрементирован (record 6 args); unit обновлены. `./mvnw -B -pl process-model -am test` — BUILD SUCCESS (46).
+- process-ui: types/task.launchable, LaunchControl — показ иконки по `launchable` (удалён литерал 'СОЗДАНА'/TASK_STATE_CREATED), TaskListView передаёт entry.task.launchable. tsc 0 ошибок, npm run build — SUCCESS.
+- Q-DEV-02 снят (frontend завершился позже — поле фактически передаётся). Согласованность подтверждена.

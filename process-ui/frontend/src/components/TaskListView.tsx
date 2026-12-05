@@ -9,7 +9,7 @@ interface Props {
 
 /** Таблица задач + пагинация (design.md §4.5): name, urgency, assignee,
  *  createdAt, currentState.state, currentState.startedAt. Ячейка «Состояние»
- *  — LaunchControl (иконка «Запуск» только для «СОЗДАНА», ADR-006).
+ *  — LaunchControl (иконка «Запуск» по `task.launchable`, ADR-006/DEC-008).
  *  Остальные колонки и пагинация — без изменений (FR-07). */
 export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
   if (page.content.length === 0) {
@@ -40,6 +40,7 @@ export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
                 <LaunchControl
                   taskId={entry.task.id}
                   currentState={entry.currentState.state}
+                  launchable={entry.task.launchable}
                   onLaunch={onLaunch}
                 />
               </td>

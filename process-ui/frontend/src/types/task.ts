@@ -9,6 +9,10 @@ export interface Task {
   urgency: Urgency;
   assignee: string | null;
   createdAt: string;
+  /** Признак «может быть запущена в процесс» (DEC-008): вычисляется в
+   *  process-model из `process-model.task.initial-state` (конфигурируемо, DEC-005).
+   *  UI показывает иконку «Запуск» по этому признаку, а не по литералу состояния. */
+  launchable: boolean;
 }
 
 export interface TaskState {

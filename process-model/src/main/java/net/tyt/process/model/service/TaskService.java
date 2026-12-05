@@ -62,15 +62,16 @@ public class TaskService {
                         request.name(), request.urgency(), request.assignee(), now));
         stateRepository.save(new net.tyt.process.model.domain.TaskState(
                 saved, taskProperties.getTask().getInitialState(), now, 1L));
-        return saved.toDto();
+        // новая задача находится в начальном состоянии → может быть запущена
+        return saved.toDto(true);
     }
 
     /** Возвращает задачу; при отсутствии — {@link TaskNotFoundException} (→ 404). */
     @Transactional(readOnly = true)
     public Task getTask(UUID id) {
-        return taskRepository.findById(id)
-                .map(net.tyt.process.model.domain.Task::toDto)
+        net.tyt.process.model.domain.Task task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException(id));
+        return task.toDto(isLaunchable(currentStateOf(task).getState()));
     }
 
     /**
@@ -157,9 +158,28 @@ public class TaskService {
             if (st == null) {
                 throw new IllegalStateException("Отсутствует состояние задачи: " + t.getId());
             }
-            content.add(new net.tyt.process.model.dto.TaskEntry(t.toDto(), st.toDto()));
+            content.add(new net.tyt.process.model.dto.TaskEntry(
+                    t.toDto(isLaunchable(st.getState())), st.toDto()));
         }
         return new TaskPage(content, pageResult.getNumber(), pageResult.getSize(),
                 pageResult.getTotalElements(), pageResult.getTotalPages());
+    }
+
+    /**
+     * Признак «задача может быть запущена в процесс» (DEC-008): текущее
+     * состояние совпадает с {@code process-model.task.initial-state}
+     * (конфигурируемо, DEC-005).
+     */
+    private boolean isLaunchable(String currentState) {
+        return currentState != null
+                && currentState.equals(taskProperties.getTask().getInitialState());
+    }
+
+    /** Текущая запись состояния задачи — с {@code max(seq)} (инвариант: непустая). */
+    private net.tyt.process.model.domain.TaskState currentStateOf(
+            net.tyt.process.model.domain.Task task) {
+        return stateRepository.findFirstByTaskIdOrderBySeqDesc(task.getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "История состояний задачи пуста: " + task.getId()));
     }
 }
