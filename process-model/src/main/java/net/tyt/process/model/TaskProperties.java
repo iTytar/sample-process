@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>Примеры: {@code process-model.task.initial-state} (переопределяется
  * переменной окружения {@code PROCESS_MODEL_TASK_INITIAL_STATE}),
  * {@code process-model.task.event-state-mapping} (ADR-005, TASK-008),
+ * {@code process-model.task.undefined-state} (ADR-007, ревизия 2),
  * {@code process-model.kafka.topic} (ADR-004, TASK-008).
  */
 @ConfigurationProperties(prefix = "process-model")
@@ -43,6 +44,16 @@ public class TaskProperties {
          */
         private Map<String, String> eventStateMapping = new LinkedHashMap<>();
 
+        /**
+         * Переходное состояние «НЕ ОПРЕДЕЛЕНО» (ADR-007, ревизия 2, DEC-010,
+         * AC-09): записывается после нажатия «Старт» (синхронно,
+         * {@code associateProcess}) и между событием окончания текущего шага
+         * ({@code COMPLETED}/{@code TASK_COMPLETED}) и началом следующего.
+         * Приложение хранит состояния как открытые строки (DEC-005) — переходное
+         * состояние не является отдельным enum, это значение {@code state}.
+         */
+        private String undefinedState = "НЕ ОПРЕДЕЛЕНО";
+
         public String getInitialState() {
             return initialState;
         }
@@ -59,6 +70,14 @@ public class TaskProperties {
             this.eventStateMapping = (eventStateMapping == null)
                     ? new LinkedHashMap<>()
                     : eventStateMapping;
+        }
+
+        public String getUndefinedState() {
+            return undefinedState;
+        }
+
+        public void setUndefinedState(String undefinedState) {
+            this.undefinedState = undefinedState;
         }
     }
 

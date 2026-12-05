@@ -31,6 +31,15 @@ process-model:
   task:
     initial-state: СОЗДАНА  # DEC-005 (переопределяется окружением, см. §10.3)
     event-state-mapping: {}  # ADR-005: пустая мапа → state = имя eventType по умолчанию
+    undefined-state: НЕ ОПРЕДЕЛЕНО  # ADR-007: переходное состояние (AC-09; env PROCESS_MODEL_TASK_UNDEFINED_STATE)
+
+# ADR-008 (§8.2): debug-логирование приёма/обработки событий — по умолчанию DEBUG
+# выключен (наследует INFO); включается только для диагностики опозданий/пропусков
+# смены статуса (DEC-010, §5.6) через logging.level.<package>=DEBUG.
+logging:
+  level:
+    net.tyt.process.model.kafka: INFO   # DEBUG для детального лога приёма/корреляции
+    net.tyt.process.model.service: INFO  # DEBUG для лога итоговой смены состояния
 
 management:
   endpoints:

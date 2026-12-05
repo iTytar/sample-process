@@ -1,4 +1,4 @@
-import type { TaskPage } from '../types/task';
+import type { Task, TaskPage } from '../types/task';
 import LaunchControl from './LaunchControl';
 
 interface Props {
@@ -10,7 +10,9 @@ interface Props {
 /** Таблица задач + пагинация (design.md §4.5): name, urgency, assignee,
  *  createdAt, currentState.state, currentState.startedAt. Ячейка «Состояние»
  *  — LaunchControl (иконка «Запуск» по `task.launchable`, ADR-006/DEC-008).
- *  Остальные колонки и пагинация — без изменений (FR-07). */
+ *  Ревизия 2 (ADR-007/AC-10): добавлена колонка «Процесс» — `processKey` +
+ *  `processInstanceId`, при отсутствии процесса — `-`. Остальные колонки и
+ *  пагинация — без изменений (FR-07). */
 export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
   if (page.content.length === 0) {
     return <p className="empty">Задачи не найдены</p>;
@@ -27,6 +29,7 @@ export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
             <th>Создана</th>
             <th>Состояние</th>
             <th>Состояние с</th>
+            <th>Процесс</th>
           </tr>
         </thead>
         <tbody>
@@ -45,6 +48,7 @@ export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
                 />
               </td>
               <td>{formatInstant(entry.currentState.startedAt)}</td>
+              <td className="process-cell">{renderProcess(entry.task)}</td>
             </tr>
           ))}
         </tbody>
@@ -81,4 +85,19 @@ function totalPagesLabel(totalPages: number): string {
 function formatInstant(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+/** Колонка «Процесс» (ADR-007/AC-10): показывает `processKey` + `processInstanceId`
+ *  (например `sampleProcess — <uuid>`); при отсутствии процесса (оба поля `null`) —
+ *  `-`. `processKey` может быть `null`, если инстанс записан резервно через
+ *  потребителя (ADR-007 §5.5) — тогда показываем только `processInstanceId`. */
+function renderProcess(task: Task): string {
+  const parts: string[] = [];
+  if (task.processKey) {
+    parts.push(task.processKey);
+  }
+  if (task.processInstanceId) {
+    parts.push(task.processInstanceId);
+  }
+  return parts.length > 0 ? parts.join(' — ') : '-';
 }

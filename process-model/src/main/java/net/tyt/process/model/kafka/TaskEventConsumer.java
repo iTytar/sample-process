@@ -1,10 +1,14 @@
 package net.tyt.process.model.kafka;
 
+import java.util.Optional;
 import java.util.UUID;
 
+import net.tyt.process.model.domain.Task;
 import net.tyt.process.model.event.CloudEvent;
 import net.tyt.process.model.exception.TaskNotFoundException;
+import net.tyt.process.model.repository.TaskRepository;
 import net.tyt.process.model.service.TaskEventService;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -17,22 +21,31 @@ import tools.jackson.databind.ObjectMapper;
  * Kafka-потребитель событий движка (TASK-008, ADR-004) — {@code @KafkaListener}
  * на topic {@code process-model.kafka.topic} (по умолчанию {@code task-events}).
  *
- * <p>Коррелирует событие с задачей по {@code data.businessKey} (== id доменной
- * задачи, ADR-002/DEC-003), применяет его через {@link TaskEventService}
- * и подтверждает offset вручную ({@link Acknowledgment}, at-least-once).
+ * <p><b>Корреляция с задачей (ADR-002 + ADR-007, ревизия 2):</b>
+ * <ol>
+ *   <li><b>Основная ветка</b> — по {@code data.businessKey} (== id доменной
+ *       задачи, ADR-002/DEC-003);</li>
+ *   <li><b>Резервная ветка</b> — по {@code data.processInstanceId}, сопоставленному
+ *       с сохранённым на задаче {@code task.processInstanceId} (ADR-007), если
+ *       {@code businessKey} пуст / не-UUID / задача не разрешилась — закрывает
+ *       сценарий «у задачи записан {@code processInstanceId}, а {@code businessKey}
+ *       в событии отсутствует» (§5.6 п.2).</li>
+ * </ol>
  *
+ * <p>Подтверждает offset вручную ({@link Acknowledgment}, at-least-once):
  * <ul>
- *   <li>{@code businessKey} пуст → WARN-лог, <b>ack</b> (процесс не связан с
- *       задачей — пропуск, не ошибка контракта);</li>
- *   <li>{@code businessKey} не-UUID → WARN-лог, ack;</li>
- *   <li>задача не найдена → WARN-лог, ack (событие для несуществующей задачи
- *       не ретраится вечно; принято в tasks.md T-08);</li>
- *   <li>{@code eventType} пуст → WARN-лог, ack (минимальная защита от
- *       некорректного {@code data});</li>
+ *   <li>задача не разрешилась (пустой/не-UUID {@code businessKey} и не совпал
+ *       {@code processInstanceId}) → WARN-лог, <b>ack</b>;</li>
+ *   <li>{@code eventType} пуст → WARN-лог, ack;</li>
  *   <li>успех → INFO-лог + ack;</li>
- *   <li>ошибка парсинга JSON ({@link tools.jackson.core.JacksonException}) и
- *       ошибка записи БД → <b>не ack</b> (исключение, передоставка, AC-04).</li>
+ *   <li>ошибка парсинга JSON и ошибка записи БД → <b>не ack</b> (передоставка).</li>
  * </ul>
+ *
+ * <p><b>Debug-логирование (ADR-008, §9.1):</b> DEBUG при приёме сырого сообщения
+ * (topic/partition/offset, {@code eventType}/{@code businessKey}/
+ * {@code processInstanceId}, {@code cloudEvent.id}/{@code type}) и по итогу
+ * корреляции (какая ветка сработала / причина пропуска). По умолчанию DEBUG
+ * выключен (наследует INFO); поля — идентификаторы, без PII (NFR-04).
  */
 @Service
 public class TaskEventConsumer {
@@ -41,52 +54,112 @@ public class TaskEventConsumer {
 
     private final ObjectMapper objectMapper;
     private final TaskEventService taskEventService;
+    private final TaskRepository taskRepository;
 
-    public TaskEventConsumer(ObjectMapper objectMapper, TaskEventService taskEventService) {
+    public TaskEventConsumer(ObjectMapper objectMapper,
+                             TaskEventService taskEventService,
+                             TaskRepository taskRepository) {
         this.objectMapper = objectMapper;
         this.taskEventService = taskEventService;
+        this.taskRepository = taskRepository;
     }
 
     @KafkaListener(topics = "${process-model.kafka.topic}",
             groupId = "${spring.kafka.consumer.group-id}")
-    public void onEvent(String payload, Acknowledgment ack) throws Exception {
+    public void onEvent(ConsumerRecord<String, String> record, Acknowledgment ack)
+            throws Exception {
+        String payload = record.value();
         // Парсинг structured-CloudEvents; при ошибке контракта — исключение → не ack (fail-fast).
-        CloudEvent event = objectMapper.readValue(payload, CloudEvent.class);
-        String eventId = event.id();
-        String businessKey = (event.data() == null) ? null : event.data().businessKey();
-
-        if (businessKey == null || businessKey.isBlank()) {
-            log.warn("Пропуск события процесса без задачи: id={}, type={}", eventId, event.type());
-            ack.acknowledge();
-            return;
-        }
-        UUID taskId;
+        CloudEvent event;
         try {
-            taskId = UUID.fromString(businessKey);
-        } catch (IllegalArgumentException e) {
-            log.warn("Пропуск события с некорректным businessKey={}: id={}", businessKey, eventId);
-            ack.acknowledge();
-            return;
+            event = objectMapper.readValue(payload, CloudEvent.class);
+        } finally {
+            // DEBUG приёма сырого сообщения (до парсинга) — показывает, что событие
+            // дошло до потребителя (ADR-008 §9.1). При ошибке парсинга event == null.
+            log.debug("Приём события: topic={}, partition={}, offset={}",
+                    record.topic(), record.partition(), record.offset());
         }
+        String eventId = event.id();
         String eventType = (event.data() == null) ? null : event.data().eventType();
+        String businessKey = (event.data() == null) ? null : event.data().businessKey();
+        String processInstanceId = (event.data() == null)
+                ? null : event.data().processInstanceId();
+
+        log.debug("Событие распарсено: topic={}, partition={}, offset={}, eventType={}, "
+                        + "businessKey={}, processInstanceId={}, cloudEventId={}, cloudEventType={}",
+                record.topic(), record.partition(), record.offset(), eventType, businessKey,
+                processInstanceId, eventId, event.type());
+
         if (eventType == null || eventType.isBlank()) {
             log.warn("Пропуск события без eventType: id={}, businessKey={}", eventId, businessKey);
             ack.acknowledge();
             return;
         }
 
+        UUID taskId = resolveTaskId(event, eventId);
+        if (taskId == null) {
+            log.warn("Пропуск события, задача не разрешилась: id={}, eventType={}, "
+                    + "businessKey={}, processInstanceId={}",
+                    eventId, eventType, businessKey, processInstanceId);
+            ack.acknowledge();
+            return;
+        }
+
         try {
             net.tyt.process.model.dto.TaskState state =
-                    taskEventService.applyProcessEvent(taskId, eventType, eventId);
+                    taskEventService.applyProcessEvent(taskId, eventType, eventId,
+                            processInstanceId);
             log.info("Применено событие движка: taskId={}, eventType={}, eventId={}, seq={}",
                     taskId, eventType, eventId, state.seq());
         } catch (TaskNotFoundException e) {
             // Событие для несуществующей задачи — пропуск + ack (не ретраить вечно).
-            log.warn("Пропуск события для несуществующей задачи: businessKey={}, id={}",
-                    businessKey, eventId);
+            log.warn("Пропуск события для несуществующей задачи: taskId={}, id={}",
+                    taskId, eventId);
             ack.acknowledge();
             return;
         }
         ack.acknowledge();
+    }
+
+    /**
+     * Разрешает задачу по событию: основная ветка — {@code businessKey} (UUID),
+     * резервная — {@code processInstanceId} (ADR-007). Возвращает {@code null},
+     * если задача не разрешилась (пропуск + ack). Пишет DEBUG-лог итога корреляции
+     * (какая ветка сработала или причина пропуска, ADR-008 §9.1).
+     */
+    private UUID resolveTaskId(CloudEvent event, String eventId) {
+        String businessKey = (event.data() == null) ? null : event.data().businessKey();
+        if (businessKey != null && !businessKey.isBlank()) {
+            try {
+                UUID id = UUID.fromString(businessKey);
+                if (taskRepository.existsById(id)) {
+                    log.debug("Корреляция по businessKey: resolvedTaskId={}", id);
+                    return id;
+                }
+                log.debug("Задача по businessKey не найдена: resolvedTaskId=null, "
+                        + "businessKey={}, переходим к processInstanceId", businessKey);
+            } catch (IllegalArgumentException e) {
+                log.debug("businessKey не UUID: resolvedTaskId=null, businessKey={}",
+                        businessKey);
+            }
+        } else {
+            log.debug("businessKey пуст: resolvedTaskId=null, businessKey={}", businessKey);
+        }
+
+        String processInstanceId = (event.data() == null)
+                ? null : event.data().processInstanceId();
+        if (processInstanceId != null && !processInstanceId.isBlank()) {
+            Optional<Task> byPi = taskRepository.findByProcessInstanceId(processInstanceId);
+            if (byPi.isPresent()) {
+                log.debug("Резервная корреляция по processInstanceId: resolvedTaskId={}",
+                        byPi.get().getId());
+                return byPi.get().getId();
+            }
+            log.debug("Задача по processInstanceId не найдена: resolvedTaskId=null, "
+                    + "processInstanceId={}", processInstanceId);
+        }
+        log.debug("Задача не разрешена (резервная ветка не дала совпадения): "
+                + "resolvedTaskId=null, eventId={}", eventId);
+        return null;
     }
 }

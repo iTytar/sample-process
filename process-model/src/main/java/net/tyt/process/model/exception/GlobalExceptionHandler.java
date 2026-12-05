@@ -21,6 +21,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * <ul>
  *   <li>400 — валидация тела, невалидный JSON/enum, некорректный UUID в пути;</li>
  *   <li>404 — задача не найдена ({@link TaskNotFoundException});</li>
+ *   <li>409 — задача уже в процессе ({@link TaskAlreadyInProcessException},
+ *       ревизия 2, ADR-007/DEC-010 — защита от повторного запуска, AC-08);</li>
  *   <li>500 — остальное; {@code message} фиксирован, детали только в лог.</li>
  * </ul>
  * Стек-трейсы наружу не отдаются.
@@ -33,6 +35,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(TaskNotFoundException.class)
     public ResponseEntity<ApiError> handleNotFound(TaskNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(TaskAlreadyInProcessException.class)
+    public ResponseEntity<ApiError> handleAlreadyInProcess(TaskAlreadyInProcessException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

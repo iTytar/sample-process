@@ -22,7 +22,9 @@ import net.tyt.process.model.domain.Urgency;
 import net.tyt.process.model.dto.Task;
 import net.tyt.process.model.dto.TaskEntry;
 import net.tyt.process.model.dto.TaskPage;
+import net.tyt.process.model.dto.TaskProcessLink;
 import net.tyt.process.model.dto.TaskState;
+import net.tyt.process.model.exception.TaskAlreadyInProcessException;
 import net.tyt.process.model.exception.TaskNotFoundException;
 import net.tyt.process.model.repository.TaskRepository;
 import net.tyt.process.model.repository.TaskStateRepository;
@@ -84,7 +86,8 @@ class TaskServiceTest {
 
         // id/createdAt — системные поля, на входе могут отсутствовать (§7.2)
         Task response = service.createTask(
-                new Task(null, "Мигрировать сервис", Urgency.HIGH, "ivan.petrov", null, false));
+                new Task(null, "Мигрировать сервис", Urgency.HIGH, "ivan.petrov", null,
+                        false, null, null));
 
         ArgumentCaptor<net.tyt.process.model.domain.Task> taskCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.Task.class);
@@ -123,7 +126,8 @@ class TaskServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.createTask(new Task(requestedId, "Задача", Urgency.LOW, null, requestedCreatedAt, false));
+        service.createTask(new Task(requestedId, "Задача", Urgency.LOW, null, requestedCreatedAt,
+                false, null, null));
 
         ArgumentCaptor<net.tyt.process.model.domain.Task> taskCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.Task.class);
@@ -147,7 +151,7 @@ class TaskServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.createTask(new Task(null, "Задача", Urgency.LOW, null, null, false));
+        service.createTask(new Task(null, "Задача", Urgency.LOW, null, null, false, null, null));
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
@@ -443,6 +447,143 @@ class TaskServiceTest {
         verifyNoMoreInteractions(taskRepository, stateRepository);
     }
 
+    // --- associateProcess (ADR-007, ревизия 2, AC-08/AC-09) ---
+
+    @Test
+    void associateProcessWritesProcessFieldsAndAppendsUndefinedState() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        Task response = service.associateProcess(id,
+                new TaskProcessLink("sampleProcess", "pi-123"));
+
+        // processInstanceId/processKey записаны на задаче (AC-08)
+        assertThat(task.getProcessInstanceId()).isEqualTo("pi-123");
+        assertThat(task.getProcessKey()).isEqualTo("sampleProcess");
+
+        // запись «НЕ ОПРЕДЕЛЕНО» (AC-09), seq = max + 1
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        net.tyt.process.model.domain.TaskState added = captor.getValue();
+        assertThat(added.getTask().getId()).isEqualTo(id);
+        assertThat(added.getState()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
+        assertThat(added.getStartedAt()).isEqualTo(NOW);
+        assertThat(added.getSeq()).isEqualTo(2L);
+        assertThat(added.getSourceEventId()).isNull();
+
+        // после привязки processInstanceId != null → launchable = false (AC-08)
+        assertThat(response.processInstanceId()).isEqualTo("pi-123");
+        assertThat(response.processKey()).isEqualTo("sampleProcess");
+        assertThat(response.launchable()).isFalse();
+    }
+
+    @Test
+    void associateProcessThrowsWhenTaskNotFound() {
+        UUID id = UUID.randomUUID();
+        when(taskRepository.findById(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.associateProcess(id,
+                new TaskProcessLink("sampleProcess", "pi-123")))
+                .isInstanceOf(TaskNotFoundException.class)
+                .hasMessage("Задача не найдена: " + id);
+    }
+
+    @Test
+    void associateProcessThrowsAlreadyInProcessWhenProcessInstanceIdSet() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        task.setProcessInstanceId("pi-1");
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+
+        // защита от повторного запуска (AC-08): processInstanceId != null → 409
+        assertThatThrownBy(() -> service.associateProcess(id,
+                new TaskProcessLink("sampleProcess", "pi-2")))
+                .isInstanceOf(TaskAlreadyInProcessException.class)
+                .hasMessage("Задача уже в процессе: " + id);
+        // никаких записей состояния не создаётся и поля не перезаписываются
+        verify(stateRepository, never()).save(any(net.tyt.process.model.domain.TaskState.class));
+        assertThat(task.getProcessInstanceId()).isEqualTo("pi-1");
+    }
+
+    @Test
+    void associateProcessUsesConfiguredUndefinedState() {
+        properties.getTask().setUndefinedState("ОЖИДАНИЕ");
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.associateProcess(id,
+                new TaskProcessLink("sampleProcess", "pi-123"));
+
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getState()).isEqualTo("ОЖИДАНИЕ");
+    }
+
+    // --- isLaunchable (DEC-008 + ADR-007, AC-08) ---
+
+    @Test
+    void getTaskNotLaunchableWhenProcessInstanceSet() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        task.setProcessInstanceId("pi-123");
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        // состояние == initial (СОЗДАНА), но processInstanceId != null → не запускаема (AC-08)
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+
+        Task response = service.getTask(id);
+
+        assertThat(response.launchable()).isFalse();
+        assertThat(response.processInstanceId()).isEqualTo("pi-123");
+    }
+
+    @Test
+    void getTaskLaunchableWhenNoProcessInstance() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+
+        Task response = service.getTask(id);
+
+        assertThat(response.launchable()).isTrue();
+        assertThat(response.processInstanceId()).isNull();
+        assertThat(response.processKey()).isNull();
+    }
+
+    @Test
+    void listTasksNotLaunchableWhenProcessInstanceSet() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task entity = bindId(
+                new net.tyt.process.model.domain.Task("Задача", Urgency.HIGH,
+                        "ivan.petrov", NOW), id);
+        entity.setProcessInstanceId("pi-123");
+        PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
+        when(taskRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entity), pageRequest, 1));
+        // состояние == initial (СОЗДАНА), но processInstanceId != null → не запускаема (AC-08)
+        when(stateRepository.findLatestByTaskIdIn(any()))
+                .thenReturn(List.of(state(entity, "СОЗДАНА", NOW.plusSeconds(1), 1L)));
+
+        TaskPage page = service.listTasks(0, 20);
+
+        assertThat(page.content().get(0).task().launchable()).isFalse();
+        assertThat(page.content().get(0).task().processInstanceId()).isEqualTo("pi-123");
+    }
+
     @Test
     void listTasksThrowsWhenTaskHasNoState() {
         UUID id = UUID.randomUUID();
@@ -463,7 +604,7 @@ class TaskServiceTest {
     /** Отсоединённая (детached) сущность Task с заданным id — для мок-сценариев. */
     private static net.tyt.process.model.domain.Task task(UUID id) {
         return net.tyt.process.model.domain.Task.fromDto(
-                new Task(id, "Задача", Urgency.LOW, null, NOW, false));
+                new Task(id, "Задача", Urgency.LOW, null, NOW, false, null, null));
     }
 
     /** Сущность Task с явно заданным id (обходной путь: fromDto + зеркальный id). */
@@ -471,6 +612,6 @@ class TaskServiceTest {
             net.tyt.process.model.domain.Task source, UUID id) {
         return net.tyt.process.model.domain.Task.fromDto(
                 new Task(id, source.getName(), source.getUrgency(),
-                        source.getAssignee(), source.getCreatedAt(), false));
+                        source.getAssignee(), source.getCreatedAt(), false, null, null));
     }
 }

@@ -1,0 +1,36 @@
+{
+  "task": "TASK-008",
+  "role": "frontend",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": 4,
+  "reason": "DELIVERY_REWORK_REVISION_2",
+  "date": "2026-12-05",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "summary": "Ревизия 2 (DEC-010/ADR-007): в DTO Task добавлены nullable-поля processKey/processInstanceId (types/task.ts); в tasksApi добавлен associateTaskProcess (POST /api/v1/tasks/{id}/process); в TaskListView добавлена колонка «Процесс» (renderProcess, при null — '-'); после успешного запуска вызывается обратная связь associateTaskProcess и refreshCurrent (FR-07), ошибка привязки остаётся в модале (AC-07). Лаунч-иконка по-прежнему по task.launchable (AC-01/DEC-008); хардкода 'СОЗДАНА' в логике нет.",
+  "tasks_closed": ["T-19"],
+  "files_changed": [
+    "process-ui/frontend/src/types/task.ts",
+    "process-ui/frontend/src/api/tasksApi.ts",
+    "process-ui/frontend/src/components/TaskListView.tsx",
+    "process-ui/frontend/src/components/LaunchProcessModal.tsx",
+    "process-ui/frontend/src/App.tsx",
+    "process-ui/frontend/src/styles.css"
+  ],
+  "checks": {
+    "tsc": "0 errors",
+    "npm_run_build": "BUILD SUCCESS (vite 5.4.21, 41 modules, dist built)",
+    "npm_ci": "OK (clean install per lock, 250 packages, exit 0; package.json unchanged)",
+    "grep_COЗДАНА": "no match in executable code (only JSDoc comment in LaunchControl.tsx)",
+    "new_deps": "none (NFR-02)",
+    "relative_paths": "kept (NFR-03)"
+  },
+  "open_questions": [],
+  "notes": [
+    "Backend (developer, T-13..T-18/T-20) предоставляет processInstanceId/processKey в dto.Task и POST /api/v1/tasks/{id}/process; UI-часть закрывает T-19",
+    "associateTaskProcess вызывается в App.onLaunched после 202; при ошибке привязки модал остаётся открытым с ошибкой (AC-07), refresh не выполняется",
+    "renderProcess показывает processInstanceId, даже если processKey == null (резервная запись потребителем, ADR-007 §5.5)",
+    "contract tasksApi расширен только nullable-полями и новым методом associateTaskProcess (NFR-05); listTasks/createTask/changeState не изменены",
+    "StateChangeControl.tsx удалён ранее (round-01); changeState остаётся как неиспользуемый экспорт (обратная совместимость, из UI не вызывается)"
+  ]
+}

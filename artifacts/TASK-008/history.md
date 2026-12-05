@@ -94,3 +94,13 @@
 - Дизайн ревизия 2: переходное состояние «НЕ ОПРЕДЕЛЕНО» (после «Старт» + между событиями), хранение processInstanceId/processKey на задаче, launchable = state==initial && processInstanceId==null, эндпоинт POST /api/v1/tasks/{id}/process, резервная корреляция по processInstanceId, UI колонка «процесс». Причина «статус не меняется» — латентность + хрупкая корреляция по businessKey + нечитаемый статус (params §5.6).
 - ADR-007 (task-process-instance-undefined-state), ADR-008 (debug-логирование событий; DEBUG по умолч. INFO через logging.level).
 - tasks.md дополнен T-13..T-20. Вопросы: нет. Пользователь согласовал ревизию 2 (итерация 2/3). Переход к DEVELOPMENT.
+
+## 2026-12-05T15:10:00Z — 02-development (round-04, ревизия 2, backend)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- process-model: domain/Task +processInstanceId/processKey (nullable), dto/Task +поля, dto/TaskProcessLink, exception/TaskAlreadyInProcessException (409), GlobalExceptionHandler +409, TaskProperties +undefinedState default «НЕ ОПРЕДЕЛЕНО», TaskRepository +findByProcessInstanceId, TaskService isLaunchable(state,processInstanceId)+associateProcess (404/409/append), TaskEventService applyProcessEvent(+processInstanceId; COMPLETED/TASK_COMPLETED→«НЕ ОПРЕДЕЛЕНО»; резервная запись processInstanceId; DEBUG-лог), TaskEventConsumer (ConsumerRecord; резервная корреляция по processInstanceId; DEBUG-лог), TaskController +POST /api/v1/tasks/{id}/process, application.yml +undefined-state +logging.level.
+- Unit: 75 tests, 0 fail. `-pl process-model -am verify` — BUILD FAILURE ровно 1: TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState (ожид. TASK_COMPLETED, факт «НЕ ОПРЕДЕЛЕНО» — ревизия 2). Q-DEV-01: *IT (зона тестировщика) требует обновления под ревизию 2 (плановый хэндофф, tasks.md/design §11). Остальные IT зелёные.
+
+## 2026-12-05T15:00:00Z — 02-frontend (round-04, ревизия 2)
+- Роль: frontend. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- types/task.ts +processKey/processInstanceId (nullable)+TaskProcessLink; tasksApi +associateTaskProcess (POST /tasks/{id}/process); TaskListView +колонка «Процесс» (renderProcess, при отсутствии — '-'); LaunchProcessModal захватывает processInstanceId, onLaunched(taskId,processKey,processInstanceId); App.onLaunched вызывает associateTaskProcess потом refresh; styles.css +.process-cell. LaunchControl/processesApi без изменений (иконка по launchable).
+- npm ci OK; tsc 0 ошибок; npm run build — SUCCESS (41 модуль). Хардкод 'СОЗДАНА' только в JSDoc.

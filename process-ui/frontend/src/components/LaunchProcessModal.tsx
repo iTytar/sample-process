@@ -5,16 +5,26 @@ import type { ProcessDefinition } from '../types/process';
 interface Props {
   taskId: string;
   onCancel: () => void;
-  onLaunched: () => void;
+  /** Вызывается после успешного `startProcess` (202) с данными запущенного
+   *  процесса для обратной связи (`associateTaskProcess`, ADR-007 §4.3) и
+   *  перезагрузки списка (FR-07). Ожидание промиса: при ошибке привязки модал
+   *  остаётся открытым и показывает ошибку (AC-07), при успехе — закрывается. */
+  onLaunched: (
+    taskId: string,
+    processKey: string,
+    processInstanceId: string,
+  ) => Promise<void>;
 }
 
 /** Модал выбора и запуска процесса для задачи (ADR-006, FR-03/FR-06/FR-07,
  *  AC-02/AC-03/AC-07): при открытии подгружает список загруженных в Camunda
  *  определений (`listProcesses`), `<select>` выбора `processKey`, кнопка
  *  «Запустить». Запуск → `startProcess(processKey, taskId)` (передаёт id задачи,
- *  DEC-002). После 202 — `onLaunched()` (закрыть + перезапросить список, FR-07).
- *  Ошибки (нет процессов / пустой выбор / ApiError.message) — внутри модала,
- *  модал не закрывается (FR-06/AC-07). Используется как содержимое `Modal`. */
+ *  DEC-002). После `202` — `onLaunched(taskId, processKey, processInstanceId)`
+ *  (обратная связь + закрыть + перезапросить список, FR-07/ADR-007).
+ *  Ошибки (нет процессов / пустой выбор / ApiError.message / ошибка привязки) —
+ *  внутри модала, модал не закрывается (FR-06/AC-07). Используется как
+ *  содержимое `Modal`. */
 export default function LaunchProcessModal({
   taskId,
   onCancel,
@@ -54,9 +64,12 @@ export default function LaunchProcessModal({
     }
     setBusy(true);
     try {
-      await startProcess(selectedKey, taskId);
+      const result = await startProcess(selectedKey, taskId);
+      // После 202 — обратная связь (associateTaskProcess) в App + закрыть + refresh.
+      // Если привязка не удалась — промис отбрасывается, модал остаётся открытым
+      // с ошибкой (AC-07), без обновления списка.
+      await onLaunched(taskId, selectedKey, result.processInstanceId);
       setSelectedKey('');
-      onLaunched();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка запуска процесса');
     } finally {

@@ -93,7 +93,7 @@ class TaskDtoTest {
         // DEC-009 (DEF-001): launchable — boxed Boolean; при создании задачи без
         // поля launchable Jackson отдаёт null, и это не должно приводить к 400.
         net.tyt.process.model.dto.Task dto = new net.tyt.process.model.dto.Task(
-                UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, null);
+                UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, null, null, null);
 
         assertThat(dto.launchable()).isNull();
         // fromDto не переносит launchable в сущность (системное, §7.2) — null не мешает
@@ -107,7 +107,7 @@ class TaskDtoTest {
         // launchable — системное/выводимое (DEC-008): из тела запроса не
         // берётся, сущность его не хранит (§7.2)
         net.tyt.process.model.dto.Task dto = new net.tyt.process.model.dto.Task(
-                UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, true);
+                UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, true, null, null);
 
         Task entity = Task.fromDto(dto);
 
@@ -116,5 +116,45 @@ class TaskDtoTest {
         assertThat(entity.getUrgency()).isEqualTo(dto.urgency());
         assertThat(entity.getAssignee()).isEqualTo(dto.assignee());
         assertThat(entity.getCreatedAt()).isEqualTo(dto.createdAt());
+    }
+
+    @Test
+    void toDtoCarriesProcessFields() {
+        // ADR-007 (ревизия 2): processKey/processInstanceId — процессы, nullable;
+        // в сущности хранятся и попадают в ответ (AC-08/AC-10).
+        Task task = new Task("Задача", Urgency.LOW, null, NOW);
+        task.setProcessKey("sampleProcess");
+        task.setProcessInstanceId("9f8fad5b-0000-0000-0000-000000000000");
+
+        net.tyt.process.model.dto.Task dto = task.toDto(false);
+
+        assertThat(dto.processKey()).isEqualTo("sampleProcess");
+        assertThat(dto.processInstanceId()).isEqualTo("9f8fad5b-0000-0000-0000-000000000000");
+    }
+
+    @Test
+    void toDtoKeepsProcessFieldsNullWhenNotAssociated() {
+        // до запуска (до обратной связи) processKey/processInstanceId — null (AC-08)
+        Task task = new Task("Задача", Urgency.LOW, null, NOW);
+
+        net.tyt.process.model.dto.Task dto = task.toDto(true);
+
+        assertThat(dto.processKey()).isNull();
+        assertThat(dto.processInstanceId()).isNull();
+    }
+
+    @Test
+    void fromDtoIgnoresProcessFields() {
+        // processKey/processInstanceId — системные/внешние (ADR-007 §7.2):
+        // из тела POST /api/v1/tasks не берутся, сущность их не хранит из DTO.
+        net.tyt.process.model.dto.Task dto = new net.tyt.process.model.dto.Task(
+                UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, true,
+                "sampleProcess", "9f8fad5b-0000-0000-0000-000000000000");
+
+        Task entity = Task.fromDto(dto);
+
+        assertThat(entity.getProcessKey()).isNull();
+        assertThat(entity.getProcessInstanceId()).isNull();
+        assertThat(entity.getId()).isEqualTo(dto.id());
     }
 }

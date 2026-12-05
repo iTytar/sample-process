@@ -107,6 +107,7 @@ class TaskStateDtoTest {
     /** Отсоединённая (detached) сущность Task с заданным id — для тестов. */
     private static Task detachedTask() {
         return Task.fromDto(
-                new net.tyt.process.model.dto.Task(UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, false));
+                new net.tyt.process.model.dto.Task(UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW,
+                        false, null, null));
     }
 }

@@ -1,0 +1,75 @@
+{
+  "task_id": "TASK-008",
+  "step": "02-development",
+  "round": 4,
+  "role": "developer",
+  "cycle_reason": "ARCHITECTURE_APPROVAL (ревизия 2, APPROVED_BY_USER) по DEC-010 + ADR-007/ADR-008",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "00-intake/requirements.md (AC-08/AC-09/AC-10, DEC-010)",
+    "00-intake/decisions.md (DEC-008, DEC-009, DEC-010)",
+    "01-architecture/design.md (ревизия 2, §3.2/§4.2/§4.3/§5.3/§5.5/§5.6/§6.1/§8.2/§9.1)",
+    "01-architecture/tasks.md (T-13..T-20)",
+    "01-architecture/approval.md (APPROVED_BY_USER)",
+    "01-architecture/adr/ADR-007, ADR-008",
+    "process-model/src/main/java/net/tyt/process/model/domain/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/dto/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/service/{TaskService,TaskEventService}.java",
+    "process-model/src/main/java/net/tyt/process/model/kafka/TaskEventConsumer.java",
+    "process-model/src/main/java/net/tyt/process/model/TaskProperties.java",
+    "process-model/src/main/java/net/tyt/process/model/repository/{TaskRepository,TaskStateRepository}.java",
+    "process-model/src/main/java/net/tyt/process/model/controller/TaskController.java",
+    "process-model/src/main/java/net/tyt/process/model/exception/*"
+  ],
+  "outputs": [
+    "02-development/round-04/plan.md",
+    "02-development/round-04/changes.md",
+    "02-development/round-04/self-check.md",
+    "02-development/round-04/questions-to-manager.md",
+    "02-development/round-04/step.json",
+    "process-model/src/main/java/net/tyt/process/model/domain/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/dto/Task.java",
+    "process-model/src/main/java/net/tyt/process/model/dto/TaskProcessLink.java",
+    "process-model/src/main/java/net/tyt/process/model/exception/TaskAlreadyInProcessException.java",
+    "process-model/src/main/java/net/tyt/process/model/exception/GlobalExceptionHandler.java",
+    "process-model/src/main/java/net/tyt/process/model/TaskProperties.java",
+    "process-model/src/main/java/net/tyt/process/model/repository/TaskRepository.java",
+    "process-model/src/main/java/net/tyt/process/model/service/{TaskService,TaskEventService}.java",
+    "process-model/src/main/java/net/tyt/process/model/kafka/TaskEventConsumer.java",
+    "process-model/src/main/java/net/tyt/process/model/controller/TaskController.java",
+    "process-model/src/main/resources/application.yml",
+    "process-model/src/test/java/**/*Test.java (обновление + новые)"
+  ],
+  "deleted": [],
+  "tasks_done": [
+    "T-13 (domain/Task: processInstanceId/processKey nullable, toDto)",
+    "T-14 (dto/Task: processInstanceId/processKey; dto/TaskProcessLink)",
+    "T-15 (TaskService: isLaunchable(state,processInstanceId), associateProcess; TaskProperties.undefinedState)",
+    "T-16 (TaskController: POST /{id}/process; GlobalExceptionHandler: 409)",
+    "T-17 (TaskEventService/TaskEventConsumer: «НЕ ОПРЕДЕЛЕНО», резервная корреляция; TaskRepository.findByProcessInstanceId)",
+    "T-18 (unit-тесты по T-13..T-17, T-20)",
+    "T-20 (debug-логирование приёма/обработки: consumer+service+application.yml)"
+  ],
+  "not_in_scope": [
+    "T-19 (process-ui: колонка «процесс», associateTaskProcess) — зона frontend",
+    "*IT.java и src/test/resources/it/** (зона тестировщика; не изменял; — требует обновления по AC-09, см. Q-DEV-01)",
+    "01-architecture/** и 03-testing/**",
+    "process-engine/** и process-gateway/** (ревизия 2 требует без изменений, §2)",
+    "pom.xml (новых зависимостей нет)"
+  ],
+  "build": {
+    "modules_test": "./mvnw -B -pl process-model -am test -> BUILD SUCCESS",
+    "module_unit_tests": "Tests run: 75, Failures: 0, Errors: 0, Skipped: 0",
+    "module_verify": "./mvnw -B -pl process-model -am verify -> BUILD FAILURE (1 IT тестировщика: TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState — ожидаемое изменение контракта по AC-09)",
+    "it_unchanged": "true (не правил; зона тестировщика; падение — устаревший контракт ревизии 1, требует обновления тестировщиком)",
+    "it_green_except": "TaskApiIT/TaskListIT/PersistenceIT зелёные (DTO-расширение обратно совместимо); TaskEventConsumerIT — 1 падение (ожидаемое)"
+  },
+  "open_questions": 1,
+  "open_question_ids": ["Q-DEV-01"],
+  "resolved_questions": [
+    "Ревизия 2 однозначна (DEC-010 + ADR-007/ADR-008) — блокирующих неоднозначностей нет"
+  ],
+  "started_at": "2026-12-05T22:55:00Z",
+  "finished_at": "2026-12-05T23:05:00Z"
+}

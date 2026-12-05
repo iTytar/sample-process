@@ -29,6 +29,13 @@ import java.util.UUID;
  *                   (DEC-009): при отсутствии поля в теле запроса — {@code null},
  *                   и Jackson 3 не падает на {@code null → boolean}; в ответе
  *                   всегда {@code true}/{@code false}.
+ * @param processKey ключ определения запущенного процесса — nullable; {@code null}
+ *                   до запуска (AC-10); системное/внешнее, на входе
+ *                   POST /api/v1/tasks не участвует (ADR-007, ревизия 2)
+ * @param processInstanceId идентификатор запущенного инстанса процесса —
+ *                   nullable; {@code null} до запуска (AC-08/AC-10);
+ *                   системное/внешнее, на входе POST /api/v1/tasks не участвует
+ *                   (ADR-007, ревизия 2)
  */
 public record Task(
         UUID id,
@@ -40,5 +47,7 @@ public record Task(
         @Size(max = 255, message = "длина не должна превышать 255 символов")
         String assignee,
         Instant createdAt,
-        Boolean launchable) {
+        Boolean launchable,
+        String processKey,
+        String processInstanceId) {
 }

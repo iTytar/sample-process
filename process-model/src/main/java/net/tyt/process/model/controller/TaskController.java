@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 
 import net.tyt.process.model.dto.Task;
 import net.tyt.process.model.dto.TaskPage;
+import net.tyt.process.model.dto.TaskProcessLink;
 import net.tyt.process.model.dto.TaskState;
 import net.tyt.process.model.exception.InvalidPaginationException;
 import net.tyt.process.model.service.TaskService;
@@ -94,5 +95,18 @@ public class TaskController {
     public TaskState changeState(@PathVariable("id") UUID id,
                                  @Valid @RequestBody TaskState request) {
         return taskService.changeState(id, request);
+    }
+
+    /**
+     * 7. POST /api/v1/tasks/{id}/process → 200, {@link Task} (ADR-007, ревизия 2):
+     * обратная связь запуска — пишет {@code processKey}/{@code processInstanceId}
+     * на задаче + запись «НЕ ОПРЕДЕЛЕНО» (AC-09); повторный вызов при уже
+     * установленном {@code processInstanceId} → 409 (защита от повторного
+     * запуска, AC-08). Вызывается UI сразу после {@code 202} от {@code start}.
+     */
+    @PostMapping("/{id}/process")
+    public Task associateProcess(@PathVariable("id") UUID id,
+                                 @Valid @RequestBody TaskProcessLink request) {
+        return taskService.associateProcess(id, request);
     }
 }

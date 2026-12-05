@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listTasks } from './api/tasksApi';
+import { associateTaskProcess, listTasks } from './api/tasksApi';
 import { listProcesses } from './api/processesApi';
 import type { TaskPage } from './types/task';
 import type { ActiveView, ProcessDefinition } from './types/process';
@@ -62,10 +62,25 @@ export default function App() {
   const openLaunch = useCallback((taskId: string) => setLaunchTaskId(taskId), []);
   const closeLaunch = useCallback(() => setLaunchTaskId(null), []);
 
-  const onLaunched = useCallback(() => {
-    closeLaunch();
-    refreshCurrent(); // после запуска — перезапрос текущей страницы (FR-07)
-  }, [closeLaunch, refreshCurrent]);
+  /** После успешного запуска (202, ADR-007 §4.3): привязать задачу к процессу
+   *  `associateTaskProcess` (обратная связь — мгновенная блокировка повторного
+   *  запуска и «НЕ ОПРЕДЕЛЕНО»), затем закрыть модал и перезапросить список
+   *  (FR-07). При ошибке привязки — пробрасываем её в модал (AC-07: модал
+   *  остаётся открытым с ошибкой, список не обновляется). */
+  const onLaunched = useCallback(
+    async (taskId: string, processKey: string, processInstanceId: string) => {
+      try {
+        await associateTaskProcess(taskId, { processKey, processInstanceId });
+      } catch (err) {
+        throw err instanceof Error
+          ? err
+          : new Error('Не удалось привязать процесс к задаче');
+      }
+      closeLaunch();
+      refreshCurrent(); // после запуска — перезапрос текущей страницы (FR-07)
+    },
+    [closeLaunch, refreshCurrent],
+  );
 
   // --- раздел «Процессы» (FR-03..06) ---
   const [processes, setProcesses] = useState<ProcessDefinition[] | null>(null);

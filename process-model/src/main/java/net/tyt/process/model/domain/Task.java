@@ -38,6 +38,23 @@ public class Task {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /**
+     * Идентификатор запущенного инстанса процесса (Camunda) — nullable (ADR-007,
+     * ревизия 2, DEC-010): {@code null} до запуска; устанавливается обратной
+     * связью {@code POST /api/v1/tasks/{id}/process} и (резервно) потребителем.
+     * Основание защиты от повторного запуска (AC-08) и резервной корреляции (AC-04).
+     */
+    @Column(name = "process_instance_id", length = 64)
+    private String processInstanceId;
+
+    /**
+     * Ключ определения запущенного процесса — nullable (ADR-007, ревизия 2).
+     * Приходит только синхронной обратной связью; в событии движка отсутствует,
+     * поэтому в резервном сценарии остаётся {@code null}.
+     */
+    @Column(name = "process_key", length = 255)
+    private String processKey;
+
     /** Для JPA. */
     protected Task() {
     }
@@ -84,15 +101,44 @@ public class Task {
         return createdAt;
     }
 
+    public String getProcessInstanceId() {
+        return processInstanceId;
+    }
+
+    public String getProcessKey() {
+        return processKey;
+    }
+
+    /**
+     * Устанавливает идентификатор инстанса процесса (ADR-007, ревизия 2):
+     * пишется синхронной обратной связью {@code associateProcess} и (резервно)
+     * потребителем. {@code null} не сбрасывает ранее записанный идентификатор
+     * (защита AC-08: после запуска задача не перезапускаема).
+     */
+    public void setProcessInstanceId(String processInstanceId) {
+        this.processInstanceId = processInstanceId;
+    }
+
+    /**
+     * Устанавливает ключ определения процесса (ADR-007, ревизия 2): пишется
+     * только синхронной обратной связью {@code associateProcess}.
+     */
+    public void setProcessKey(String processKey) {
+        this.processKey = processKey;
+    }
+
     /**
      * Сущность → {@link net.tyt.process.model.dto.Task} (ADR-008):
      * полный маппинг всех полей; {@code launchable} — внешнее (вычисляется
-     * в сервисе из текущего состояния и {@code process-model.task.initial-state},
-     * DEC-008), поэтому передаётся аргументом.
+     * в сервисе из текущего состояния, {@code process-model.task.initial-state},
+     * DEC-008 и {@code processInstanceId}, ADR-007/DEC-010), поэтому передаётся
+     * аргументом. {@code processKey}/{@code processInstanceId} берутся из
+     * сущности (nullable-поля процесса, ревизия 2).
      */
     public net.tyt.process.model.dto.Task toDto(boolean launchable) {
         return new net.tyt.process.model.dto.Task(
-                id, name, urgency, assignee, createdAt, launchable);
+                id, name, urgency, assignee, createdAt, launchable,
+                processKey, processInstanceId);
     }
 
     /**

@@ -12,7 +12,9 @@ import java.util.stream.Collectors;
 import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.dto.Task;
 import net.tyt.process.model.dto.TaskPage;
+import net.tyt.process.model.dto.TaskProcessLink;
 import net.tyt.process.model.dto.TaskState;
+import net.tyt.process.model.exception.TaskAlreadyInProcessException;
 import net.tyt.process.model.exception.TaskNotFoundException;
 import net.tyt.process.model.repository.TaskRepository;
 import net.tyt.process.model.repository.TaskStateRepository;
@@ -62,8 +64,10 @@ public class TaskService {
                         request.name(), request.urgency(), request.assignee(), now));
         stateRepository.save(new net.tyt.process.model.domain.TaskState(
                 saved, taskProperties.getTask().getInitialState(), now, 1L));
-        // новая задача находится в начальном состоянии → может быть запущена
-        return saved.toDto(true);
+        // новая задача: состояние == initial, processInstanceId == null →
+        // может быть запущена (DEC-008 + ADR-007/DEC-010, AC-08)
+        return saved.toDto(isLaunchable(
+                taskProperties.getTask().getInitialState(), null));
     }
 
     /** Возвращает задачу; при отсутствии — {@link TaskNotFoundException} (→ 404). */
@@ -71,7 +75,8 @@ public class TaskService {
     public Task getTask(UUID id) {
         net.tyt.process.model.domain.Task task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException(id));
-        return task.toDto(isLaunchable(currentStateOf(task).getState()));
+        return task.toDto(isLaunchable(currentStateOf(task).getState(),
+                task.getProcessInstanceId()));
     }
 
     /**
@@ -159,20 +164,61 @@ public class TaskService {
                 throw new IllegalStateException("Отсутствует состояние задачи: " + t.getId());
             }
             content.add(new net.tyt.process.model.dto.TaskEntry(
-                    t.toDto(isLaunchable(st.getState())), st.toDto()));
+                    t.toDto(isLaunchable(st.getState(), t.getProcessInstanceId())),
+                    st.toDto()));
         }
         return new TaskPage(content, pageResult.getNumber(), pageResult.getSize(),
                 pageResult.getTotalElements(), pageResult.getTotalPages());
     }
 
     /**
-     * Признак «задача может быть запущена в процесс» (DEC-008): текущее
-     * состояние совпадает с {@code process-model.task.initial-state}
-     * (конфигурируемо, DEC-005).
+     * Признак «задача может быть запущена в процесс» (DEC-008 + ADR-007/DEC-010,
+     * AC-08): текущее состояние совпадает с {@code process-model.task.initial-state}
+     * (конфигурируемо, DEC-005) <b>и</b> {@code processInstanceId == null}
+     * (задача ещё не запускалась — защита от повторного запуска).
+     *
+     * @param currentState        текущее состояние задачи (запись с {@code max(seq)})
+     * @param processInstanceId   идентификатор запущенного инстанса (nullable)
      */
-    private boolean isLaunchable(String currentState) {
+    private boolean isLaunchable(String currentState, String processInstanceId) {
         return currentState != null
-                && currentState.equals(taskProperties.getTask().getInitialState());
+                && currentState.equals(taskProperties.getTask().getInitialState())
+                && processInstanceId == null;
+    }
+
+    /**
+     * Обратная связь: привязывает задачу к запущенному процессу (ADR-007,
+     * ревизия 2, DEC-010) — синхронный эндпоинт {@code POST /api/v1/tasks/{id}/process}
+     * (вызывается UI сразу после {@code 202} от {@code startProcess}).
+     *
+     * <p>В одной транзакции: проверка задачи + guard {@code processInstanceId==null}
+     * (иначе 409 — защита от повторного запуска, AC-08) + установка
+     * {@code processInstanceId}/{@code processKey} + append записи состояния
+     * {@code undefinedState} («НЕ ОПРЕДЕЛЕНО», AC-09).
+     *
+     * @param id   id задачи
+     * @param link вход DTO ({@code processKey}, {@code processInstanceId})
+     * @return DTO задачи (после привязки {@code launchable=false})
+     * @throws TaskNotFoundException       если задача не найдена (→ 404)
+     * @throws TaskAlreadyInProcessException если уже привязана (→ 409)
+     */
+    @Transactional
+    public Task associateProcess(UUID id, TaskProcessLink link) {
+        net.tyt.process.model.domain.Task task = taskRepository.findById(id)
+                .orElseThrow(() -> new TaskNotFoundException(id));
+        if (task.getProcessInstanceId() != null) {
+            throw new TaskAlreadyInProcessException(id);
+        }
+        task.setProcessInstanceId(link.processInstanceId());
+        task.setProcessKey(link.processKey());
+        String undefinedState = taskProperties.getTask().getUndefinedState();
+        Long nextSeq = stateRepository.findFirstByTaskIdOrderBySeqDesc(id)
+                .map(net.tyt.process.model.domain.TaskState::getSeq)
+                .orElse(0L) + 1L;
+        stateRepository.save(new net.tyt.process.model.domain.TaskState(
+                task, undefinedState, clock.instant(), nextSeq));
+        return task.toDto(isLaunchable(undefinedState,
+                task.getProcessInstanceId()));
     }
 
     /** Текущая запись состояния задачи — с {@code max(seq)} (инвариант: непустая). */

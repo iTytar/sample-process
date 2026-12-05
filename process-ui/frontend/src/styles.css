@@ -254,6 +254,13 @@ header h1 {
   font-size: 0.95rem;
 }
 
+/* Колонка «Процесс» (ADR-007/AC-10): моноширинный текст, перенос длинного UUID */
+.process-cell {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
 .pagination {
   display: flex;
   align-items: center;

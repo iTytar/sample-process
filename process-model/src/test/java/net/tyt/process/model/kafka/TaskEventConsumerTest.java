@@ -8,26 +8,39 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import net.tyt.process.model.domain.Task;
+import net.tyt.process.model.domain.Urgency;
 import net.tyt.process.model.dto.TaskState;
 import net.tyt.process.model.exception.TaskNotFoundException;
+import net.tyt.process.model.repository.TaskRepository;
 import net.tyt.process.model.service.TaskEventService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.support.Acknowledgment;
 
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Unit-тесты {@link TaskEventConsumer} (TASK-008, ADR-004): парсинг structured-
- * CloudEvents, корреляция по {@code data.businessKey}, ручной ack, пропуск при
- * пустом businessKey / не-UUID / отсутствующей задаче, fail-fast при ошибке
- * парсинга. Реальный {@link ObjectMapper} (Jackson 3), mock {@link TaskEventService}.
+ * Unit-тесты {@link TaskEventConsumer} (TASK-008, ADR-004/007): парсинг
+ * structured-CloudEvents, корреляция по {@code data.businessKey}, резервная
+ * ветка по {@code data.processInstanceId} (ADR-007, ревизия 2), ручной ack,
+ * пропуск при неразрешившейся задаче / не-UUID / отсутствующей задаче,
+ * fail-fast при ошибке парсинга. Реальный {@link ObjectMapper} (Jackson 3),
+ * mock {@link TaskEventService}/{@link TaskRepository}.
+ * Дополнительно — DEBUG-лог приёма и корреляции (ADR-008 §9.1).
  */
 @ExtendWith(MockitoExtension.class)
 class TaskEventConsumerTest {
@@ -38,6 +51,9 @@ class TaskEventConsumerTest {
     private TaskEventService taskEventService;
 
     @Mock
+    private TaskRepository taskRepository;
+
+    @Mock
     private Acknowledgment ack;
 
     private ObjectMapper objectMapper;
@@ -46,12 +62,19 @@ class TaskEventConsumerTest {
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
-        consumer = new TaskEventConsumer(objectMapper, taskEventService);
+        consumer = new TaskEventConsumer(objectMapper, taskEventService, taskRepository);
     }
 
-    private String cloudEventJson(String businessKey, String id, String eventType) {
+    @AfterEach
+    void resetLogging() {
+        ((Logger) LoggerFactory.getLogger(TaskEventConsumer.class)).setLevel(Level.INFO);
+    }
+
+    private String cloudEventJson(String businessKey, String id, String eventType,
+                                  String processInstanceId) {
         String bk = (businessKey == null) ? "null" : "\"" + businessKey + "\"";
         String et = (eventType == null) ? "null" : "\"" + eventType + "\"";
+        String pi = (processInstanceId == null) ? "null" : "\"" + processInstanceId + "\"";
         return "{"
                 + "\"specversion\":\"1.0\","
                 + "\"id\":\"" + id + "\","
@@ -61,7 +84,7 @@ class TaskEventConsumerTest {
                 + "\"time\":\"" + NOW + "\","
                 + "\"datacontenttype\":\"application/json\","
                 + "\"data\":{"
-                + "\"processInstanceId\":\"pi1\","
+                + "\"processInstanceId\":" + pi + ","
                 + "\"taskId\":null,"
                 + "\"taskDefinitionKey\":\"sampleTask\","
                 + "\"eventType\":" + et + ","
@@ -70,33 +93,84 @@ class TaskEventConsumerTest {
                 + "}}";
     }
 
+    private ConsumerRecord<String, String> record(String json, String topic, int partition,
+                                                  long offset) {
+        return new ConsumerRecord<>(topic, partition, offset, null, json);
+    }
+
+    private static net.tyt.process.model.domain.Task task(UUID id) {
+        return net.tyt.process.model.domain.Task.fromDto(
+                new net.tyt.process.model.dto.Task(id, "Задача", Urgency.LOW, null, NOW,
+                        false, null, null));
+    }
+
     @Test
     void appliesEventByBusinessKeyAndAcks() throws Exception {
         String businessKey = UUID.randomUUID().toString();
         String eventId = "evt-1";
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1"))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
                         "STARTED", NOW, 2L));
 
-        consumer.onEvent(cloudEventJson(businessKey, eventId, "STARTED"), ack);
+        consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
+                "task-events", 2, 10L), ack);
 
         verify(ack).acknowledge();
         verify(taskEventService).applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId);
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1");
     }
 
     @Test
-    void skipsAndAcksWhenBusinessKeyBlank() throws Exception {
-        consumer.onEvent(cloudEventJson(null, "evt-1", "STARTED"), ack);
+    void fallsBackToProcessInstanceIdWhenBusinessKeyBlank() throws Exception {
+        String businessKey = UUID.randomUUID().toString();
+        String eventId = "evt-2";
+        Task real = task(UUID.fromString(businessKey));
+        // businessKey отсутствует → резервная ветка по processInstanceId (ADR-007)
+        when(taskRepository.findByProcessInstanceId("pi-99"))
+                .thenReturn(Optional.of(real));
+        when(taskEventService.applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi-99"))
+                .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
+                        "STARTED", NOW, 2L));
 
-        verifyNoInteractions(taskEventService);
+        // в событии businessKey = null, но processInstanceId = pi-99
+        consumer.onEvent(record(cloudEventJson(null, eventId, "STARTED", "pi-99"),
+                "task-events", 0, 1L), ack);
+
+        verify(taskEventService).applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi-99");
         verify(ack).acknowledge();
     }
 
     @Test
-    void skipsAndAcksWhenBusinessKeyNotUuid() throws Exception {
-        consumer.onEvent(cloudEventJson("not-a-uuid", "evt-1", "STARTED"), ack);
+    void fallsBackToProcessInstanceIdWhenBusinessKeyNotUuid() throws Exception {
+        UUID taskId = UUID.randomUUID();
+        String eventId = "evt-3";
+        Task real = task(taskId);
+        // businessKey не-UUID → резервная ветка по processInstanceId (ADR-007)
+        when(taskRepository.findByProcessInstanceId("pi-7")).thenReturn(Optional.of(real));
+        when(taskEventService.applyProcessEvent(taskId, "TASK_CREATED", eventId, "pi-7"))
+                .thenReturn(new TaskState(UUID.randomUUID(), taskId, "TASK_CREATED", NOW, 3L));
+
+        consumer.onEvent(record(cloudEventJson("not-a-uuid", eventId, "TASK_CREATED", "pi-7"),
+                "task-events", 0, 2L), ack);
+
+        verify(taskEventService).applyProcessEvent(taskId, "TASK_CREATED", eventId, "pi-7");
+        verify(ack).acknowledge();
+    }
+
+    @Test
+    void skipsAndAcksWhenTaskNotResolvedByEitherBranch() throws Exception {
+        String businessKey = UUID.randomUUID().toString();
+        String eventId = "evt-4";
+        // businessKey валиден, но задача не найдена; processInstanceId тоже не совпал
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(false);
+        when(taskRepository.findByProcessInstanceId("pi-nope")).thenReturn(Optional.empty());
+
+        consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi-nope"),
+                "task-events", 0, 3L), ack);
 
         verifyNoInteractions(taskEventService);
         verify(ack).acknowledge();
@@ -105,21 +179,24 @@ class TaskEventConsumerTest {
     @Test
     void skipsAndAcksWhenEventTypeBlank() throws Exception {
         String businessKey = UUID.randomUUID().toString();
-        consumer.onEvent(cloudEventJson(businessKey, "evt-1", null), ack);
+        consumer.onEvent(record(cloudEventJson(businessKey, "evt-1", null, "pi1"),
+                "task-events", 0, 4L), ack);
 
         verifyNoInteractions(taskEventService);
         verify(ack).acknowledge();
     }
 
     @Test
-    void skipsAndAcksWhenTaskNotFound() throws Exception {
+    void skipsAndAcksWhenTaskNotFoundInService() throws Exception {
         String businessKey = UUID.randomUUID().toString();
-        String eventId = "evt-1";
+        String eventId = "evt-5";
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1"))
                 .thenThrow(new TaskNotFoundException(UUID.fromString(businessKey)));
 
-        consumer.onEvent(cloudEventJson(businessKey, eventId, "STARTED"), ack);
+        consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
+                "task-events", 0, 5L), ack);
 
         verify(ack).acknowledge();
     }
@@ -127,7 +204,7 @@ class TaskEventConsumerTest {
     @Test
     void parseErrorDoesNotAckAndPropagates() {
         String json = "{not-json";
-        assertThatThrownBy(() -> consumer.onEvent(json, ack))
+        assertThatThrownBy(() -> consumer.onEvent(record(json, "task-events", 0, 6L), ack))
                 .isInstanceOf(Exception.class);
         verify(ack, never()).acknowledge();
         verifyNoInteractions(taskEventService);
@@ -136,23 +213,95 @@ class TaskEventConsumerTest {
     @Test
     void ackIsNotCalledWhenServiceThrowsRuntime() throws Exception {
         String businessKey = UUID.randomUUID().toString();
-        String eventId = "evt-1";
+        String eventId = "evt-6";
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1"))
                 .thenThrow(new IllegalStateException("db down"));
 
-        assertThatThrownBy(() -> consumer.onEvent(cloudEventJson(businessKey, eventId, "STARTED"), ack))
+        assertThatThrownBy(() -> consumer.onEvent(
+                record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
+                        "task-events", 0, 7L), ack))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("db down");
         verify(ack, never()).acknowledge();
     }
 
     @Test
+    void logsDebugOnReceiveAndCorrelationWhenDebugEnabled() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(TaskEventConsumer.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+
+        String businessKey = UUID.randomUUID().toString();
+        String eventId = "evt-7";
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
+        when(taskEventService.applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1"))
+                .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
+                        "STARTED", NOW, 2L));
+
+        try {
+            consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
+                    "task-events", 3, 20L), ack);
+
+            // DEBUG-логи приёма и итога корреляции (ADR-008 §9.1)
+            var messages = appender.list.stream()
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+            assertThat(messages).anyMatch(m -> m.contains("Приём события")
+                    && m.contains("topic=task-events") && m.contains("partition=3")
+                    && m.contains("offset=20"));
+            assertThat(messages).anyMatch(m -> m.contains("Событие распарсено")
+                    && m.contains("eventType=STARTED")
+                    && m.contains("businessKey=" + businessKey)
+                    && m.contains("processInstanceId=pi1")
+                    && m.contains("cloudEventId=" + eventId));
+            assertThat(messages).anyMatch(m -> m.contains("Корреляция по businessKey")
+                    && m.contains("resolvedTaskId=" + UUID.fromString(businessKey)));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
+    void debugLogsAreAbsentByDefaultInfoLevel() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(TaskEventConsumer.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.INFO);
+
+        String businessKey = UUID.randomUUID().toString();
+        String eventId = "evt-8";
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
+        when(taskEventService.applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1"))
+                .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
+                        "STARTED", NOW, 2L));
+
+        try {
+            consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
+                    "task-events", 1, 5L), ack);
+
+            // при INFO debug-логи отсутствуют (ADR-008, §8.2) — штатный лог без шума
+            assertThat(appender.list.stream()
+                    .map(ILoggingEvent::getFormattedMessage))
+                    .noneMatch(m -> m.startsWith("Приём события")
+                            || m.contains("Событие распарсено")
+                            || m.contains("Корреляция по businessKey"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
     void nonBlockingCheckThatJsonRoundTripsToCloudEvent() throws Exception {
-        // десериализация structured-CloudEvents (включая data) — зеркало контракта движка
         ObjectMapper om = new ObjectMapper();
         net.tyt.process.model.event.CloudEvent ce = om.readValue(
-                cloudEventJson(UUID.randomUUID().toString(), "evt-9", "STARTED"),
+                cloudEventJson(UUID.randomUUID().toString(), "evt-9", "STARTED", "pi1"),
                 net.tyt.process.model.event.CloudEvent.class);
         assertThat(ce.id()).isEqualTo("evt-9");
         assertThat(ce.data().businessKey()).isNotBlank();
