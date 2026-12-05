@@ -76,3 +76,10 @@
 - dto/Task.java: boolean launchable → **Boolean launchable** (boxed, DEC-009); потребители проверены (toDto автобоксит, fromDto не переносит); Jackson-настройки/pom не менялись.
 - Unit: dtoAcceptsNullLaunchable (TaskDtoTest). Команды: `-pl process-model -am test` — BUILD SUCCESS (unit 47/47); `-am verify` — BUILD SUCCESS (unit 47/47 + IT 41/41).
 - IT тестировщика не правил — все зелёные. DEF-001 устранён. Передача на TESTING (round-03).
+
+## 2026-12-05T13:40:00Z — 03-testing (round-03) — PASS
+- Роль: tester. Статус: DONE, вердикт: PASS (7/7 AC).
+- Файлы: 03-testing/round-03/{test-plan,test-report,defects,questions-to-manager,step}.
+- Команды: `./mvnw -B verify` — BUILD SUCCESS (ui SUCCESS, gateway SUCCESS unit 1+IT 2, model SUCCESS unit 47+IT 41, engine SUCCESS unit 51+IT 15).
+- DEF-001 verified/closed (boxed Boolean, DEC-009): createTaskReturns201WithLocationAndSystemFields → 201 (было 400); 0 вхождений 'Cannot map null into boolean' и 'expected 201 but was 400'.
+- AC-03/04 без регресса: ProcessStartWithTaskIdIT 3/3, ProcessLifecycleEventsIT 1/1, TaskEventConsumerIT 3/3. Новых blocker/major нет. Q-TEST-01 перенесён (не блокирует). Окружение очищено (предсуществующие root-процессы 8051/8054 — вне зоны).

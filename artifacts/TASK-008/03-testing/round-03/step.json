@@ -1,0 +1,45 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 3,
+  "role": "tester",
+  "reason": "REWORK (DEF-001, DEC-009)",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "01-architecture/design.md",
+    "01-architecture/review.md",
+    "02-development/round-03/changes.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-02/test-report.md",
+    "03-testing/round-02/defects.md"
+  ],
+  "outputs": [
+    "03-testing/round-03/test-plan.md",
+    "03-testing/round-03/test-report.md",
+    "03-testing/round-03/defects.md",
+    "03-testing/round-03/questions-to-manager.md"
+  ],
+  "defects": [
+    {
+      "id": "DEF-001",
+      "severity": "blocker",
+      "criterion": "NFR-05, AC-05, AC-06",
+      "summary": "process-model: POST /api/v1/tasks без поля launchable возвращал 400 (Cannot map null into type boolean) — примитивный boolean launchable в DTO",
+      "status": "verified",
+      "closed": true,
+      "resolution": "DEC-009: boxed Boolean launchable в record DTO Task"
+    }
+  ],
+  "open_questions": 0,
+  "ac_covered": "7/7",
+  "commands": [
+    "./mvnw -B verify (root) -> BUILD SUCCESS",
+    "./mvnw -B -pl process-model test -Dtest=TaskApiIT#... (DEF-001 regression) -> 4/4",
+    "./mvnw -B -pl process-model verify -Dit.test=TaskListIT#... (launchable list) -> 2/2"
+  ],
+  "started_at": "2026-12-05T17:30:00Z",
+  "finished_at": "2026-12-05T17:45:00Z"
+}
