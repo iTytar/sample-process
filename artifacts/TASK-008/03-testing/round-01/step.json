@@ -1,0 +1,31 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md",
+    "01-architecture/design.md",
+    "01-architecture/tasks.md",
+    "01-architecture/review.md",
+    "02-development/round-01/changes.md",
+    "02-development/round-01/self-check.md",
+    "02-frontend/round-01/changes.md",
+    "02-frontend/round-01/self-check.md"
+  ],
+  "outputs": [
+    "03-testing/round-01/test-plan.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "03-testing/round-01/questions-to-manager.md",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessLifecycleEventsIT.java",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessStartWithTaskIdIT.java",
+    "process-model/src/test/java/net/tyt/process/model/TaskEventConsumerIT.java"
+  ],
+  "open_questions": 1,
+  "started_at": "2026-12-05T15:30:00Z",
+  "finished_at": "2026-12-05T15:43:00Z"
+}

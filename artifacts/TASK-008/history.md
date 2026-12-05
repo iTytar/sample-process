@@ -39,3 +39,11 @@
 - Роль: architect. Статус: DONE, вердикт: APPROVED.
 - Файл: 01-architecture/review.md. Violations: нет критичных; минор — устаревшая javadoc-ссылка в ProcessService.
 - Q-DEV-01 подтверждён как плановый хэндофф тестировщику (IT 4→5, DEC-006), не дефект. Передача в TESTING.
+
+## 2026-12-05T11:30:00Z — 03-testing (round-01)
+- Роль: tester. Статус: DONE, вердикт: PASS (7/7 AC).
+- Файлы: 03-testing/round-01/{test-plan,test-report,defects,questions-to-manager,step}.
+- ProcessLifecycleEventsIT обновлён (4→5, плановый хэндофф DEC-006): STARTED→TASK_CREATED→TASK_COMPLETED→COMPLETED→PROCESS_COMPLETED; data.businessKey==null без задачи.
+- Новые IT: ProcessStartWithTaskIdIT (3: старт с taskId→202+businessKey=id задачи; без тела→202; невалидный taskId→400), TaskEventConsumerIT (3, @EmbeddedKafka AC-04 end-to-end: статус из события, корреляция по businessKey, дедупликация по sourceEventId, sourceEventId не в DTO).
+- Команды: `./mvnw -B verify` — BUILD SUCCESS (process-ui, gateway, model, engine).
+- Дефекты: нет. Наблюдение: шумная KafkaStorageException при teardown @EmbeddedKafka (не падение). Q-TEST-01 (не блокирует): live-e2e через gateway — вариант A (smoke в DELIVERY). Окружение очищено.
