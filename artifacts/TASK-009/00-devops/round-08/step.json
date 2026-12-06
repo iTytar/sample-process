@@ -1,0 +1,78 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 8,
+  "role": "devops",
+  "purpose": "delivery final answer: confirm whether `mvn clean install` was run before acceptance. Clean full build with install; confirm install into local ~/.m2, fresh artifacts (jars, process-ui static with ensureExecutable/ensureDiagram fix); environment cleanup.",
+  "verdict": "READY",
+  "build_verdict": "PASS",
+  "build_command": "./mvnw -B clean install",
+  "build_result": "BUILD SUCCESS (Total time 04:10 min, exit 0). Reactor: process-parent SUCCESS, process-ui SUCCESS (npm ci + npm run build from internal Nexus ppod-npm-trusted), process-gateway SUCCESS, process-model SUCCESS, process-engine SUCCESS. 5/5 modules.",
+  "test_summary": {
+    "unit_surefire": { "process-gateway": 1, "process-model": 71, "process-engine": 66, "total": 138 },
+    "integration_failsafe": { "process-gateway": 2, "process-model": 54, "process-engine": 26, "total": 82 },
+    "grand_total": 220,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "install_to_local_repo": {
+    "confirmed": true,
+    "m2_path": "~/.m2/repository/net/tyt/process/...",
+    "jars": [
+      "process-engine-0.0.1-SNAPSHOT.jar",
+      "process-gateway-0.0.1-SNAPSHOT.jar",
+      "process-model-0.0.1-SNAPSHOT.jar",
+      "process-ui-0.0.1-SNAPSHOT.jar"
+    ]
+  },
+  "fresh_artifacts": {
+    "jars": {
+      "process-engine": "target/process-engine-0.0.1-SNAPSHOT.jar (66958467 B, 16:08)",
+      "process-gateway": "target/process-gateway-0.0.1-SNAPSHOT.jar (49840759 B, 16:06)",
+      "process-model": "target/process-model-0.0.1-SNAPSHOT.jar (78982242 B, 16:07)",
+      "process-ui": "target/process-ui-0.0.1-SNAPSHOT.jar (310326 B, 16:05)"
+    },
+    "ui_static": "process-ui/target/classes/static/ (index.html + assets/index-C2TtrUtt.js 725955 B + index-DaoNXqBx.css 114991 B + bpmn svg/eot). Fix DEC-013 markers present in fresh bundle: isExecutable=3, historyTimeToLive=1, bpmndi:BPMNDiagram=9, bpmndi:BPMNPlane=14, BPMNShape=13.",
+    "jib_images": "Built image to Docker daemon: net.tyt.process/{process-gateway,process-model,process-engine}:0.0.1-SNAPSHOT (+ latest)"
+  },
+  "frontend": {
+    "npm_ci": "success (internal Nexus ppod-npm-trusted, Node v22.11.0/npm 10.9.0, no ETARGET/E401)",
+    "npm_run_build": "success (vite v5.4.21)",
+    "copy_ui_to_static": "frontend/dist -> target/classes/static (index.html + assets)"
+  },
+  "ac_status": {
+    "AC-06": "CONFIRMED (full build BUILD SUCCESS)",
+    "NFR-01": "MET (frontend built from internal stack)",
+    "AC-08": "CONFIRMED (npm ci from internal registry, npm run build + tsc --noEmit green)"
+  },
+  "environment": {
+    "java": "25.0.3 (LTS) Oracle",
+    "maven": "3.9.16 (wrapper)",
+    "node_maven": "v22.11.0 / npm 10.9.0",
+    "node_host": "v18.20.8 / npm 10.8.2",
+    "docker_compose": "25.0.5~astra1 / 2.20.2~astra1"
+  },
+  "changed_project_configs": "none this round (no changes to Dockerfile/docker-compose.yml/docker/.env.example/.github/workflows/scripts)",
+  "environment_cleanup": {
+    "docker": "TASK-009 stack (process-kafka/-model/-engine/-gateway) NOT brought up this round; docker compose ps empty. Pre-existing MCP infra (jira-mcp, ews-mcp, mcp-atlassian, qdrant) unrelated to TASK-009 - untouched.",
+    "processes": "no task java/npm/vite/node/mvn left; ports 8080/8081/8082/9092 free. Two pre-existing root 'java -jar /app/app.jar' (8051/8054, MCP containers, started 2026-12-02) unrelated to TASK-009 - untouched.",
+    "gitignore_facts": {
+      ".env": "git check-ignore -v .env -> .gitignore:18:.env",
+      "node_modules": "process-ui/frontend/.gitignore:1:node_modules/",
+      "target": ".gitignore:2:target/",
+      ".data": ".gitignore:9:.data/",
+      "dist": "process-ui/frontend/.gitignore:2:dist/ (dist gating)"
+    },
+    "temp_files": "temp logs /tmp/opencode/task009-mvn-clean-install.log and /tmp/opencode/task009-verify.log removed; no task009* temp left in /tmp/opencode",
+    "retained_for_confirmation": "target/ dirs kept (fresh artifacts), node_modules (gitignored), ~/.npmrc (working, outside repo)"
+  },
+  "questions": [],
+  "risks": [
+    "None open for devops: clean install BUILD SUCCESS, AC-06/NFR-01/AC-08 closed. Manual UI/modeler scenario remains for user at delivery (as expected, not a defect).",
+    "Cosmetic: Vite chunk >500 kB (core bpmn-js) - not an error, known design risk (§14).",
+    "Pre-existing unrelated MCP containers + root java processes (8051/8054) remain - not part of TASK-009, left untouched.",
+    "Notes: POST /api/v1/processes with application/json returns 500 (HttpMediaTypeNotSupported) - engine API contract (create endpoint does not accept JSON); real create contract validated by passing *IT tests."
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}
