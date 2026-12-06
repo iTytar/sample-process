@@ -199,3 +199,9 @@
 - Файлы: 03-testing/round-08/{test-plan,test-report,defects,questions-to-manager,step}.
 - Обновлены IT (rev5): TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState — история «СОЗДАНА»→«На согласовании»(STARTED)→«НЕ ОПРЕДЕЛЕНО»(COMPLETED)→«ЗАВЕРШЕНО»(PROCESS_COMPLETED), awaitSeq(4); consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank — фолбэк `! <key>` на STARTED (не COMPLETED).
 - Команды: `./mvnw -B verify` BUILD SUCCESS (71 IT, 0 fail; ~1:30). AC-01..10 закрыты; без регресса. DEF-NONE (blocker/major нет). Q-DEV-02/03 закрыты. Окружение чистое.
+
+## 2026-12-06T20:30:00Z — DELIVERY (round-08) → ACCEPTANCE
+- Роль: manager. Сдача ревизии 5; пользователь принял задачу.
+- AC 10/10; review APPROVED (rev5); test PASS; verify BUILD SUCCESS (71 IT).
+- DEC-021: ACCEPTED_BY_USER. 05-acceptance/checklist.md, decision.md.
+- Итог: задача TASK-008 закрыта — статус DONE (ревизия 5).
