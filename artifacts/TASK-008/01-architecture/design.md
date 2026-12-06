@@ -1,18 +1,19 @@
 # Design: TASK-008 — передача задачи в процесс и проставление статуса из события движка (consumer), иконка «Запуск» в UI
 
 - Роль: architect
-- Раунд: 01 (ревизия дизайна **3 — финал**, цикл DELIVERY_REWORK round-04,
-  основание DEC-012..DEC-015 + **DEC-016**)
-- Ревизия: **3 (финализирована, дополнена DEC-016)** (2026-12-06)
+- Раунд: 01 (ревизия дизайна **4**, цикл DELIVERY_REWORK round-07,
+  основание DEC-012..DEC-016 + **DEC-019**; ревизия 4 не отменяет ревизию 3,
+  а уточняет терминальное поведение по DEC-019)
+- Ревизия: **4 (по DEC-019)** (2026-12-06)
 - Входы: `00-intake/requirements.md` (FR-01..FR-07, NFR-01..NFR-06, AC-01..AC-07,
-  доп. AC-08..AC-10), `00-intake/decisions.md` (DEC-001..**DEC-016**),
-  `00-intake/questions.md` (Q-MGR-01..04), эталонные дизайны ревизий 1/2,
-  `01-architecture/review.md` (round-01/02/04), `03-testing/round-05/questions-to-manager.md`
+  доп. AC-08..AC-10), `00-intake/decisions.md` (DEC-001..**DEC-019**),
+  `00-intake/questions.md` (Q-MGR-01..04), эталонные дизайны ревизий 1/2/3,
+  `01-architecture/review.md` (round-01/02/04/06), `03-testing/round-05/questions-to-manager.md`
   (Q-TEST-02), код:
   `process-engine/src/main/java/net/tyt/process/engine/**`,
   `process-engine/src/main/resources/bpmn/sample-process.bpmn`,
   `process-model/src/main/java/net/tyt/process/model/**`.
-- Статус: READY_FOR_DEVELOPMENT (финализирована по DEC-012..DEC-016; см. `step.json`)
+- Статус: READY_FOR_DEVELOPMENT (по DEC-019; см. `step.json`)
 
 ## История ревизий
 
@@ -48,6 +49,16 @@
   устанавливающий `taskStatus`; демо само доходит до `PROCESS_COMPLETED`; цепочка оказывается
   `STARTED → COMPLETED → PROCESS_COMPLETED` (task-уровневые `TASK_*` для serviceTask не
   публикуются — допустимо, см. ADR-010).
+- **Ревизия 4** (2026-12-06): **пересмотр по DEC-019** (замечание пользователя на сдаче
+  round-07): при получении события **`PROCESS_COMPLETED`** состояние задачи **всегда
+  «ЗАВЕРШЕНО»**, **независимо от `data.taskStatus`**; фолбэк `! <taskDefinitionKey>` на
+  завершении **не применяется**. Для **промежуточных** событий (STARTED/COMPLETED/TASK_*)
+  источник состояния **остаётся `data.taskStatus`, при пустом — `! <key>`** (DEC-013/ADR-009
+  сохраняется для не-терминальных событий). **Новая ревизия ADR-009 (терминальное поведение);
+  ADR-010 (демо-цепочка) — без изменений.** Решения ревизий 1/2/3 сохраняются; ревизия 4
+  уточняет только **условие формирования состояния на терминальном событии**.
+  **Следствие:** в демо (`taskStatus` = «На согласовании», DEC-013/016) финальное состояние
+  теперь **«ЗАВЕРШЕНО»** (а не «На согласовании»), как и ожидал пользователь в live.
 
 ---
 
@@ -104,6 +115,11 @@ live-статус**: `taskStatus` задаётся в `sample-process.bpmn` (DEC
     ручной `userTask` `sampleTask` заменяется на **автоматически завершающийся `serviceTask`**,
     устанавливающий `taskStatus`; цепочка `STARTED → COMPLETED → PROCESS_COMPLETED` видна в
     live; статус обновляется по `taskStatus`/fallback (ADR-010).
+13. **DEC-019 (ревизия 4)**: при получении события **`PROCESS_COMPLETED`** состояние задачи
+    **всегда «ЗАВЕРШЕНО»**, независимо от `data.taskStatus`; фолбэк `! <taskDefinitionKey>`
+    на завершении **не применяется**. Для **промежуточных** событий (STARTED/COMPLETED/TASK_*)
+    источник состояния **остаётся `data.taskStatus`, при пустом — `! <key>`** (DEC-013/ADR-009
+    сохраняется для не-терминальных событий).
 
 Стек/инфраструктура — **без изменений** (NFR-02): та же Camunda/Kafka/React; новых
 UI-библиотек нет.
@@ -125,10 +141,14 @@ UI-библиотек нет.
     доходит до конца узла и процесса → демо публикует `STARTED → COMPLETED →
     PROCESS_COMPLETED` (task-уровневые `TASK_CREATED`/`TASK_COMPLETED` для serviceTask
     не публикуются — допустимо, ADR-010).
-- **process-model**: consumer/сервис — состояние задачи = `data.taskStatus`; если
-  `taskStatus` null/blank → `"! " + taskDefinitionKey`; если `taskStatus` **и** `taskDefinitionKey`
-  пусты (процесс-уровневое `PROCESS_COMPLETED`) → **«ЗАВЕРШЕНО»** (DEC-014). **Снятие
-  постоянного «НЕ ОПРЕДЕЛЕНО»** и **удаление** `task.undefinedState` и `task.eventStateMapping`
+- **process-model**: consumer/сервис — **состояние задачи зависит от типа события**
+  (ревизия 4, **DEC-019**): если событие **`PROCESS_COMPLETED`** → состояние **всегда
+  «ЗАВЕРШЕНО»** (независимо от `data.taskStatus`, без фолбэка `! <key>`); для **промежуточных**
+  событий (STARTED/COMPLETED/TASK_*) — источник `data.taskStatus`; если `taskStatus` null/blank →
+  `"! " + taskDefinitionKey`; при пустых обоих (для промежуточных недостижимо, т.к. node/task-
+  события всегда несут `taskDefinitionKey`) → **«ЗАВЕРШЕНО»** (DEC-014 как защитный рубеж,
+  суперседированный на терминальном событии веткой DEC-019). **Снятие постоянного
+  «НЕ ОПРЕДЕЛЕНО»** и **удаление** `task.undefinedState` и `task.eventStateMapping`
   (DEC-015); `associateProcess` больше не append'ит «НЕ ОПРЕДЕЛЕНО». Логика `launchable`,
   корреляция, дедупликация — **сохраняются**.
 - **process-ui/frontend**: **без изменений по существу** (ревизия 3 не меняет контракт DTO
@@ -217,11 +237,15 @@ UI-библиотек нет.
 |---|---|
 | `delegate/SampleAutoCompleteDelegate` | новый Spring-бин (`implements JavaDelegate`), **no-op** `execute(...)` — обеспечивает автоматическое завершение `serviceTask` `sampleTask` (узел входит и сразу выходит). Диапазон — только демо `sample-process.bpmn` (DEC-016). |
 
-**Ключевые следствия (согласованы с ADR-003, DEC-013, DEC-014):**
+**Ключевые следствия (согласованы с ADR-003, DEC-013, DEC-014; ревизия 4 — DEC-019):**
 
-- **`taskStatus` устанавливается на первом шаге (`setTaskStatus`)** — поэтому на `STARTED`
-  (вход в `sampleTask`), `COMPLETED` (выход) и `PROCESS_COMPLETED` `data.taskStatus` непуст
-  и человекочитаем («На согласовании») — **не** fallback `! sampleTask`, **не** «ЗАВЕРШЕНО».
+- **`taskStatus` устанавливается на первом шаге (`setTaskStatus`)** — поэтому на промежуточных
+  событиях `STARTED` (вход в `sampleTask`) и `COMPLETED` (выход) `data.taskStatus` непуст и
+  человекочитаем («На согласовании») — **не** fallback `! sampleTask`.
+- **`PROCESS_COMPLETED` → всегда «ЗАВЕРШЕНО»** (ревизия 4, **DEC-019**), **независимо** от
+  `data.taskStatus` (в демо `taskStatus` = «На согласовании» — значение игнорируется на
+  терминальном событии; фолбэк `! <key>` не применяется). Так демо завершается именно
+  «ЗАВЕРШЕНО», как ожидал пользователь в live.
 - **Порядок событий для демо — 3 события:** `STARTED → COMPLETED → PROCESS_COMPLETED`
   (вместо 5 при userTask). `TASK_CREATED`/`TASK_COMPLETED` **не публикуются** — task-уровневые
   `TaskListener` срабатывают только на user/external task; для serviceTask это корректно и
@@ -244,7 +268,7 @@ UI-библиотек нет.
 | Класс/файл | Ответственность | Изменения в ревизии 3 |
 |---|---|---|
 | `event/TaskEventPayload` | зеркало контракта движка | **+** компонент `String taskStatus` (nullable) — зеркало поля движка |
-| `service/TaskEventService` | применение события к задаче | **источник состояния переопределён:** `stateText = (taskStatus не пуст) ? taskStatus : (taskDefinitionKey не пуст ? "! " + taskDefinitionKey : "ЗАВЕРШЕНО")`; **удаляется** `undefinedState`; `eventStateMapping` **удаляется** (DEC-015, суперседирован); `applyProcessEvent` принимает `taskStatus` и `taskDefinitionKey` |
+| `service/TaskEventService` | применение события к задаче | **источник состояния переопределён (ревизия 4, DEC-019):** `stateText = (eventType == PROCESS_COMPLETED) ? "ЗАВЕРШЕНО" : (taskStatus не пуст ? taskStatus : (taskDefinitionKey не пуст ? "! " + taskDefinitionKey : "ЗАВЕРШЕНО"))`; **условие терминального «ЗАВЕРШЕНО» теперь безусловное по `eventType`, а не по пустоте `taskStatus`/`taskDefinitionKey`**; `stateTextFor` принимает `eventType`; **удаляется** `undefinedState`; `eventStateMapping` **удаляется** (DEC-015, суперседирован); `applyProcessEvent` принимает `taskStatus`, `taskDefinitionKey` и `eventType` |
 | `kafka/TaskEventConsumer` | потребитель | **+** чтение `data.taskStatus`/`data.taskDefinitionKey`, передача в `applyProcessEvent`; **+** DEBUG-лог с `taskStatus` (ADR-008, §9.1) |
 | `TaskProperties` (`task`) | конфигурация | **-** `task.undefinedState` (значение «НЕ ОПРЕДЕЛЕНО» снимается, DEC-012); **-** `task.eventStateMapping` (**удалён полностью**, DEC-015, ADR-005 суперседирован) |
 | `service/TaskService.associateProcess` | обратная связь | **-** `undefinedState`-append (append «НЕ ОПРЕДЕЛЕНО» удаляется); остается установка `processInstanceId`/`processKey` + guard 409; состояние после старта — до первого события остаётся предыдущим («СОЗДАНА») — см. §5.6 |
@@ -346,37 +370,52 @@ user/external процессов.
 `CloudEvent.id` → `TaskState.sourceEventId`, `UNIQUE (task_id, seq)`, `@Transactional`,
 `DataIntegrityViolationException` → ERROR-лог (один потребитель на партицию).
 
-### 5.5 Маппинг «событие → состояние» (ревизия 3, DEC-012/014/015) — **ПЕРЕОПРЕДЕЛЁН**
+### 5.5 Маппинг «событие → состояние» (ревизия 4, DEC-012/014/015 + **DEC-019**) — **ПЕРЕОПРЕДЕЛЁН**
 
-**Новая логика** состояния задачи (источник — `data.taskStatus`):
+**Новая логика** состояния задачи (ревизия 4 — **зависит от типа события**; источник для
+промежуточных — `data.taskStatus`):
 
 ```
 stateText =
-    (taskStatus != null && !taskStatus.isBlank())
-        ? taskStatus                                    // DEC-012: из processVariable taskStatus
-        : (taskDefinitionKey != null && !taskDefinitionKey.isBlank())
-            ? "! " + taskDefinitionKey                  // DEC-012: fallback: ! <идентификатор узла>
-            : "ЗАВЕРШЕНО"                               // DEC-014: PROCESS_COMPLETED (taskStatus и
-                                                        //           taskDefinitionKey пусты)
+    (eventType == PROCESS_COMPLETED)                        → "ЗАВЕРШЕНО"    // DEC-019: БЕЗУСЛОВНО,
+                                                                независимо от data.taskStatus
+                                                                и без фолбэка ! <key>
+    : (taskStatus != null && !taskStatus.isBlank())          → taskStatus     // DEC-012: из processVariable taskStatus;
+                                                                только для не-терминальных событий
+    : (taskDefinitionKey != null && !taskDefinitionKey.isBlank()) → "! " + taskDefinitionKey
+                                                                             // DEC-012: fallback: ! <идентификатор узла>
+    :                                                         → "ЗАВЕРШЕНО"    // DEC-014 (защитный рубеж): для не-терминальных
+                                                                 // практически недостижимо (node/task-события
+                                                                 // всегда несут taskDefinitionKey)
 ```
 
-| `data` | Значение `state` (ревизия 3) | Обоснование |
-|---|---|---|
-| `taskStatus` не пуст | `taskStatus` | источник состояния — processVariable `taskStatus` (DEC-012) для **любого** типа события |
-| `taskStatus` пуст/`null`, `taskDefinitionKey` есть | `"! " + taskDefinitionKey` | fallback (DEC-012): идентификатор узла задачи (напр. `! sampleTask`) |
-| `taskStatus` пуст/`null`, `taskDefinitionKey` `null` (**PROCESS_COMPLETED**) | **«ЗАВЕРШЕНО»** | **DEC-014:** не `! null`, не сохранять предыдущее — явная терминальная метка |
+> **Ревизия 4 (DEC-019):** ветка `PROCESS_COMPLETED → «ЗАВЕРШЕНО»` становится **безусловной по
+> типу события** и **больше не зависит** от пустоты `taskStatus`/`taskDefinitionKey`. Ветка
+> «ЗАВЕРШЕНО» как защитный рубеж (DEC-014) сохраняется только для не-терминальных событий,
+> но на них не достигается (node/task-события несут `taskDefinitionKey`). **`stateTextFor`
+> теперь принимает `eventType`** (сигнатура расширяется первым аргументом).
 
-**Ключевые следствия (DEC-012/014/015):**
+| `eventType` | `data.taskStatus` | Значение `state` | Обоснование |
+|---|---|---|---|
+| **`PROCESS_COMPLETED`** | любой (непуст/пуст/`null`) | **«ЗАВЕРШЕНО»** | **DEC-019:** терминальное событие всегда «ЗАВЕРШЕНО», независимо от `taskStatus`; фолбэк `! <key>` не применяется |
+| `STARTED`/`COMPLETED`/`TASK_*` | не пуст | `taskStatus` | источник состояния — processVariable `taskStatus` (DEC-012) для не-терминальных событий |
+| `STARTED`/`COMPLETED`/`TASK_*` | пуст/`null`, `taskDefinitionKey` есть | `"! " + taskDefinitionKey` | fallback (DEC-012): идентификатор узла задачи (напр. `! sampleTask`) |
+| `STARTED`/`COMPLETED`/`TASK_*` | пуст/`null`, `taskDefinitionKey` `null` | **«ЗАВЕРШЕНО»** | **DEC-014** (защитный рубеж): недостижимо — node/task-события всегда несут `taskDefinitionKey` (ADR-003) |
+
+**Ключевые следствия (DEC-012/014/015 + DEC-019):**
 
 - **«НЕ ОПРЕДЕЛЕНО» как постоянное значение снимается.** `taskProperties.undefinedState`
   (default `НЕ ОПРЕДЕЛЕНО`) **удаляется**; `associateProcess` и `stateTextFor` больше
   **не** используют `undefinedState`.
 - **`eventStateMapping` (ADR-005) **удалён полностью** (DEC-015)** — состояние теперь
-  всегда из `taskStatus` / fallback `! <key>` / «ЗАВЕРШЕНО» (процесс-уровневое завершение);
-  ключ не читается из `application.yml` (см. §8.2).
-- **`PROCESS_COMPLETED` с пустыми `taskStatus` и `taskDefinitionKey` → «ЗАВЕРШЕНО»** (DEC-014):
-  устраняется нечитаемое `! null`; финальное состояние не «застревает» на предыдущем, а
-  осмысленно завершает историю задачи.
+  всегда из `taskStatus` / fallback `! <key>` / «ЗАВЕРШЕНО»; ключ не читается из
+  `application.yml` (см. §8.2).
+- **`PROCESS_COMPLETED` → «ЗАВЕРШЕНО» безусловно** (DEC-019): финальное состояние всегда
+  осмысленно («ЗАВЕРШЕНО»), независимо от того, задал ли процесс `taskStatus`. Это
+  **меняет поведение демо**: на `PROCESS_COMPLETED` `taskStatus` «На согласовании»
+  **игнорируется** → финал «ЗАВЕРШЕНО» (в ревизии 3 было «На согласовании»).
+- **Промежуточные события — без изменений от ревизии 3** (DEC-013/ADR-009): `taskStatus`,
+  при пустом — `! <key>`.
 - Состояния хранятся как **открытые строки** (DEC-005) — `taskStatus`/`! <key>`/«ЗАВЕРШЕНО»
   не образует enum; UI отображает строку как есть.
 
@@ -385,13 +424,13 @@ stateText =
 Это осознанно: состояние всегда отражает `taskStatus` (событие), а не синтетическое
 переходное значение.
 
-> **Примечание о взаимосвязи DEC-013 и DEC-014.** В `sample-process.bpmn` `taskStatus`
+> **Примечание о взаимосвязи DEC-013/DEC-014 и DEC-019.** В `sample-process.bpmn` `taskStatus`
 > задан шагом `setTaskStatus` и сохраняется до конца процесса, поэтому на
-> `PROCESS_COMPLETED` он, как правило, непуст → финальное состояние = «На согласовании».
-> «ЗАВЕРШЕНО» (DEC-014) — терминальная метка-предохранитель для процессов/вариантов, где
-> `taskStatus` к моменту завершения пуст (а `taskDefinitionKey` на process-уровне `null`).
-> Поведение соответствует букве DEC-013/DEC-014; отдельные правки демо под «ЗАВЕРШЕНО»
-> не требуется.
+> `PROCESS_COMPLETED` он, как правило, непуст → в ревизии 3 финальное состояние = «На
+> согласовании». **DEC-019 меняет это**: на `PROCESS_COMPLETED` значение `taskStatus`
+> **игнорируется** → финальное состояние **«ЗАВЕРШЕНО»**. Это согласуется с ожиданием
+> пользователя в live (демо всегда завершается «ЗАВЕРШЕНО»), а «На согласовании» остаётся
+> на промежуточных событиях (`STARTED`/`COMPLETED`).
 
 ### 5.6 Причина «состояние остаётся НЕ ОПРЕДЕЛЕНО» (ревизия 3, DEC-012) — уточнена
 
@@ -414,14 +453,18 @@ default = имя `eventType`) не давал человекочитаемого
    (DEC-015) — устраняет «залипание» и мёртвую конфигурацию.
 4. **«ЗАВЕРШЕНО» на `PROCESS_COMPLETED`** при пустых `taskStatus`/`taskDefinitionKey`
    (DEC-014) — осмысленное финальное состояние вместо `! null`.
-5. **`taskStatus` задан в `sample-process.bpmn`** (DEC-013) — демо-статус человекочитаемый,
-   в демо состояние = «На согласовании» (а не fallback `! sampleTask`).
+5. **`taskStatus` задан в `sample-process.bpmn`** (DEC-013) — промежуточный демо-статус
+   человекочитаемый, в демо на `STARTED`/`COMPLETED` состояние = «На согласовании»
+   (а не fallback `! sampleTask`).
 6. **DEC-016: демо-процесс больше не «застревает»** — ручной `userTask` заменён
    автоматически завершающимся `serviceTask`, поэтому в live публикуются `STARTED →
    COMPLETED → PROCESS_COMPLETED` (а не только `STARTED → TASK_CREATED`); статус доходит
    до финального без ручного шага (Q-TEST-02, ADR-010).
+7. **DEC-019 (ревизия 4): терминальный «ЗАВЕРШЕНО» безусловен** — на `PROCESS_COMPLETED`
+   состояние всегда «ЗАВЕРШЕНО» (независимо от `taskStatus`), поэтому финал демо — именно
+   «ЗАВЕРШЕНО», а не «На согласовании». Промежуточные события — без изменений.
 
-### 5.7 Порядок событий — обновлён (DEC-016)
+### 5.7 Порядок событий — обновлён (DEC-016; ревизия 4 — DEC-019)
 
 Для **демо-процесса `sampleProcess`** (после перехода на автоматически завершающийся
 `serviceTask` `sampleTask`):
@@ -432,9 +475,11 @@ STARTED → COMPLETED → PROCESS_COMPLETED        (3 события; task-ур�
 
 Для **user/external-процесса** (если используется `TaskEventPublishingTaskListener`) порядок
 остаётся прежним (5 событий): `STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED →
-PROCESS_COMPLETED`. В демо `taskStatus` непуст на всех событиях (задан в `setTaskStatus`,
-DEC-013) → состояние задачи по всем событиям = «На согласовании» (итог — «На согласовании»;
-«ЗАВЕРШЕНО» — если `taskStatus` к завершению пуст).
+PROCESS_COMPLETED`. **Промежуточные события** (STARTED/COMPLETED/TASK_*) — состояние =
+`taskStatus` (в демо «На согласовании», задан в `setTaskStatus`, DEC-013) либо fallback
+`! <key>`; **терминальное `PROCESS_COMPLETED` — всегда «ЗАВЕРШЕНО»** (DEC-019, ревизия 4),
+независимо от `taskStatus`. Для демо статус: «На согласовании» → «На согласовании» →
+**«ЗАВЕРШЕНО»**.
 
 ## 6. Модель данных, миграции, транзакционные границы
 
@@ -538,22 +583,25 @@ NFR-05); контракт DTO задачи не меняется; изменен
 
 ## 11. Критерии приёмки — способ проверки
 
-| AC | Способ проверки (ревизия 3) |
+| AC | Способ проверки (ревизия 4) |
 |---|---|
 | AC-01 | Разбор `LaunchControl`/`TaskListView`: иконка по `task.launchable`; `npm run build` |
 | AC-02 | Ручной + разбор модала; `listProcesses()`; `npm run build` |
 | AC-03 | IT движка (ревизия 1): `start` с `taskId` → 202 + businessKey/переменная; UI передаёт id задачи |
-| AC-04 | IT потребителя (`@EmbeddedKafka`, end-to-end) + IT движка: демо-процесс сам доходит до `PROCESS_COMPLETED` (DEC-016), цепочка `STARTED → COMPLETED → PROCESS_COMPLETED`; статус из `data.taskStatus`; при пустом → `! <taskDefinitionKey>`; финал из `PROCESS_COMPLETED` |
+| AC-04 | IT потребителя (`@EmbeddedKafka`, end-to-end) + IT движка: демо-процесс сам доходит до `PROCESS_COMPLETED` (DEC-016), цепочка `STARTED → COMPLETED → PROCESS_COMPLETED`; **промежуточные** статусы из `data.taskStatus` («На согласовании»); при пустом → `! <taskDefinitionKey>`; **финал `PROCESS_COMPLETED` → всегда «ЗАВЕРШЕНО»** (DEC-019) |
 | AC-05 | Ручной + разбор: нет `StateChangeControl`; `changeState` не вызывается; список без регресса; `npm run build` |
 | AC-06 | `./mvnw -B verify` BUILD SUCCESS; существующие IT не регрессируют; `start` без тела → 202 |
 | AC-07 | Ручной: ошибки запуска/обработки → `ApiError.message` в модале, модал не закрывается |
 | **AC-08** | IT/юнит process-model: `POST /api/v1/tasks/{id}/process` → 200, поля записаны, `launchable` → false; повторный `POST` → 409; `launchable = state==initial && processInstanceId==null` |
-| **AC-09** *(переопределён DEC-012/014)* | IT потребителя (ревизия 3): при событии с непустым `data.taskStatus` → состояние = `taskStatus`; при пустом `taskStatus` + `taskDefinitionKey` → `! <key>`; при `PROCESS_COMPLETED` с пустыми `taskStatus` и `taskDefinitionKey` → **«ЗАВЕРШЕНО»**; **нет постоянного «НЕ ОПРЕДЕЛЕНО»**; `associateProcess` не создаёт запись «НЕ ОПРЕДЕЛЕНО». Проверка `history`/`state` |
+| **AC-09** *(переопределён DEC-012/014 + DEC-019)* | IT потребителя (ревизия 4): **не-терминальное** событие с непустым `data.taskStatus` → состояние = `taskStatus`; с пустым `taskStatus` + `taskDefinitionKey` → `! <key>`; **при `PROCESS_COMPLETED` → состояние = «ЗАВЕРШЕНО» независимо от `data.taskStatus`** (в т.ч. когда `taskStatus` непуст); **нет постоянного «НЕ ОПРЕДЕЛЕНО»**; `associateProcess` не создаёт запись «НЕ ОПРЕДЕЛЕНО». Проверка `history`/`state` |
 | **AC-10** | Ручной + контракт: `types/task.ts` поля процесса; колонка «процесс»; `npm run build`; данные из контракта process-model |
 
 > **Замечание по AC-09:** ревизия 2 трактовала AC-09 как «переходное НЕ ОПРЕДЕЛЕНО»;
 > ревизия 3 (DEC-012/014) переопределяет его: состояние = `taskStatus` | fallback `! <key>`
-> | `PROCESS_COMPLETED` → «ЗАВЕРШЕНО»; постоянное «НЕ ОПРЕДЕЛЕНО» снято. Это уточнение
+> | `PROCESS_COMPLETED` → «ЗАВЕРШЕНО» (при пустых `taskStatus`/`taskDefinitionKey`);
+> постоянное «НЕ ОПРЕДЕЛЕНО» снято. **Ревизия 4 (DEC-019)** сужает условие терминального
+> «ЗАВЕРШЕНО»: оно теперь **безусловно при `PROCESS_COMPLETED`** (не зависит от пустоты
+> `taskStatus`); промежуточные события — без изменений (DEC-013/ADR-009). Это уточнение
 > решения пользователем.
 
 ## 12. Трассировка требований
@@ -566,7 +614,7 @@ NFR-05); контракт DTO задачи не меняется; изменен
 | FR-05 | §3.3 | ADR-006 | T-10 (rev1) |
 | FR-06/FR-07 | §3.3, §9 | ADR-006 | T-10 (rev1) |
 | AC-08 | §4.4, §5.5, §6.1 | ADR-007 | T-13..T-16 (rev2) |
-| **AC-09** | §5.5, §4.4 | **ADR-009** (переопределяет ADR-007) | **T-21..T-24 (rev3)** |
+| **AC-09** | §5.5, §4.4 | **ADR-009** (переопределяет ADR-007; ревизия 4 — терминальное поведение по DEC-019) | **T-21..T-24 (rev3/4)** |
 | AC-10 | §4.3, §3.3 | ADR-007 | T-17..T-19 (rev2) |
 | NFR-01..06 | §10 | — | все |
 | AC-01..AC-07 | §11 | — | T-01..T-12 (rev1) |
@@ -574,6 +622,7 @@ NFR-05); контракт DTO задачи не меняется; изменен
 | DEC-014 (PROCESS_COMPLETED → «ЗАВЕРШЕНО») | §5.5 | ADR-009 | **T-23 (rev3)** |
 | DEC-015 (удаление `undefinedState`/`eventStateMapping`) | §8.2, §3.2 | ADR-009 | **T-23 (rev3)** |
 | DEC-016 (авто-прогресс демо: userTask → serviceTask + `taskStatus`) | §3.1.1, §5.7 | **ADR-010** | **T-24 (rev3)** |
+| **DEC-019 (PROCESS_COMPLETED → всегда «ЗАВЕРШЕНО», без фолбэка `! <key>`)** | §5.5, §5.6, §5.7 | **ADR-009 (ревизия 4)** | **T-22/T-23 (rev4)**, IT `TaskEventConsumerIT` |
 
 ## 13. ADR
 

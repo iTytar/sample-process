@@ -2,9 +2,9 @@
   "taskId": "TASK-008",
   "step": "01-architecture",
   "round": "01",
-  "revision": 3,
+  "revision": 4,
   "cycle_reason": "DELIVERY_REWORK",
-  "basis": "DEC-012..DEC-016",
+  "basis": "DEC-012..DEC-019 (предпосылки — DEC-001..DEC-011)",
   "role": "architect",
   "status": "DONE",
   "verdict": "READY_FOR_DEVELOPMENT",
@@ -24,5 +24,5 @@
     "01-architecture/questions-to-manager.md"
   ],
   "openQuestions": [],
-  "notes": "Ревизия 3 финализирована (DEC-012..DEC-016): источник состояния задачи — data.taskStatus события (processVariable taskStatus); если taskStatus пуст — fallback «! <taskDefinitionKey>»; если пусты И taskStatus И taskDefinitionKey (PROCESS_COMPLETED) — состояние «ЗАВЕРШЕНО» (DEC-014). Постоянное «НЕ ОПРЕДЕЛЕНО» снято; устаревшие process-model.task.undefined-state и event-state-mapping удалены полностью (DEC-015, ADR-005 superseded). В sample-process.bpmn задан processVariable taskStatus и демо-процесс переведён на авто-прогресс (setTaskStatus scriptTask + sampleTask serviceTask + SampleAutoCompleteDelegate, DEC-016/ADR-010): события STARTED → COMPLETED → PROCESS_COMPLETED, статус обновляется по taskStatus/fallback. design.md §3.1/§3.1.1/§5.2/§5.5/§8.2/§11/§12/§13/§14/§15 обновлены; ADR-009 (DEC-013/014/015) + ADR-010 (DEC-016); задачи T-21..T-24 обновлены. Вопросы Q-ARCH-04 (DEC-013/014), Q-ARCH-05 (DEC-015), Q-TEST-02 (DEC-016) закрыты; открытых Q-ARCH-* нет. Вердикт READY_FOR_DEVELOPMENT."
+  "notes": "Ревизия 4 (DEC-019): терминальное поведение пересмотрено — при получении события PROCESS_COMPLETED состояние задачи ВСЕГДА «ЗАВЕРШЕНО» (безусловно по типу события, независимо от data.taskStatus и без фолбэка «! <taskDefinitionKey>»); этим DEC-019 суперседирует DEC-014 в части терминального события. Промежуточные события (STARTED/COMPLETED/TASK_*) — источник остаётся data.taskStatus, при пустом «! <taskDefinitionKey>» (DEC-012/DEC-013 сохраняются). Затронуты: stateTextFor принимает eventType (ветка PROCESS_COMPLETED) и applyProcessEvent (ветка по eventType == PROCESS_COMPLETED). Финальное состояние демо = «ЗАВЕРШЕНО» (было «На согласовании» в ревизии 3). Основание ревизии 4 — DEC-012..DEC-019 (DEC-001..DEC-011 — предпосылки ревизий 1/2). design.md §3.1/§3.2/§5.5/§5.6/§5.7 обновлены; ADR-009 (ревизия 4) + T-23 уточнена/добавлена T-25; IT на финал «ЗАВЕРШЕНО» обновлены. Открытых Q-ARCH-* нет."
 }

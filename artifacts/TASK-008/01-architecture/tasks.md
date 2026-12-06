@@ -284,36 +284,40 @@
 
 ---
 
-# Ревизия 3 (DEC-012..DEC-015, ADR-009): состояние задачи из `data.taskStatus` + fallback `! <key>` + «ЗАВЕРШЕНО», снятие «НЕ ОПРЕДЕЛЕНО», задание `taskStatus` в BPMN, удаление устаревшей конфигурации
+# Ревизия 4 (DEC-012..DEC-015 + DEC-019, ADR-009): состояние задачи из `data.taskStatus` + fallback `! <key>` + «ЗАВЕРШЕНО» (терминальное — безусловно по DEC-019), снятие «НЕ ОПРЕДЕЛЕНО», задание `taskStatus` в BPMN, удаление устаревшей конфигурации
 
 > Основание: DEC-012 (замечание пользователя при live-проверке после DEC-011: «состояние
 > остаётся НЕ ОПРЕДЕЛЕНО») + **DEC-013/014/015** (финал ревизии 3, закрыты Q-ARCH-04/05)
 > + **DEC-016 (Q-TEST-02)** — авто-прогресс демо-процесса (userTask → serviceTask,
 > `taskStatus` в `setTaskStatus`; ADR-010)
+> + **DEC-019 (ревизия 4)** — терминальное поведение: `PROCESS_COMPLETED` → «ЗАВЕРШЕНО»
+> **безусловно по типу события** (не по пустоте `taskStatus`/`taskDefinitionKey`, как в DEC-014)
 > + AC-09 (переопределён).
 > Область: **process-engine** (публикация `taskStatus` + авто-прогресс демо:
 > `sample-process.bpmn` userTask→serviceTask + `setTaskStatus` — DEC-013/016) + **process-model**
 > (состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО», снятие `undefinedState`, удаление
-> `eventStateMapping` — DEC-014/015).
+> `eventStateMapping` — DEC-014/015; **терминальное «ЗАВЕРШЕНО» безусловно — DEC-019**).
 > process-gateway/process-ui — без изменений (по существу). Ссылка: design.md §2, §3.1–§3.3,
 > §4.2, §5.5–§5.7, §8.2, §9.1; ADR-009.
 >
 > Задачи ревизии 1 — T-01..T-12, ревизии 2 — T-13..T-20 (реализованы и согласованы).
-> Ревизия 3 (финал) добавляет T-21..T-24; **прошлые задачи не переписываются** (принятые
-> решения сохраняются). T-13..T-20 затрагиваются только **точечно** (уточнение маппинга/
-> `undefinedState` в рамках T-21..T-23) — это изменение решения, а не переписывание задачи.
+> **Ревизия 4 (DEC-019)** — пересмотр терминального поведения: добавляет T-25; **T-23
+> уточняется точечно** (сигнатура `stateTextFor(eventType, …)`, ветка `PROCESS_COMPLETED`
+> безусловна) — это изменение решения, не переписывание задачи; T-22/T-24 — при необходимости
+> (сигнатура/ожидания IT). Прошлые задачи не переписываются.
 
-## Сводка (ревизия 3 — финал)
+## Сводка (ревизия 4 — финал)
 
 | ID | Модуль | Работа | Зависит от |
 |---|---|---|---|
 | T-21 | process-engine | `TaskEventPayload` + поле `taskStatus`; заполнить в node-/task-слушателях и `ProcessCompletionListener` из processVariable `taskStatus` (DEC-012) | — |
 | T-22 | process-engine | unit-тесты: `TaskEventPayload` содержит `taskStatus` (непустой при заданной переменной, `null` при отсутствии); обновить существующие `CloudEventTest`/`KafkaTaskEventPublisherTest`/слушатели (сигнатура record) | T-21 |
-| T-23 | process-model | `event/TaskEventPayload` + `taskStatus`; `TaskEventService.applyProcessEvent` — состояние из `taskStatus`, иначе `! <taskDefinitionKey>`, при пустых обоих → **«ЗАВЕРШЕНО»** (DEC-014); `TaskService.associateProcess` — убрать append «НЕ ОПРЕДЕЛЕНО»; `TaskProperties` — **удалить** `undefinedState` и `eventStateMapping` (DEC-015); `TaskEventConsumer` — читать/передавать `taskStatus`+`taskDefinitionKey`, DEBUG-лог с `taskStatus`; unit-тесты | — |
+| T-23 | process-model | `event/TaskEventPayload` + `taskStatus`; `TaskEventService.applyProcessEvent` — состояние из `taskStatus`, иначе `! <taskDefinitionKey>`, **на `PROCESS_COMPLETED` — «ЗАВЕРШЕНО» безусловно по `eventType` (DEC-019)**; `TaskService.associateProcess` — убрать append «НЕ ОПРЕДЕЛЕНО»; `TaskProperties` — **удалить** `undefinedState` и `eventStateMapping` (DEC-015); `TaskEventConsumer` — читать/передавать `taskStatus`+`taskDefinitionKey`+`eventType`, DEBUG-лог с `taskStatus`; unit-тесты | — |
 | T-24 | process-engine | **`sample-process.bpmn`**: **заменить ручной `userTask` `sampleTask` на автоматически завершающийся `serviceTask`** (DEC-016); задать processVariable `taskStatus` (`scriptTask` `setTaskStatus`, напр. **«На согласовании»**) **до** публикующего `serviceTask` (DEC-013); **+** новый no-op-делегат `SampleAutoCompleteDelegate`; обновить/добавить IT движка — `data.taskStatus` непуст, цепочка `STARTED → COMPLETED → PROCESS_COMPLETED` | T-21 |
-| (IT) | все | контракт IT для тестировщика (`*IT.java`): `data.taskStatus`, состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО», отсутствие «НЕ ОПРЕДЕЛЕНО» | T-21..T-24 |
+| T-25 | process-model | **Ревизия 4 (DEC-019):** уточнение `stateTextFor`/`applyProcessEvent` — `stateTextFor` **принимает `eventType`** первым аргументом; **ветка `eventType == PROCESS_COMPLETED` → «ЗАВЕРШЕНО» безусловно** (не по пустоте `taskStatus`/`taskDefinitionKey`); фолбэк `! <key>` и `taskStatus` — только для не-терминальных; IT «финал всегда «ЗАВЕРШЕНО»» — обновить | T-23 |
+| (IT) | все | контракт IT для тестировщика (`*IT.java`): `data.taskStatus`, состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО», **финал `PROCESS_COMPLETED` → всегда «ЗАВЕРШЕНО»** (DEC-019), отсутствие «НЕ ОПРЕДЕЛЕНО» | T-21..T-25 |
 
-## Детализация (ревизия 3 — финал)
+## Детализация (ревизия 4 — финал)
 
 ### T-21 — публикация `taskStatus` в событии (process-engine), ADR-009
 - `event/TaskEventPayload` — добавить **последним** компонент `String taskStatus` (nullable):
@@ -334,33 +338,49 @@
   переменной `taskStatus` → `payload.taskStatus()` == значение; при отсутствии — `null`.
 - `ProcessCompletionListenerTest`: `payload.taskStatus()` == `execution.getVariable("taskStatus")`.
 
-### T-23 — состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО» (process-model), ADR-009
+### T-23 — состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО» (process-model), ADR-009 / **DEC-019**
 - `event/TaskEventPayload` — **+** `String taskStatus` (nullable, зеркало движка).
-- `service/TaskEventService.applyProcessEvent(UUID taskId, String eventType, String eventId,
-  String processInstanceId, String taskStatus, String taskDefinitionKey)`:
-  - `stateText = (taskStatus не пуст) ? taskStatus : (taskDefinitionKey не пуст)
-    ? "! " + taskDefinitionKey : "ЗАВЕРШЕНО"` (**DEC-014** для `taskStatus` и
-    `taskDefinitionKey` одновременно пустых — process-уровневое `PROCESS_COMPLETED`);
+- `service/TaskEventService` — **`stateTextFor(String eventType, String taskStatus,
+  String taskDefinitionKey)`** (сигнатура расширена первым аргументом `eventType`):
+  - **ветка по типу события (ревизия 4, DEC-019):**
+    `stateText = (eventType == PROCESS_COMPLETED) ? "ЗАВЕРШЕНО"   // БЕЗУСЛОВНО, независимо от
+                                                taskStatus/taskDefinitionKey (DEC-019)
+       : (taskStatus не пуст)          ? taskStatus                 // DEC-012 (не-терминальные)
+       : (taskDefinitionKey не пуст)   ? "! " + taskDefinitionKey   // DEC-012 fallback
+       :                                "ЗАВЕРШЕНО"`;               // DEC-014 защитный рубеж
+  - **`PROCESS_COMPLETED` → «ЗАВЕРШЕНО» безусловно** (DEC-019): фолбэк `! <key>` и `taskStatus`
+    на терминальном событии **не применяются** (в отличие от ревизии 3/DEC-014, где условие
+    зависело от пустоты `taskStatus`/`taskDefinitionKey`);
   - **удаляется** `stateTextFor`-ветка с `undefinedState`; `eventStateMapping` **удалён**
     (DEC-015, не первичный источник);
-  - DEBUG-лог применения — добавить `taskStatus`/`taskDefinitionKey` и итоговое состояние.
+  - `applyProcessEvent(UUID taskId, String eventType, String eventId, String processInstanceId,
+    String taskStatus, String taskDefinitionKey)` — вызывать `stateTextFor(eventType, …)`;
+    DEBUG-лог применения — добавить `eventType`/`taskStatus`/`taskDefinitionKey` и итоговое
+    состояние.
 - `service/TaskService.associateProcess` — **убрать** установку `stateText = undefinedState`
   и `stateRepository.save(...)` (append «НЕ ОПРЕДЕЛЕНО»); остаются установка
   `processInstanceId`/`processKey` + guard 409 (AC-08); возврат `toDto(isLaunchable(...))`.
-- `kafka/TaskEventConsumer` — читать `data.taskStatus`/`data.taskDefinitionKey`, передать в
-  `applyProcessEvent`; DEBUG приёма + `taskStatus`/`taskDefinitionKey`.
+- `kafka/TaskEventConsumer` — читать `data.taskStatus`/`data.taskDefinitionKey`/`data.eventType`,
+  передать в `applyProcessEvent`; DEBUG приёма + `taskStatus`/`taskDefinitionKey`/`eventType`.
 - `TaskProperties` — **удалить** `task.undefinedState` **и** `task.eventStateMapping` (DEC-015);
   обновить `application.yml` §8.2 (ключи удалены).
-- Критерии готовности: §5.5 маппинг (состояние из `taskStatus`, fallback `! <key>`,
-  `PROCESS_COMPLETED` → «ЗАВЕРШЕНО»); **нет** «НЕ ОПРЕДЕЛЕНО» как значения; нет ключей
-  `undefinedState`/`eventStateMapping` в конфигурации; `launchable`/корреляция/дедупликация
-  без изменений; AC-08/AC-10 не регрессируют.
-- Тесты (unit): `TaskEventServiceTest` — `taskStatus` непустой → состояние = `taskStatus`;
-  `taskStatus` пуст + `taskDefinitionKey` → `! <key>`; `taskStatus` и `taskDefinitionKey`
-  пусты (`PROCESS_COMPLETED`) → **«ЗАВЕРШЕНО»**; **нет** `undefinedState`
-  (тест `completedAndTaskCompletedMapToUndefinedState` переформулировать/заменить);
-  `TaskServiceTest.associateProcess` — **не** создаёт запись «НЕ ОПРЕДЕЛЕНО» (история без
-  лишней записи); `TaskPropertiesTest` — нет `undefinedState` и `eventStateMapping`.
+- Критерии готовности: §5.5 маппинг (**`PROCESS_COMPLETED` → всегда «ЗАВЕРШЕНО»** по типу
+  события, DEC-019; не-терминальные из `taskStatus`, fallback `! <key>`); **нет** «НЕ ОПРЕДЕЛЕНО»
+  как значения; нет ключей `undefinedState`/`eventStateMapping` в конфигурации;
+  `launchable`/корреляция/дедупликация без изменений; AC-08/AC-10 не регрессируют.
+- Тесты (unit): `TaskEventServiceTest`:
+  - **`PROCESS_COMPLETED` (+непустой `taskStatus` «На согласовании») → «ЗАВЕРШЕНО»** (DEC-019 —
+    терминальное безусловно, `taskStatus` игнорируется);
+  - **`PROCESS_COMPLETED` (+пустые `taskStatus`/`taskDefinitionKey`) → «ЗАВЕРШЕНО»** (регресс
+    DEC-014);
+  - `STARTED`/`COMPLETED`/`TASK_*` + непустой `taskStatus` → `taskStatus`; пустой `taskStatus` +
+    `taskDefinitionKey` → `! <key>`; пустые оба → `«ЗАВЕРШЕНО»` (защитный рубеж недостижим);
+  - **нет** `undefinedState` (тест `completedAndTaskCompletedMapToUndefinedState`
+    переформулировать/заменить);
+  - `TaskServiceTest.associateProcess` — **не** создаёт запись «НЕ ОПРЕДЕЛЕНО» (история без
+    лишней записи); `TaskPropertiesTest` — нет `undefinedState` и `eventStateMapping`.
+- **Примечание (ревизия 4):** финальное состояние демо = **«ЗАВЕРШЕНО»** (было «На согласовании»
+  в ревизии 3); «На согласовании» остаётся на `STARTED`/`COMPLETED`.
 
 ### T-24 — авто-прогресс демо + задание `taskStatus` в `sample-process.bpmn` (process-engine), ADR-009 / DEC-013 / **DEC-016**
 - `bpmn/sample-process.bpmn`:
@@ -385,25 +405,43 @@
 - Тесты (unit, разработчик): `SampleAutoCompleteDelegateTest` — делегат завершает узел;
   (при желании) юнит на порядок `setTaskStatus`-скрипта без побочных эффектов. Интеграция
   BPMN-переменной и порядок событий — в IT движка (см. ниже).
-- **Примечание:** `taskStatus` сохраняется до конца процесса → финальное состояние демо =
-  «На согласовании»; «ЗАВЕРШЕНО» (DEC-014) — предохранитель для пустых `taskStatus`.
+- **Примечание:** `taskStatus` задан в демо и сохраняется до конца процесса; по **DEC-019
+  (ревизия 4)** финальное состояние демо = **«ЗАВЕРШЕНО»** (на `PROCESS_COMPLETED` `taskStatus`
+  игнорируется); «На согласовании» остаётся на `STARTED`/`COMPLETED`. В ревизии 3 (DEC-014)
+  финальное состояние было «На согласовании» — пересмотрено DEC-019.
   **Важно:** `TASK_CREATED`/`TASK_COMPLETED` в демо **не публикуются** — это ожидаемо
   (serviceTask не создаёт ресурс Camunda-задачи), цепочка покрывается node-уровнем (FR-04).
 
-## Ожидаемые интеграционные тесты (ревизия 3, зона тестировщика — `*IT.java`)
+### T-25 — терминальное поведение «ЗАВЕРШЕНО» безусловно (process-model, ревизия 4, **DEC-019**)
+- Уточнение `TaskEventService` поверх T-23: **`stateTextFor(String eventType, String taskStatus,
+  String taskDefinitionKey)`** — ветка `eventType == PROCESS_COMPLETED` → **«ЗАВЕРШЕНО» безусловно**
+  (не зависит от пустоты `taskStatus`/`taskDefinitionKey`; фолбэк `! <key>` и `taskStatus` на
+  терминальном событии **не применяются**). Для не-терминальных — `taskStatus`/`! <key>`/`«ЗАВЕРШЕНО»`
+  (DEC-013/DEC-012/DEC-014 как защитный рубеж).
+- `applyProcessEvent` — принимать/передавать `eventType` в `stateTextFor`; ветка по типу события.
+- Критерии готовности: `PROCESS_COMPLETED` → всегда «ЗАВЕРШЕНО» (в т.ч. при непустом
+  `taskStatus`); промежуточные — по `taskStatus`/fallback (без изменений от ревизии 3).
+- Тесты (unit): `TaskEventServiceTest` — `PROCESS_COMPLETED` + непустой `taskStatus` «На
+  согласовании» → **«ЗАВЕРШЕНО»** (новое поведение DEC-019); `PROCESS_COMPLETED` + пустые
+  оба → «ЗАВЕРШЕНО» (регресс DEC-014); промежуточные не-терминальные — как T-23.
+
+## Ожидаемые интеграционные тесты (ревизия 4, зона тестировщика — `*IT.java`)
 
 - **process-engine IT** (обновление): демо-процесс публикует ровно **3 события** —
   `STARTED → COMPLETED → PROCESS_COMPLETED` (DEC-016; **не** 5, `TASK_*` отсутствуют); в
   `data` каждого события присутствует `taskStatus`; при заданной processVariable `taskStatus`
   (демо `sample-process.bpmn`, DEC-013) — непустое «На согласовании»; при отсутствии — `null`;
   `sampleTask` доходит до `PROCESS_COMPLETED` без ручного завершения.
-- **process-model IT (AC-09 — переопределён DEC-012/014):**
+- **process-model IT (AC-09 — переопределён DEC-012/014; ревизия 4 — DEC-019):**
   - событие с непустым `data.taskStatus` → состояние = `taskStatus` («смысловой» статус вместо
     «НЕ ОПРЕДЕЛЕНО»/имени `eventType`);
   - событие с пустым `taskStatus` + `taskDefinitionKey` → состояние `! <key>`;
-  - `PROCESS_COMPLETED` с пустыми `taskStatus` **и** `taskDefinitionKey` → состояние
-    **«ЗАВЕРШЕНО»** (DEC-014; **не** «НЕ ОПРЕДЕЛЕНО», **не** `! null`);
+  - **`PROCESS_COMPLETED` → всегда «ЗАВЕРШЕНО»** (DEC-019): и при непустом `taskStatus`
+    (демо «На согласовании» → финал «ЗАВЕРШЕНО»), и при пустых `taskStatus`**и**`taskDefinitionKey`;
+    **не** «НЕ ОПРЕДЕЛЕНО», **не** «На согласовании», **не** `! null`;
   - `POST /api/v1/tasks/{id}/process` → **не** порождает запись «НЕ ОПРЕДЕЛЕНО» (AC-08/AC-09);
+  - конечное состояние демо после `PROCESS_COMPLETED` = **«ЗАВЕРШЕНО»** (ревизия 4, DEC-019);
+    промежуточные события — «На согласовании»;
   - существующие AC-04 (end-to-end `@EmbeddedKafka` — демо доходит до `PROCESS_COMPLETED`,
     DEC-016), AC-08 (409), AC-10 — перепроверить без регресса.
 - **process-engine listener IT / process-model consumer IT** — контракт `data` с `taskStatus`
