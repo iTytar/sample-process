@@ -118,3 +118,10 @@
 - Новые IT: TaskProcessLinkIT (8: POST /tasks/{id}/process→200, повторный→409, 404, 400, launchable=false при pid, nullable-поля AC-10), TaskEventConsumerIT (3→5: резервная корреляция при businessKey null; резервная запись инстанса).
 - Команды: `./mvnw -B verify` — BUILD SUCCESS (ui SUCCESS, gateway unit 1+IT 2, model unit 75+IT 51, engine unit 51+IT 15).
 - AC-01..07 без регресса. Новых blocker/major нет. Q-TEST-01 перенесён (не блокирует). Окружение чистое.
+
+## 2026-12-06T09:00:00Z — DEV_OPS (round-04, DEC-011)
+- Роль: devops. Статус: DONE, вердикт: READY.
+- docker-compose.yml: сервис process-model — добавлен env KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092} + depends_on kafka: service_healthy (по аналогии с process-engine). Остальное не изменено.
+- Проверки: yaml.safe_load OK, docker compose config --quiet OK (набор сервисов тот же). Root-причина: дефолт application.yml localhost:9092 внутри контейнера.
+- Причина обращения: process-model не подключался к Kafka в compose → статус в live-стенде не обновлялся (сообщение пользователя при запуске). Закрыто.
+- Bash-ошибка «(» — команда пользователя в оболочке (неэкранированные скобки), не дефект стека.

@@ -7,6 +7,14 @@
 #
 # Запуск:   docker compose up -d
 # Останов:  docker compose down
+#
+# Порядок запуска (DEC-011): сначала собираются образы сервисов в модулях через Jib
+#   ./mvnw -pl process-model jib:dockerBuild
+#   ./mvnw -pl process-engine jib:dockerBuild
+#   ./mvnw -pl process-gateway jib:dockerBuild
+# затем `docker compose up -d`. Сервисы kafka -> process-model/-engine зависят от готовности
+# брокера (condition: service_healthy), process-gateway — от готовности model/engine.
+# process-model (kafka-consumer) стартует только после того, как брокер поднялся (DEC-011).
 
 name: process-stack
 
@@ -54,20 +62,28 @@ services:
       - process-net
 
   # ------------------------------------------------------------------
-  # process-model: порт 8081, JPA + файловый H2.
+  # process-model: порт 8081, JPA + файловый H2, Kafka-потребитель событий движка (DEC-003/FR-04).
   # Образ собирается в модуле через Jib (net.tyt.process/process-model:<version>).
   # Рабочий каталог /app => дефолтный путь ./data/h2/tasks = /app/data/h2/tasks (DEC-004).
+  # DEC-011: process-model обязан подключаться к Kafka (consumer task-events). Внутри контейнера
+  # дефолт application.yml (localhost:9092) укажет на сам контейнер -> брокер недоступен, события
+  # движка не потребляются. Задаём внутренний адрес брокера и ждём его готовности (как process-engine).
   # ------------------------------------------------------------------
   process-model:
     image: ${PROJECT_GROUP:-net.tyt.process}/process-model:${PROJECT_VERSION:-0.0.1-SNAPSHOT}
     container_name: process-model
     ports:
       - "${MODEL_PORT:-8081}:8081"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}   # внутренний адрес брокера (FR-04, DEC-011)
     # DEF-001 (DEC-009): H2 с URL jdbc:h2:file:./data/h2/tasks создаёт файл ./data/h2/tasks.mv.db
     # (суффикс .mv.db) — в РОДИТЕЛЬСКОМ каталоге, а не в подкаталоге tasks/. Монтируем родителя
     # ./.data/h2:/app/data/h2, чтобы tasks.mv.db попадал в .data/ (FR-05, DEC-001) и переживал down/up.
     volumes:
       - ./.data/h2:/app/data/h2    # файловая H2, родительский каталог (DEC-009)
+    depends_on:
+      kafka:
+        condition: service_healthy                # consumer стартует после готовности брокера (DEC-011)
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health >/dev/null 2>&1 || exit 1"]
       interval: 15s

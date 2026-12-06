@@ -1,0 +1,26 @@
+{
+  "task_id": "TASK-008",
+  "step": "DEV_OPS",
+  "round": 1,
+  "role": "devops",
+  "status": "DONE",
+  "verdict": "READY",
+  "validation": "yaml_ok_compose_config_ok",
+  "changes": {
+    "docker_compose": "process-model: добавлен env KAFKA_BOOTSTRAP_SERVERS=kafka:29092 и depends_on kafka (service_healthy) — устранение DEC-011; шапка docker-compose.yml дополнена порядком запуска (jib:dockerBuild затем docker compose up -d). Остальные настройки модели/сервисов без изменений."
+  },
+  "files": [
+    "docker-compose.yml",
+    "artifacts/TASK-008/00-devops/round-01/infra-report.md",
+    "artifacts/TASK-008/00-devops/round-01/env-config.md",
+    "artifacts/TASK-008/00-devops/round-01/runbook.md",
+    "artifacts/TASK-008/00-devops/round-01/changes.md",
+    "artifacts/TASK-008/00-devops/round-01/questions-to-manager.md",
+    "artifacts/TASK-008/00-devops/round-01/step.json"
+  ],
+  "commit": "not_run_in_subagent",
+  "blocked": [
+    "Запуск стенда docker compose up -d и сборка образов ./mvnw -pl <mod> jib:dockerBuild не выполнялись (окружение — только docker compose config). Живой стенд поднимает пользователь по runbook.md."
+  ],
+  "note": "DEC-011 устранён на инфраструктурном уровне: process-model получает KAFKA_BOOTSTRAP_SERVERS=kafka:29092 и waits kafka (service_healthy), как process-engine. YAML валиден (yaml.safe_load, docker compose config). Зоны записи соблюдены: изменён только корневой docker-compose.yml, src/**/pom.xml/application.yml/*IT.java/architecture/03-testing не затронуты. Вердикт READY."
+}
