@@ -59,7 +59,8 @@ public class TaskEventPublishingTaskListener implements TaskListener {
                 delegateTask.getTaskDefinitionKey(),
                 event,
                 Instant.now(),
-                (String) delegateTask.getVariable("taskId"));
+                (String) delegateTask.getVariable("taskId"),
+                (String) delegateTask.getVariable("taskStatus"));
         publisher.publish(event, payload);
     }
 }

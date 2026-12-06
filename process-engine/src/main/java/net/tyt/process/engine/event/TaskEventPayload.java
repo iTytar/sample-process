@@ -36,6 +36,11 @@ import java.time.Instant;
  * @param businessKey       бизнес-ключ процесса == id доменной задачи (processVariable
  *                          {@code taskId}, ADR-001/002, TASK-008); {@code null} для
  *                          процессов, запущенных без задачи
+ * @param taskStatus        processVariable {@code taskStatus} — <b>источник состояния
+ *                          задачи</b> (ADR-009, TASK-008 ревизия 3, DEC-012); исходное
+ *                          значение задаёт сам процесс; {@code null}, если переменная
+ *                          не установлена (тогда потребитель применяет fallback
+ *                          {@code "! " + taskDefinitionKey} / «ЗАВЕРШЕНО»)
  */
 public record TaskEventPayload(
         String processInstanceId,
@@ -43,5 +48,6 @@ public record TaskEventPayload(
         String taskDefinitionKey,
         TaskEvent eventType,
         Instant timestamp,
-        String businessKey) {
+        String businessKey,
+        String taskStatus) {
 }

@@ -41,11 +41,12 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>ошибка парсинга JSON и ошибка записи БД → <b>не ack</b> (передоставка).</li>
  * </ul>
  *
- * <p><b>Debug-логирование (ADR-008, §9.1):</b> DEBUG при приёме сырого сообщения
- * (topic/partition/offset, {@code eventType}/{@code businessKey}/
- * {@code processInstanceId}, {@code cloudEvent.id}/{@code type}) и по итогу
+ * <p><b>Debug-логирование (ADR-008, §9.1; дополнено ревизией 3, DEC-012):</b>
+ * DEBUG при приёме сырого сообщения (topic/partition/offset, {@code eventType}/
+ * {@code businessKey}/{@code processInstanceId}/{@code taskStatus}/
+ * {@code taskDefinitionKey}, {@code cloudEvent.id}/{@code type}) и по итогу
  * корреляции (какая ветка сработала / причина пропуска). По умолчанию DEBUG
- * выключен (наследует INFO); поля — идентификаторы, без PII (NFR-04).
+ * выключен (наследует INFO); поля — идентификаторы/статусы, без PII (NFR-04).
  */
 @Service
 public class TaskEventConsumer {
@@ -84,11 +85,17 @@ public class TaskEventConsumer {
         String businessKey = (event.data() == null) ? null : event.data().businessKey();
         String processInstanceId = (event.data() == null)
                 ? null : event.data().processInstanceId();
+        // ADR-009 (ревизия 3, DEC-012): taskStatus — источник состояния, taskDefinitionKey
+        // — fallback ("! <key>"). Читаем как nullable — толерантность к старому контракту.
+        String taskStatus = (event.data() == null) ? null : event.data().taskStatus();
+        String taskDefinitionKey = (event.data() == null)
+                ? null : event.data().taskDefinitionKey();
 
         log.debug("Событие распарсено: topic={}, partition={}, offset={}, eventType={}, "
-                        + "businessKey={}, processInstanceId={}, cloudEventId={}, cloudEventType={}",
+                        + "businessKey={}, processInstanceId={}, taskStatus={}, "
+                        + "taskDefinitionKey={}, cloudEventId={}, cloudEventType={}",
                 record.topic(), record.partition(), record.offset(), eventType, businessKey,
-                processInstanceId, eventId, event.type());
+                processInstanceId, taskStatus, taskDefinitionKey, eventId, event.type());
 
         if (eventType == null || eventType.isBlank()) {
             log.warn("Пропуск события без eventType: id={}, businessKey={}", eventId, businessKey);
@@ -108,7 +115,7 @@ public class TaskEventConsumer {
         try {
             net.tyt.process.model.dto.TaskState state =
                     taskEventService.applyProcessEvent(taskId, eventType, eventId,
-                            processInstanceId);
+                            processInstanceId, taskStatus, taskDefinitionKey);
             log.info("Применено событие движка: taskId={}, eventType={}, eventId={}, seq={}",
                     taskId, eventType, eventId, state.seq());
         } catch (TaskNotFoundException e) {

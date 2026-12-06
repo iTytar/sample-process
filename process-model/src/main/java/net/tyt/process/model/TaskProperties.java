@@ -1,8 +1,5 @@
 package net.tyt.process.model;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -10,9 +7,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <p>Примеры: {@code process-model.task.initial-state} (переопределяется
  * переменной окружения {@code PROCESS_MODEL_TASK_INITIAL_STATE}),
- * {@code process-model.task.event-state-mapping} (ADR-005, TASK-008),
- * {@code process-model.task.undefined-state} (ADR-007, ревизия 2),
  * {@code process-model.kafka.topic} (ADR-004, TASK-008).
+ *
+ * <p><b>Ревизия 3 (DEC-015, ADR-009):</b> устаревшие ключи
+ * {@code process-model.task.event-state-mapping} (ADR-005, суперседирован)
+ * и {@code process-model.task.undefined-state} (ADR-007, значение «НЕ ОПРЕДЕЛЕНО»
+ * снято) <b>удалены</b>. Источник состояния задачи — {@code data.taskStatus}
+ * (DEC-012), fallback {@code "! " + taskDefinitionKey}, {@code PROCESS_COMPLETED}
+ * с пустыми значениями → «ЗАВЕРШЕНО» (DEC-014).
  */
 @ConfigurationProperties(prefix = "process-model")
 public class TaskProperties {
@@ -37,47 +39,12 @@ public class TaskProperties {
          */
         private String initialState = "СОЗДАНА";
 
-        /**
-         * Маппинг «событие движка → состояние задачи» (ADR-005, TASK-008).
-         * Ключ — {@code data.eventType}; значение — текст состояния. По умолчанию
-         * (пустая мапа) состояние = само имя {@code eventType} (DEC-001).
-         */
-        private Map<String, String> eventStateMapping = new LinkedHashMap<>();
-
-        /**
-         * Переходное состояние «НЕ ОПРЕДЕЛЕНО» (ADR-007, ревизия 2, DEC-010,
-         * AC-09): записывается после нажатия «Старт» (синхронно,
-         * {@code associateProcess}) и между событием окончания текущего шага
-         * ({@code COMPLETED}/{@code TASK_COMPLETED}) и началом следующего.
-         * Приложение хранит состояния как открытые строки (DEC-005) — переходное
-         * состояние не является отдельным enum, это значение {@code state}.
-         */
-        private String undefinedState = "НЕ ОПРЕДЕЛЕНО";
-
         public String getInitialState() {
             return initialState;
         }
 
         public void setInitialState(String initialState) {
             this.initialState = initialState;
-        }
-
-        public Map<String, String> getEventStateMapping() {
-            return eventStateMapping;
-        }
-
-        public void setEventStateMapping(Map<String, String> eventStateMapping) {
-            this.eventStateMapping = (eventStateMapping == null)
-                    ? new LinkedHashMap<>()
-                    : eventStateMapping;
-        }
-
-        public String getUndefinedState() {
-            return undefinedState;
-        }
-
-        public void setUndefinedState(String undefinedState) {
-            this.undefinedState = undefinedState;
         }
     }
 

@@ -44,8 +44,17 @@ import tools.jackson.databind.ObjectMapper;
  *       {@code STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED →
  *       PROCESS_COMPLETED} финальное состояние — из события
  *       {@code PROCESS_COMPLETED} (маппинг по умолчанию: state = eventType);</li>
+ *   <li><b>ревизия 2 (DEC-010/ADR-007/AC-09):</b> {@code COMPLETED}/
+ *       {@code TASK_COMPLETED} → переходное состояние <b>«НЕ ОПРЕДЕЛЕНО»</b>
+ *       (config {@code process-model.task.undefined-state}), а не имя
+ *       eventType; {@code STARTED}/{@code TASK_CREATED} → реальное состояние;
+ *       {@code PROCESS_COMPLETED} → финал;</li>
  *   <li>корреляция по {@code businessKey} (только задача с совпавшим id
- *       обновляется);</li>
+ *       обновляется) + <b>резервная ветка по {@code processInstanceId}</b>
+ *       (ADR-007 §5.3), когда {@code businessKey} не разрешил задачу;</li>
+ *   <li><b>резервная запись {@code processInstanceId}</b> на задачу, если он
+ *       ещё {@code null} (ADR-007 §5.5, AC-08); {@code processKey} при этом
+ *       остаётся {@code null} (в событии его нет);</li>
  *   <li>дедупликация по {@code sourceEventId} (повторная публикация события не
  *       создаёт дубль записи состояния);</li>
  *   <li>{@code sourceEventId} не выводится в DTO (NFR-05).</li>
@@ -87,11 +96,15 @@ class TaskEventConsumerIT {
     }
 
     /**
-     * AC-04 (основной сценарий): задача «СОЗДАНА»; применяются события процесса
+     * AC-04/AC-09 (основной сценарий, ревизия 2 — DEC-010/ADR-007): задача
+     * «СОЗДАНА»; применяются события процесса
      * (STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED → PROCESS_COMPLETED)
-     * с {@code businessKey} == id задачи. После {@code PROCESS_COMPLETED} текущее
-     * состояние — из этого события; история содержит 6 записей (СОЗДАНА + 5
-     * событий) в корректном порядке; {@code sourceEventId} не выводится в DTO.
+     * с {@code businessKey} == id задачи. По ревизии 2 {@code COMPLETED}/
+     * {@code TASK_COMPLETED} → переходное состояние <b>«НЕ ОПРЕДЕЛЕНО»</b>
+     * (AC-09, design §5.5); {@code STARTED}/{@code TASK_CREATED} → реальное
+     * состояние; после {@code PROCESS_COMPLETED} текущее состояние — из этого
+     * события. История содержит 6 записей (СОЗДАНА + 5 событий) в корректном
+     * порядке; {@code sourceEventId} не выводится в DTO.
      */
     @Test
     void consumerAppliesProcessEventsUpToCompletedState() throws Exception {
@@ -114,19 +127,27 @@ class TaskEventConsumerIT {
         // sourceEventId не выводится в DTO (NFR-05)
         assertThat(current.has("sourceEventId")).isFalse();
 
-        // История — корректный порядок и содержимое
+        // История — корректный порядок и содержимое (ревизия 2, AC-09)
         JsonNode history = getHistory(taskId);
         assertThat(history.size()).isEqualTo(6);
         assertHistoryState(history, 0, "СОЗДАНА");
         assertHistoryState(history, 1, "STARTED");
         assertHistoryState(history, 2, "TASK_CREATED");
-        assertHistoryState(history, 3, "TASK_COMPLETED");
-        assertHistoryState(history, 4, "COMPLETED");
+        // COMPLETED/TASK_COMPLETED → переходное «НЕ ОПРЕДЕЛЕНО» (AC-09, design §5.5)
+        assertHistoryState(history, 3, "НЕ ОПРЕДЕЛЕНО");
+        assertHistoryState(history, 4, "НЕ ОПРЕДЕЛЕНО");
         assertHistoryState(history, 5, "PROCESS_COMPLETED");
         // sourceEventId не выводится ни в одной записи истории (NFR-05)
         for (JsonNode record : history) {
             assertThat(record.has("sourceEventId")).isFalse();
         }
+
+        // Резервная запись processInstanceId (ADR-007 §5.5): задача не была
+        // привязана эндпоинтом, потребитель записал инстанс из события (AC-08).
+        JsonNode task = getTask(taskId);
+        assertThat(task.get("processInstanceId").asText()).isEqualTo(pi);
+        // processKey из события недоступен → null (ADR-007 §5.5)
+        assertThat(task.get("processKey").isNull()).isTrue();
     }
 
     /**
@@ -169,18 +190,69 @@ class TaskEventConsumerIT {
         assertThat(getState(otherId).get("state").asText()).isEqualTo("СОЗДАНА");
     }
 
+    /**
+     * ADR-007 §5.3 (ревизия 2, AC-04): <b>резервная корреляция по
+     * {@code processInstanceId}</b>. Событие приходит с {@code businessKey == null}
+     * (сценарий §5.6 п.2 — переменная {@code taskId} не попала в слушатель), но
+     * у задачи уже записан {@code processInstanceId} (обратная связь
+     * {@code POST /api/v1/tasks/{id}/process}, AC-08). Потребитель резолвит задачу
+     * по {@code processInstanceId} и применяет событие → статус меняется.
+     */
+    @Test
+    void consumerUsesReserveCorrelationByProcessInstanceIdWhenBusinessKeyMissing() throws Exception {
+        UUID taskId = createTask("Резервная корреляция", Urgency.MEDIUM);
+        String pi = UUID.randomUUID().toString();
+
+        // Обратная связь: привязка задачи к инстансу → «НЕ ОПРЕДЕЛЕНО» (AC-08/AC-09)
+        associateProcess(taskId, "sampleProcess", pi);
+        assertState(taskId, "НЕ ОПРЕДЕЛЕНО", 2L);
+
+        // Событие с businessKey == null, но корректным processInstanceId
+        publish("reserve-1", pi, null, "STARTED", true);
+
+        // Резервная ветка нашла задачу по processInstanceId → состояние обновилось
+        awaitState(taskId, "STARTED");
+        assertState(taskId, "STARTED", 3L);
+    }
+
+    /**
+     * ADR-007 §5.5 (ревизия 2, AC-08): <b>резервная запись {@code processInstanceId}</b>
+     * на задачу при первом событии, если синхронная обратная связь не дошла
+     * (задача ещё не привязана). {@code processKey} из события недоступен → остаётся
+     * {@code null}. После этого {@code launchable} у задачи — {@code false}
+     * ({@code processInstanceId != null}), повторный запуск заблокирован (AC-08).
+     */
+    @Test
+    void consumerWritesReserveProcessInstanceIdWhenTaskNotAssociated() throws Exception {
+        UUID taskId = createTask("Резервная запись инстанса", Urgency.LOW);
+        String pi = UUID.randomUUID().toString();
+
+        publish("reserve-write-1", pi, taskId, "STARTED", true);
+        awaitState(taskId, "STARTED");
+
+        JsonNode task = getTask(taskId);
+        assertThat(task.get("processInstanceId").asText()).isEqualTo(pi);
+        assertThat(task.get("processKey").isNull()).isTrue();
+        // резервно записанный инстанс → задача перестаёт быть запускаемой (AC-08)
+        assertThat(task.get("launchable").asBoolean()).isFalse();
+    }
+
     // ---------------------------------------------------------------
     // Хелперы
     // ---------------------------------------------------------------
 
-    /** Публикует structured-CloudEvents (зеркало контракта движка, ADR-004). */
+    /**
+     * Публикует structured-CloudEvents (зеркало контракта движка, ADR-004).
+     * {@code businessKey} == {@code null} — сценарий «переменная taskId не попала
+     * в слушатель» (ADR-007 §5.6 п.2) для проверки резервной ветки корреляции.
+     */
     private void publish(String eventId, String processInstanceId, UUID businessKey,
                          String eventType, boolean nodeLevel) throws Exception {
         String taskId = nodeLevel ? null : UUID.randomUUID().toString();
-        String taskDefinitionKey = nodeLevel ? "sampleTask" : "sampleTask";
+        String taskDefinitionKey = "sampleTask";
         TaskEventPayload data = new TaskEventPayload(
                 processInstanceId, taskId, taskDefinitionKey, eventType,
-                Instant.now(), businessKey.toString());
+                Instant.now(), businessKey == null ? null : businessKey.toString());
         CloudEvent event = new CloudEvent(
                 "1.0", eventId, "process-engine",
                 "net.tyt.process.task." + typeSuffix(eventType),
@@ -232,6 +304,36 @@ class TaskEventConsumerIT {
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
+    }
+
+    /** Читает задачу целиком (GET /api/v1/tasks/{id}) — поля процесса (AC-08/AC-10). */
+    private JsonNode getTask(UUID taskId) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create(base() + "/api/v1/tasks/" + taskId))
+                .GET().build();
+        HttpResponse<String> response = http.send(request,
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        assertThat(response.statusCode()).isEqualTo(200);
+        return objectMapper.readTree(response.body());
+    }
+
+    /**
+     * Обратная связь {@code POST /api/v1/tasks/{id}/process} (ADR-007 §4.3):
+     * привязывает задачу к инстансу процесса (AC-08) и переводит в «НЕ ОПРЕДЕЛЕНО»
+     * (AC-09). Ожидается 200.
+     */
+    private void associateProcess(UUID taskId, String processKey, String processInstanceId)
+            throws Exception {
+        String body = "{\"processKey\":\"" + processKey + "\",\"processInstanceId\":\""
+                + processInstanceId + "\"}";
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create(base() + "/api/v1/tasks/" + taskId + "/process"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> response = http.send(request,
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        assertThat(response.statusCode()).isEqualTo(200);
     }
 
     private void assertState(UUID taskId, String state, long seq) throws Exception {

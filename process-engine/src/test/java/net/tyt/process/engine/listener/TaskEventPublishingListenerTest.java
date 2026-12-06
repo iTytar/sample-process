@@ -34,6 +34,7 @@ class TaskEventPublishingListenerTest {
     private static final String PI_ID = "01a2b3c4-d5e6-4f78-9a1b-cdef01234567";
     private static final String TASK_KEY = "sampleTask";
     private static final String BUSINESS_KEY = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    private static final String TASK_STATUS = "На согласовании";
 
     @Mock
     private TaskEventPublisher publisher;
@@ -55,6 +56,8 @@ class TaskEventPublishingListenerTest {
         lenient().when(execution.getCurrentActivityId()).thenReturn(TASK_KEY);
         // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id задачи)
         lenient().when(execution.getVariable("taskId")).thenReturn(BUSINESS_KEY);
+        // TASK-008/ADR-009 (ревизия 3, DEC-012): taskStatus = processVariable "taskStatus"
+        lenient().when(execution.getVariable("taskStatus")).thenReturn(TASK_STATUS);
         return execution;
     }
 
@@ -78,6 +81,8 @@ class TaskEventPublishingListenerTest {
         assertThat(payload.timestamp()).isNotNull();
         // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
+        // ADR-009: источник состояния задачи — processVariable taskStatus
+        assertThat(payload.taskStatus()).isEqualTo(TASK_STATUS);
     }
 
     @Test
@@ -100,6 +105,7 @@ class TaskEventPublishingListenerTest {
         assertThat(payload.timestamp()).isNotNull();
         // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
+        assertThat(payload.taskStatus()).isEqualTo(TASK_STATUS);
     }
 
     @Test

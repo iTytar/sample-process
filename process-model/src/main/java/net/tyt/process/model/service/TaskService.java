@@ -193,8 +193,10 @@ public class TaskService {
      *
      * <p>В одной транзакции: проверка задачи + guard {@code processInstanceId==null}
      * (иначе 409 — защита от повторного запуска, AC-08) + установка
-     * {@code processInstanceId}/{@code processKey} + append записи состояния
-     * {@code undefinedState} («НЕ ОПРЕДЕЛЕНО», AC-09).
+     * {@code processInstanceId}/{@code processKey}. <b>Запись состояния не
+     * добавляется</b> (ревизия 3, DEC-012/DEC-015): состояние задачи до прихода
+     * первого события движка остаётся предыдущим («СОЗДАНА»); постоянное
+     * «НЕ ОПРЕДЕЛЕНО» снято.
      *
      * @param id   id задачи
      * @param link вход DTO ({@code processKey}, {@code processInstanceId})
@@ -211,13 +213,7 @@ public class TaskService {
         }
         task.setProcessInstanceId(link.processInstanceId());
         task.setProcessKey(link.processKey());
-        String undefinedState = taskProperties.getTask().getUndefinedState();
-        Long nextSeq = stateRepository.findFirstByTaskIdOrderBySeqDesc(id)
-                .map(net.tyt.process.model.domain.TaskState::getSeq)
-                .orElse(0L) + 1L;
-        stateRepository.save(new net.tyt.process.model.domain.TaskState(
-                task, undefinedState, clock.instant(), nextSeq));
-        return task.toDto(isLaunchable(undefinedState,
+        return task.toDto(isLaunchable(currentStateOf(task).getState(),
                 task.getProcessInstanceId()));
     }
 

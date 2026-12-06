@@ -30,8 +30,10 @@ process-model:
     topic: task-events      # ADR-004 (переопределяется env PROCESS_MODEL_KAFKA_TOPIC)
   task:
     initial-state: СОЗДАНА  # DEC-005 (переопределяется окружением, см. §10.3)
-    event-state-mapping: {}  # ADR-005: пустая мапа → state = имя eventType по умолчанию
-    undefined-state: НЕ ОПРЕДЕЛЕНО  # ADR-007: переходное состояние (AC-09; env PROCESS_MODEL_TASK_UNDEFINED_STATE)
+    # DEC-015 (ADR-009, ревизия 3): устаревшие event-state-mapping (ADR-005 — суперседирован
+    # ADR-009) и undefined-state («НЕ ОПРЕДЕЛЕНО», ADR-007 — значение снято) УДАЛЕНЫ.
+    # Источник состояния — data.taskStatus; fallback "! <taskDefinitionKey>";
+    # PROCESS_COMPLETED при пустых taskStatus и taskDefinitionKey → «ЗАВЕРШЕНО» (DEC-014).
 
 # ADR-008 (§8.2): debug-логирование приёма/обработки событий — по умолчанию DEBUG
 # выключен (наследует INFO); включается только для диагностики опозданий/пропусков

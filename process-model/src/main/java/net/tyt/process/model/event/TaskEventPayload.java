@@ -19,6 +19,10 @@ import java.time.Instant;
  * @param timestamp         момент публикации, ISO-8601 UTC (Z)
  * @param businessKey       бизнес-ключ процесса == id доменной задачи (ADR-002);
  *                          {@code null} для процессов, запущенных без задачи
+ * @param taskStatus        processVariable {@code taskStatus} — <b>источник состояния
+ *                          задачи</b> (ADR-009, ревизия 3, DEC-012); {@code null}/пусто,
+ *                          если переменная не задана (тогда — fallback {@code "! " +
+ *                          taskDefinitionKey} / «ЗАВЕРШЕНО»)
  */
 public record TaskEventPayload(
         String processInstanceId,
@@ -26,5 +30,19 @@ public record TaskEventPayload(
         String taskDefinitionKey,
         String eventType,
         Instant timestamp,
-        String businessKey) {
+        String businessKey,
+        String taskStatus) {
+
+    /**
+     * Обратно-совместимый конструктор без {@code taskStatus} (ревизия 3, DEC-015/
+     * ADR-009): исторические вызовы (в т.ч. интеграционные тесты, зона тестировщика)
+     * продолжают компилироваться; {@code taskStatus} = {@code null} → потребитель
+     * применит fallback. Для новых случаев используйте канонический 7-аргументный
+     * конструктор.
+     */
+    public TaskEventPayload(String processInstanceId, String taskId, String taskDefinitionKey,
+                            String eventType, Instant timestamp, String businessKey) {
+        this(processInstanceId, taskId, taskDefinitionKey, eventType, timestamp,
+                businessKey, null);
+    }
 }

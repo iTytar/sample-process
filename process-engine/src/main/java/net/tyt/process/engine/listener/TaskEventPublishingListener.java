@@ -51,13 +51,16 @@ public class TaskEventPublishingListener implements ExecutionListener {
         // на «выходе» уже снята — Q-DEV-02). Корреляция — pi+taskDefinitionKey.
         // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id доменной задачи);
         // для процессов, запущенных без задачи, — null.
+        // TASK-008/ADR-009 (ревизия 3, DEC-012): taskStatus = processVariable "taskStatus"
+        // — источник состояния задачи в process-model; если не задана → null (fallback).
         TaskEventPayload payload = new TaskEventPayload(
                 execution.getProcessInstanceId(),
                 null,
                 execution.getCurrentActivityId(),
                 event,
                 Instant.now(),
-                (String) execution.getVariable("taskId"));
+                (String) execution.getVariable("taskId"),
+                (String) execution.getVariable("taskStatus"));
         publisher.publish(event, payload);
     }
 }

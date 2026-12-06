@@ -10,19 +10,26 @@
       <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
     </extensionElements>
     <startEvent id="startEvent" name="Start"/>
-    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="sampleTask"/>
-    <userTask id="sampleTask" name="Sample user task" camunda:assignee="demo">
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="setTaskStatus"/>
+    <!-- Шаг 1: задаём processVariable taskStatus ДО публикующего узла (DEC-013, ADR-009).
+         Обеспечивает непустой data.taskStatus на STARTED/COMPLETED/PROCESS_COMPLETED. -->
+    <scriptTask id="setTaskStatus" name="Set task status (demo)" scriptFormat="groovy">
+      <script>execution.setVariable('taskStatus', 'На согласовании')</script>
+    </scriptTask>
+    <sequenceFlow id="flow2" sourceRef="setTaskStatus" targetRef="sampleTask"/>
+    <!-- Шаг 2: автоматически завершающийся шаг демо (DEC-016, ADR-010); узел входит и
+         сразу выходит (no-op SampleAutoCompleteDelegate) — демо само доходит до PROCESS_COMPLETED. -->
+    <serviceTask id="sampleTask" name="Sample auto task (demo)"
+                 camunda:delegateExpression="${sampleAutoCompleteDelegate}">
       <extensionElements>
         <!-- node-уровень (вход/выход узла; работает и для user, и для service; FR-04) -->
         <camunda:executionListener event="start" delegateExpression="${taskEventPublishingListener}"/>
         <camunda:executionListener event="end" delegateExpression="${taskEventPublishingListener}"/>
-        <!-- task-уровень (жизненный цикл ресурса Camunda Task; только user/external;
-             даёт гарантированно не-null taskId; DEC-018 — гибрид) -->
-        <camunda:taskListener event="create" delegateExpression="${taskEventPublishingTaskListener}"/>
-        <camunda:taskListener event="complete" delegateExpression="${taskEventPublishingTaskListener}"/>
+        <!-- task-уровень (TASK_CREATED/TASK_COMPLETED) НЕ используется: только user/external;
+             serviceTask их не публикует (DEC-016, ADR-010) -->
       </extensionElements>
-    </userTask>
-    <sequenceFlow id="flow2" sourceRef="sampleTask" targetRef="endEvent"/>
+    </serviceTask>
+    <sequenceFlow id="flow3" sourceRef="sampleTask" targetRef="endEvent"/>
     <endEvent id="endEvent" name="End"/>
   </process>
 </definitions>

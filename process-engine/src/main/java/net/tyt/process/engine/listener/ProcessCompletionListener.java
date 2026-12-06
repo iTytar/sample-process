@@ -48,7 +48,8 @@ public class ProcessCompletionListener implements ExecutionListener {
                 null,
                 TaskEvent.PROCESS_COMPLETED,
                 Instant.now(),
-                (String) execution.getVariable("taskId"));
+                (String) execution.getVariable("taskId"),
+                (String) execution.getVariable("taskStatus"));
         publisher.publish(TaskEvent.PROCESS_COMPLETED, payload);
     }
 }

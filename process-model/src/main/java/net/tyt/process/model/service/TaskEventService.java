@@ -17,17 +17,19 @@ import org.springframework.transaction.annotation.Transactional;
  * Применение события движка к задаче (TASK-008, ADR-004/005/007, DEC-001/
  * DEC-003/DEC-010).
  *
- * <p>Публичный контракт: {@link #applyProcessEvent(UUID, String, String, String)}.
- * Записывает <b>append-only</b> запись состояния задачи (история, ADR-006
- * TASK-002), порождённую событием движка:
+ * <p>Публичный контракт: {@link #applyProcessEvent(UUID, String, String, String,
+ * String, String)}. Записывает <b>append-only</b> запись состояния задачи
+ * (история, ADR-006 TASK-002), порождённую событием движка:
  * <ul>
  *   <li>дедупликация по {@code (task_id, sourceEventId)} — повторная доставка
  *       (at-least-once Kafka) не создаёт дубля (ADR-004);</li>
  *   <li>{@code seq = max(seq) + 1} — корректный порядок истории (AC-04);</li>
- *   <li>текст состояния: {@code COMPLETED}/{@code TASK_COMPLETED} → переходное
- *       {@code undefinedState} («НЕ ОПРЕДЕЛЕНО», AC-09); иначе
- *       {@code eventStateMapping.getOrDefault(eventType, eventType)}
- *       (ADR-005: default — имя {@code eventType}, DEC-001);</li>
+ *   <li>текст состояния — <b>источник {@code data.taskStatus}</b> (ADR-009,
+ *       ревизия 3, DEC-012): {@code taskStatus}, если непуст; иначе
+ *       {@code "! " + taskDefinitionKey} (fallback, DEC-012); при пустых
+ *       {@code taskStatus} <b>и</b> {@code taskDefinitionKey} (process-уровневое
+ *       {@code PROCESS_COMPLETED}) → <b>«ЗАВЕРШЕНО»</b> (DEC-014). Устаревшие
+ *       {@code undefinedState}/{@code eventStateMapping} удалены (DEC-015);</li>
  *   <li>резервная запись {@code processInstanceId} на задачу, если он ещё
  *       {@code null} (ADR-007, AC-08 — защита от «висящего» незапущенного
  *       процесса при потере синхронной обратной связи); {@code processKey} из
@@ -76,13 +78,21 @@ public class TaskEventService {
      *                         у внешних, но движок публикует всегда непустой)
      * @param processInstanceId {@code data.processInstanceId} — резервная запись
      *                         на задачу, если он ещё {@code null} (ADR-007)
+     * @param taskStatus       {@code data.taskStatus} (processVariable
+     *                         {@code taskStatus}, DEC-012) — <b>источник состояния
+     *                         задачи</b>; {@code null}/пусто, если переменная не задана
+     * @param taskDefinitionKey {@code data.taskDefinitionKey} — fallback-источник
+     *                         состояния ({@code "! " + taskDefinitionKey}) при пустом
+     *                         {@code taskStatus}; {@code null} на process-уровневом
+     *                         {@code PROCESS_COMPLETED}
      * @return DTO новой (или уже существующей при дедупликации) записи состояния
      * @throws TaskNotFoundException если задача не существует (→ обработчик
      *                               потребителя: пропуск + ack)
      */
     @Transactional
     public net.tyt.process.model.dto.TaskState applyProcessEvent(
-            UUID taskId, String eventType, String eventId, String processInstanceId) {
+            UUID taskId, String eventType, String eventId, String processInstanceId,
+            String taskStatus, String taskDefinitionKey) {
         net.tyt.process.model.domain.Task task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
 
@@ -99,9 +109,10 @@ public class TaskEventService {
                             "История состояний задачи пуста: " + taskId));
         }
 
-        // ADR-005 + AC-09: COMPLETED/TASK_COMPLETED → переходное «НЕ ОПРЕДЕЛЕНО»;
-        // иначе state = eventStateMapping.getOrDefault(eventType, eventType).
-        String stateText = stateTextFor(eventType);
+        // ADR-009 (ревизия 3, DEC-012/014/015): источник состояния — data.taskStatus;
+        // fallback "! " + taskDefinitionKey; при пустых обоих (PROCESS_COMPLETED) →
+        // «ЗАВЕРШЕНО». Устаревшие undefinedState/eventStateMapping удалены (DEC-015).
+        String stateText = stateTextFor(taskStatus, taskDefinitionKey);
         String previousState = previous.map(net.tyt.process.model.domain.TaskState::getState)
                 .orElse(null);
         Long nextSeq = previous
@@ -122,22 +133,31 @@ public class TaskEventService {
         }
 
         log.debug("Применено событие: taskId={}, eventType={}, sourceEventId={}, "
-                + "seq={}, processInstanceId={}, state='{}'→'{}'",
-                taskId, eventType, eventId, nextSeq, processInstanceId,
-                previousState, stateText);
+                        + "seq={}, processInstanceId={}, taskStatus={}, taskDefinitionKey={}, "
+                        + "state='{}'→'{}'",
+                taskId, eventType, eventId, nextSeq, processInstanceId, taskStatus,
+                taskDefinitionKey, previousState, stateText);
         return saved.toDto();
     }
 
     /**
-     * Текст состояния по типу события: {@code COMPLETED}/{@code TASK_COMPLETED} →
-     * переходное {@code undefinedState} (AC-09); иначе
-     * {@code eventStateMapping.getOrDefault(eventType, eventType)} (ADR-005).
+     * Текст состояния задачи (ADR-009, ревизия 3, DEC-012/014/015):
+     * <ol>
+     *   <li>{@code taskStatus}, если непуст (источник — processVariable
+     *       {@code taskStatus});</li>
+     *   <li>иначе {@code "! " + taskDefinitionKey} (fallback, DEC-012);</li>
+     *   <li>иначе при пустых {@code taskStatus} <b>и</b> {@code taskDefinitionKey}
+     *       (process-уровневое {@code PROCESS_COMPLETED}) → <b>«ЗАВЕРШЕНО»</b>
+     *       (DEC-014, а не {@code ! null}).</li>
+     * </ol>
      */
-    private String stateTextFor(String eventType) {
-        if ("COMPLETED".equals(eventType) || "TASK_COMPLETED".equals(eventType)) {
-            return taskProperties.getTask().getUndefinedState();
+    private String stateTextFor(String taskStatus, String taskDefinitionKey) {
+        if (taskStatus != null && !taskStatus.isBlank()) {
+            return taskStatus;
         }
-        return taskProperties.getTask().getEventStateMapping()
-                .getOrDefault(eventType, eventType);
+        if (taskDefinitionKey != null && !taskDefinitionKey.isBlank()) {
+            return "! " + taskDefinitionKey;
+        }
+        return "ЗАВЕРШЕНО";
     }
 }

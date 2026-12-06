@@ -447,17 +447,15 @@ class TaskServiceTest {
         verifyNoMoreInteractions(taskRepository, stateRepository);
     }
 
-    // --- associateProcess (ADR-007, ревизия 2, AC-08/AC-09) ---
+    // --- associateProcess (ADR-007, ревизия 2, AC-08/AC-09; ревизия 3 — DEC-012/015) ---
 
     @Test
-    void associateProcessWritesProcessFieldsAndAppendsUndefinedState() {
+    void associateProcessWritesProcessFieldsWithoutStateAppend() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
-                .thenAnswer(inv -> inv.getArgument(0));
 
         Task response = service.associateProcess(id,
                 new TaskProcessLink("sampleProcess", "pi-123"));
@@ -466,16 +464,9 @@ class TaskServiceTest {
         assertThat(task.getProcessInstanceId()).isEqualTo("pi-123");
         assertThat(task.getProcessKey()).isEqualTo("sampleProcess");
 
-        // запись «НЕ ОПРЕДЕЛЕНО» (AC-09), seq = max + 1
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
-        verify(stateRepository).save(captor.capture());
-        net.tyt.process.model.domain.TaskState added = captor.getValue();
-        assertThat(added.getTask().getId()).isEqualTo(id);
-        assertThat(added.getState()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
-        assertThat(added.getStartedAt()).isEqualTo(NOW);
-        assertThat(added.getSeq()).isEqualTo(2L);
-        assertThat(added.getSourceEventId()).isNull();
+        // ревизия 3 (DEC-012/015): запись «НЕ ОПРЕДЕЛЕНО» НЕ добавляется (состояние
+        // до первого события движка остаётся предыдущим — «СОЗДАНА»)
+        verify(stateRepository, never()).save(any(net.tyt.process.model.domain.TaskState.class));
 
         // после привязки processInstanceId != null → launchable = false (AC-08)
         assertThat(response.processInstanceId()).isEqualTo("pi-123");
@@ -509,26 +500,6 @@ class TaskServiceTest {
         // никаких записей состояния не создаётся и поля не перезаписываются
         verify(stateRepository, never()).save(any(net.tyt.process.model.domain.TaskState.class));
         assertThat(task.getProcessInstanceId()).isEqualTo("pi-1");
-    }
-
-    @Test
-    void associateProcessUsesConfiguredUndefinedState() {
-        properties.getTask().setUndefinedState("ОЖИДАНИЕ");
-        UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
-        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
-        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
-                .thenAnswer(inv -> inv.getArgument(0));
-
-        service.associateProcess(id,
-                new TaskProcessLink("sampleProcess", "pi-123"));
-
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
-        verify(stateRepository).save(captor.capture());
-        assertThat(captor.getValue().getState()).isEqualTo("ОЖИДАНИЕ");
     }
 
     // --- isLaunchable (DEC-008 + ADR-007, AC-08) ---
