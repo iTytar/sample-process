@@ -1,0 +1,26 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 5,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "01-architecture/design.md (rev3)",
+    "03-testing/round-04/test-report.md",
+    "00-devops/round-01/runbook.md"
+  ],
+  "outputs": [
+    "03-testing/round-05/test-report.md",
+    "03-testing/round-05/defects.md",
+    "03-testing/round-05/questions-to-manager.md"
+  ],
+  "open_questions": [
+    "Q-TEST-02",
+    "Q-TEST-03"
+  ],
+  "started_at": "2026-12-06T01:08:00Z",
+  "finished_at": "2026-12-06T01:16:00Z",
+  "comment": "live-e2e через process-gateway: цепочка STARTED->TASK_CREATED подтверждена; 'только 2 события' — ожидаемое поведение из-за ручного userTask sampleTask. Полная цепочка из 5 событий подтверждена ProcessLifecycleEventsIT (PASS). Дефекта в цепочке нет. Отмечено: код = ревизия 2, дизайн = ревизия 3 (Q-TEST-03)."
+}
