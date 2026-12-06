@@ -157,3 +157,10 @@
 - Файл: 01-architecture/review.md (секция round-06; прошлые секции сохранены).
 - Подтверждено: data.taskStatus, BPMN setTaskStatus->sampleTask (делегаты, DEC-017), цепочка STARTED→COMPLETED→PROCESS_COMPLETED, stateText taskStatus|!<key>|«ЗАВЕРШЕНО», снятие «НЕ ОПРЕДЕЛЕНО», корреляция/дедуп/launchable в сохранности, DEBUG-лог.
 - Violations: нет критичных; минор — устаревший javadoc (TaskController, TaskProcessLink), неиспользуемое taskProperties в TaskEventService. Падения IT — плановый хэндофф тестировщику (5→3 события, user-task, источник состояния). Передача в TESTING.
+
+## 2026-12-06T15:30:00Z — 03-testing (round-06) — PASS
+- Роль: tester. Статус: DONE, вердикт: PASS (10/10 AC).
+- Файлы: 03-testing/round-06/{test-plan,test-report,defects,questions-to-manager,step}.
+- Обновлены IT (rev3): ProcessLifecycleEventsIT 5→3 (STARTED→COMPLETED→PROCESS_COMPLETED, taskStatus=«На согласовании», нет активного user-task), ProcessStartWithTaskIdIT (5→3, businessKey=taskId, taskStatus), TaskEventConsumerIT (6→8: источник taskStatus/fallback/«ЗАВЕРШЕНО»; AC-09), TaskProcessLinkIT (associateProcess не создаёт запись состояния; «СОЗДАНА»).
+- Команды: `./mvnw -B verify` — BUILD SUCCESS (71 IT, 0 fail; gateway 2, model 54, engine 15).
+- AC-01..10 закрыты; без регресса (start с taskId, дедуп, launchable/409, колонка процесса). DEF-NONE, блокеров нет. Q-TEST-02 (DEC-016)/Q-TEST-03 (rev3) закрыты. Окружение чистое.

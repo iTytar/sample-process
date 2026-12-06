@@ -1,0 +1,42 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 6,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md (AC-01..AC-10)",
+    "00-intake/decisions.md (DEC-012..DEC-017)",
+    "01-architecture/design.md (ревизия 3, финал)",
+    "01-architecture/review.md (round-06 — APPROVED)",
+    "01-architecture/tasks.md (T-21..T-24)",
+    "01-architecture/ADR-009, ADR-010",
+    "02-development/round-06/changes.md, self-check.md",
+    "03-testing/round-05/test-report.md (live-e2e диагностика)"
+  ],
+  "outputs": [
+    "03-testing/round-06/test-plan.md",
+    "03-testing/round-06/test-report.md",
+    "03-testing/round-06/defects.md",
+    "03-testing/round-06/questions-to-manager.md",
+    "process-engine/.../it/ProcessLifecycleEventsIT.java (5→3 события, без user-task, taskStatus)",
+    "process-engine/.../it/ProcessStartWithTaskIdIT.java (5→3 события, без user-task, taskStatus)",
+    "process-model/.../model/TaskEventConsumerIT.java (источник taskStatus/fallback/«ЗАВЕРШЕНО»; +3 теста AC-09; associateProcess → «СОЗДАНА»)",
+    "process-model/.../model/TaskProcessLinkIT.java (associateProcess без записи состояния)"
+  ],
+  "commands_run": [
+    "./mvnw -B verify (корень) → BUILD SUCCESS"
+  ],
+  "ac_coverage": "10/10 (AC-01..AC-10)",
+  "it_tests": "71 run, 0 failures, 0 errors",
+  "open_questions": [],
+  "defects": {
+    "blocker": 0,
+    "major": 0,
+    "minor": "наблюдения архитектора round-06 §3 (косметика, согласованы, не блокируют)"
+  },
+  "started_at": "2026-12-06T08:30:00Z",
+  "finished_at": "2026-12-06T08:52:30Z",
+  "comment": "IT приведены к ревизии 3 (DEC-012..DEC-017, ADR-009/010): демо-цепочка 5→3 события (STARTED→COMPLETED→PROCESS_COMPLETED), нет активного user-task; источник состояния — data.taskStatus / fallback ! <key> / «ЗАВЕРШЕНО»; снято «НЕ ОПРЕДЕЛЕНО» и запись состояния в associateProcess (до события — «СОЗДАНА»). ./mvnw -B verify — BUILD SUCCESS. AC-01..AC-10 подтверждены. Открытых blocker/major/вопросов нет. Вердикт PASS."
+}
