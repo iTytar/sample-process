@@ -1,0 +1,26 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 7,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "01-architecture/design.md (rev3)",
+    "02-development/round-07/changes.md (DEC-018, первопричина флейки)",
+    "03-testing/round-06/test-report.md"
+  ],
+  "outputs": [
+    "03-testing/round-07/test-report.md",
+    "03-testing/round-07/defects.md",
+    "03-testing/round-07/questions-to-manager.md"
+  ],
+  "open_questions": [],
+  "defects": [
+    "DEF-001 (major -> fixed): флейка TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState (race condition, DEC-018)"
+  ],
+  "started_at": "2026-12-06T09:16:00Z",
+  "finished_at": "2026-12-06T09:29:00Z",
+  "comment": "Исправлена флейка clean install: в consumerAppliesProcessEventsUpToCompletedState awaitState -> awaitSeq(taskId, 4L) (ожидание применения всех 4 записей, введён помощник awaitSeq). 5 прогонов TaskEventConsumerIT - все зелёные (8/8); ./mvnw clean install x2 - BUILD SUCCESS; ./mvnw verify - BUILD SUCCESS без регресса. Вердикт PASS, blocker/major нет."
+}

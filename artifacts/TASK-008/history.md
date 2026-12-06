@@ -164,3 +164,15 @@
 - Обновлены IT (rev3): ProcessLifecycleEventsIT 5→3 (STARTED→COMPLETED→PROCESS_COMPLETED, taskStatus=«На согласовании», нет активного user-task), ProcessStartWithTaskIdIT (5→3, businessKey=taskId, taskStatus), TaskEventConsumerIT (6→8: источник taskStatus/fallback/«ЗАВЕРШЕНО»; AC-09), TaskProcessLinkIT (associateProcess не создаёт запись состояния; «СОЗДАНА»).
 - Команды: `./mvnw -B verify` — BUILD SUCCESS (71 IT, 0 fail; gateway 2, model 54, engine 15).
 - AC-01..10 закрыты; без регресса (start с taskId, дедуп, launchable/409, колонка процесса). DEF-NONE, блокеров нет. Q-TEST-02 (DEC-016)/Q-TEST-03 (rev3) закрыты. Окружение чистое.
+
+## 2026-12-06T16:40:00Z — 02-development (round-07, DEC-018 диагностика)
+- Роль: developer. Статус: BLOCKED (по зоне dev — код/pom зелёные; блокирует флейки-IT тестировщика).
+- Диагноз: `mvn clean install` нестабилен из-за гонки в TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState: 3 демо-события с одинаковым taskStatus, awaitState возвращался на первом, seq читался 2/3 вместо 4. Код не виноват; Jib/frontend-плагин/порядок модулей — не причина (clean install -DskipITs → SUCCESS).
+- Изменений кода/pom — 0. Рекомендация: тестировщику — wait by seq.
+
+## 2026-12-06T17:00:00Z — 03-testing (round-07) — PASS (флейки fixed)
+- Роль: tester. Статус: DONE, вердикт: PASS.
+- TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState: awaitState → awaitSeq(taskId,4L) + помощник awaitSeq(UUID,long) (ожидание всех 4 записей). 
+- Команды: TaskEventConsumerIT 5× BUILD SUCCESS (8/8); `./mvnw -B clean install` 2× BUILD SUCCESS (~4:11); `./mvnw -B verify` BUILD SUCCESS — регресса нет. AC 10/10.
+- DEF-001 (major, флейка теста) fixed/подтверждён стабильно. Открытых blocker/major нет. Окружение чистое.
+- Замеч.: обновление manifest/history — зона менеджера.

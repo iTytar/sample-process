@@ -34,8 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
  * после привязки (обратная связь) {@code processInstanceId} сохраняется на задаче →
  * {@code launchable=false}, повторный {@code POST /api/v1/tasks/{id}/process} → <b>409</b>.
  *
- * <p><b>AC-09</b> — при привязке добавляется запись переходного состояния
- * <b>«НЕ ОПРЕДЕЛЕНО»</b> (мгновенная смена статуса после «Старт», design §5.6).
+ * <p><b>AC-09</b> — по ревизии 3 (DEC-012/DEC-015) при привязке <b>не</b>
+ * добавляется запись состояния: состояние задачи до прихода первого события
+ * движка остаётся предыдущим («СОЗДАНА»); постоянное «НЕ ОПРЕДЕЛЕНО» снято.
  *
  * <p><b>AC-10</b> — в контракте {@code dto.Task} присутствуют поля
  * {@code processInstanceId}/{@code processKey} (nullable): {@code null} до запуска,
@@ -79,11 +80,11 @@ class TaskProcessLinkIT {
     }
 
     // ---------------------------------------------------------------
-    // AC-08: привязка → поля записаны, launchable=false, «НЕ ОПРЕДЕЛЕНО»
+    // AC-08: привязка → поля записаны, launchable=false (без записи состояния)
     // ---------------------------------------------------------------
 
     @Test
-    @DisplayName("POST /api/v1/tasks/{id}/process → 200, processInstanceId/processKey записаны, launchable=false, состояние «НЕ ОПРЕДЕЛЕНО»")
+    @DisplayName("POST /api/v1/tasks/{id}/process → 200, processInstanceId/processKey записаны, launchable=false, состояние остаётся «СОЗДАНА»")
     void associateProcessWritesProcessFieldsAndMakesTaskNonLaunchable() throws Exception {
         UUID id = createTask("Привязка к процессу", Urgency.MEDIUM, null);
         String pi = UUID.randomUUID().toString();
@@ -103,15 +104,15 @@ class TaskProcessLinkIT {
         // защита от повторного запуска (AC-08): launchable → false
         assertThat(task.get("launchable").asBoolean()).isFalse();
 
-        // переходное состояние «НЕ ОПРЕДЕЛЕНО» (AC-09), seq=2
+        // Ревизия 3 (DEC-012/DEC-015): привязка НЕ создаёт запись состояния —
+        // состояние до первого события остаётся «СОЗДАНА» (seq=1).
         JsonNode state = exchange("GET", taskUrl("/" + id + "/state"), null).body();
-        assertThat(state.get("state").asText()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
-        assertThat(state.get("seq").asLong()).isEqualTo(2L);
+        assertThat(state.get("state").asText()).isEqualTo("СОЗДАНА");
+        assertThat(state.get("seq").asLong()).isEqualTo(1L);
 
         JsonNode history = exchange("GET", taskUrl("/" + id + "/history"), null).body();
-        assertThat(history.size()).isEqualTo(2);
+        assertThat(history.size()).isEqualTo(1);
         assertThat(history.get(0).get("state").asText()).isEqualTo("СОЗДАНА");
-        assertThat(history.get(1).get("state").asText()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
     }
 
     @Test

@@ -1,0 +1,51 @@
+{
+  "task_id": "TASK-008",
+  "step": "02-development",
+  "round": 7,
+  "role": "developer",
+  "cycle_reason": "DELIVERY_REWORK (DEC-018): диагностика несборки `mvn clean install` из корня",
+  "status": "BLOCKED",
+  "verdict": "BLOCKED",
+  "inputs": [
+    "00-intake/requirements.md",
+    "01-architecture/design.md, tasks.md",
+    "02-development/round-06/ (реализация ревизии 3)",
+    "03-testing/round-06/test-report.md (verify BUILD SUCCESS — тестировщик, но флейки)",
+    "04-delivery/round-NN/delivery-report.md (замечание: `mvn clean install` не собирается)"
+  ],
+  "outputs": [
+    "02-development/round-07/plan.md",
+    "02-development/round-07/changes.md",
+    "02-development/round-07/self-check.md",
+    "02-development/round-07/questions-to-manager.md",
+    "02-development/round-07/step.json"
+  ],
+  "root_cause_diagnosis": "Несборка `mvn clean install` НЕ связана с фазой `install`/плагинами/порядком модулей. Причина — нестабильный (флейки) IT-тест тестировщика `process-model/.../TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState` (race condition): 3 демо-события (STARTED, COMPLETED, PROCESS_COMPLETED) несут одинаковый taskStatus='На согласовании', awaitState(taskId,'На согласовании') возвращается уже после ПЕРВОГО события, а затем читается seq с ожиданием 4 (факт 2 или 3) -> expected: 4L but was: 3L. Дефект в тесте (зона тестировщика), НЕ в основном коде.",
+  "evidence": {
+    "mvnw_clean_install": "./mvnw -B clean install -> BUILD FAILURE: TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState:129 expected: 4L but was: 3L (process-model; only IT; ui+gateway SUCCESS, engine SKIPPED)",
+    "mvnw_clean_verify": "./mvnw -B clean verify -> BUILD FAILURE (та же ошибка). Доказывает: проблема не на фазе install, а в verify-IT",
+    "mvnw_verify_no_clean_run1": "./mvnw -B verify -> BUILD SUCCESS (флейки-тест прошёл)",
+    "mvnw_verify_no_clean_run2": "./mvnw -B verify -> BUILD FAILURE (тот же флейки-тест). Флейки подтверждён",
+    "mvn_clean_install": "mvn -B clean install (Maven 3.8.8, как у пользователя) -> BUILD SUCCESS (флейки прошёл)",
+    "mvnw_clean_install_skipITs": "./mvnw -B clean install -DskipITs -> BUILD SUCCESS по ВСЕМ 5 модулям (process-parent, process-ui npm/бандл, process-gateway Jib, process-model Jib, process-engine Jib). Зона разработчика полностью зелёная"
+  },
+  "hypotheses_refuted": [
+    "Порядок/установка модулей в локальный repo",
+    "frontend-maven-plugin на фазе install (process-ui собрался)",
+    "resource-filtering (нет конфигураций)",
+    "лишний цикл / конфликт профилей (нет)",
+    "Jib/plugin-привязка на install (dockerBuild отработал, Docker UP)"
+  ],
+  "developer_zone": "Зелёная/готова: код и pom.xml НЕ требуют изменений. Все фазы install (включая Jib-образы и frontend-сборку) работают.",
+  "blocked_by": "Зональный дефект флейки-теста в `*IT.java` (TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState) — зона тестировщика. Разработчику запрещено менять интеграционные тесты.",
+  "not_in_scope": [
+    "*IT.java, src/test/resources/it/**, 03-testing/** (зона тестировщика)",
+    "01-architecture/**",
+    "pom.xml (изменения не требуются)"
+  ],
+  "recommendation": "Вариант A: передать TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState тестировщику на исправление race condition — ждать факт применения всех событий (seq == 4L или размер истории == 4, помощник awaitSeq) вместо ожидания метки состояния, одинаковой для всех демо-событий.",
+  "open_questions": 1,
+  "open_question_ids": ["Q-DEV-01"],
+  "started_at": "2026-12-06T16:00:00Z",
+  "finished_at": "2026-12-06T16:40:00Z"
+}

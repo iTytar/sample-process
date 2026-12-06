@@ -29,8 +29,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * End-to-end сценарий AC-04 (TASK-008, ADR-004/005, DEC-001/DEC-003): статус
- * задачи проставляется <b>из события движка</b> через Kafka-потребитель
+ * End-to-end сценарий AC-04 (TASK-008, ADR-004/005/009, DEC-001/DEC-003/DEC-012/DEC-014):
+ * статус задачи проставляется <b>из события движка</b> через Kafka-потребитель
  * {@code process-model} (topic {@code task-events}, embedded-брокер) и
  * корреляцию по {@code data.businessKey} (== id задачи).
  *
@@ -40,15 +40,18 @@ import tools.jackson.databind.ObjectMapper;
  * structured-CloudEvents, которые публикует движок (зеркальный контракт
  * {@code event.CloudEvent}/{@code event.TaskEventPayload}). Проверяется:
  * <ul>
- *   <li>задача создаётся в состоянии «СОЗДАНА», после применения событий
- *       {@code STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED →
- *       PROCESS_COMPLETED} финальное состояние — из события
- *       {@code PROCESS_COMPLETED} (маппинг по умолчанию: state = eventType);</li>
- *   <li><b>ревизия 2 (DEC-010/ADR-007/AC-09):</b> {@code COMPLETED}/
- *       {@code TASK_COMPLETED} → переходное состояние <b>«НЕ ОПРЕДЕЛЕНО»</b>
- *       (config {@code process-model.task.undefined-state}), а не имя
- *       eventType; {@code STARTED}/{@code TASK_CREATED} → реальное состояние;
- *       {@code PROCESS_COMPLETED} → финал;</li>
+ *   <li>задача создаётся в состоянии «СОЗДАНА»; <b>источник состояния —</b>
+ *       {@code data.taskStatus} (ADR-009, DEC-012): при непустом {@code taskStatus}
+ *       состояние задачи = {@code taskStatus} (например «На согласовании»);
+ *       при пустом {@code taskStatus} + {@code taskDefinitionKey} → fallback
+ *       <b>{@code "! " + taskDefinitionKey}</b>; при пустых обоих
+ *       (процесс-уровневое {@code PROCESS_COMPLETED}) → <b>«ЗАВЕРШЕНО»</b>
+ *       (DEC-014). <b>Постоянного «НЕ ОПРЕДЕЛЕНО» больше нет</b> (DEC-012/DEC-015);</li>
+ *   <li>демо-цепочка {@code STARTED → COMPLETED → PROCESS_COMPLETED} (DEC-016)
+ *       с непустым {@code taskStatus} (DEC-013) — состояние по всем событиям =
+ *       {@code taskStatus}; финальное состояние — из события
+ *       {@code PROCESS_COMPLETED}; {@code sourceEventId} не выводится в DTO
+ *       (NFR-05);</li>
  *   <li>корреляция по {@code businessKey} (только задача с совпавшим id
  *       обновляется) + <b>резервная ветка по {@code processInstanceId}</b>
  *       (ADR-007 §5.3), когда {@code businessKey} не разрешил задачу;</li>
@@ -56,8 +59,7 @@ import tools.jackson.databind.ObjectMapper;
  *       ещё {@code null} (ADR-007 §5.5, AC-08); {@code processKey} при этом
  *       остаётся {@code null} (в событии его нет);</li>
  *   <li>дедупликация по {@code sourceEventId} (повторная публикация события не
- *       создаёт дубль записи состояния);</li>
- *   <li>{@code sourceEventId} не выводится в DTO (NFR-05).</li>
+ *       создаёт дубль записи состояния).</li>
  * </ul>
  *
  * <p>Файловый H2 во временном каталоге ({@code @DynamicPropertySource}); топик —
@@ -69,6 +71,10 @@ class TaskEventConsumerIT {
 
     private static final String TOPIC = "task-events";
     private static final Duration AWAIT_TIMEOUT = Duration.ofSeconds(20);
+    /** processVariable {@code taskStatus} демо-процесса (DEC-013). */
+    private static final String TASK_STATUS = "На согласовании";
+    private static final String TASK_DEFINITION_KEY = "sampleTask";
+    private static final String COMPLETED_STATE = "ЗАВЕРШЕНО";
 
     @TempDir
     static Path itDir;
@@ -96,15 +102,14 @@ class TaskEventConsumerIT {
     }
 
     /**
-     * AC-04/AC-09 (основной сценарий, ревизия 2 — DEC-010/ADR-007): задача
-     * «СОЗДАНА»; применяются события процесса
-     * (STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED → PROCESS_COMPLETED)
-     * с {@code businessKey} == id задачи. По ревизии 2 {@code COMPLETED}/
-     * {@code TASK_COMPLETED} → переходное состояние <b>«НЕ ОПРЕДЕЛЕНО»</b>
-     * (AC-09, design §5.5); {@code STARTED}/{@code TASK_CREATED} → реальное
-     * состояние; после {@code PROCESS_COMPLETED} текущее состояние — из этого
-     * события. История содержит 6 записей (СОЗДАНА + 5 событий) в корректном
-     * порядке; {@code sourceEventId} не выводится в DTO.
+     * AC-04/AC-09 (основной сценарий, ревизия 3 — DEC-012/DEC-013/DEC-014/DEC-016):
+     * задача «СОЗДАНА»; применяется демо-цепочка событий
+     * (STARTED → COMPLETED → PROCESS_COMPLETED) с {@code businessKey} == id задачи
+     * и непустым {@code data.taskStatus} == «На согласовании». По ревизии 3
+     * состояние по каждому событию = {@code taskStatus} (источник состояния,
+     * ADR-009) — <b>не</b> имя {@code eventType}, <b>не</b> «НЕ ОПРЕДЕЛЕНО».
+     * История содержит 4 записи (СОЗДАНА + 3 события) в корректном порядке;
+     * {@code sourceEventId} не выводится в DTO.
      */
     @Test
     void consumerAppliesProcessEventsUpToCompletedState() throws Exception {
@@ -114,29 +119,27 @@ class TaskEventConsumerIT {
         assertState(taskId, "СОЗДАНА", 1L);
 
         String pi = UUID.randomUUID().toString();
-        publish("started-1", pi, taskId, "STARTED", true);
-        publish("task-created-1", pi, taskId, "TASK_CREATED", false);
-        publish("task-completed-1", pi, taskId, "TASK_COMPLETED", false);
-        publish("completed-1", pi, taskId, "COMPLETED", true);
-        publish("process-completed-1", pi, taskId, "PROCESS_COMPLETED", true);
+        publish("started-1", pi, taskId, "STARTED", true, TASK_STATUS);
+        publish("completed-1", pi, taskId, "COMPLETED", true, TASK_STATUS);
+        publish("process-completed-1", pi, taskId, "PROCESS_COMPLETED", true, TASK_STATUS);
 
-        // Финальное состояние — из события PROCESS_COMPLETED (маппинг: default = eventType)
-        awaitState(taskId, "PROCESS_COMPLETED");
+        // Источник состояния — taskStatus: все три события дают одну и ту же метку
+        // «На согласовании», поэтому ждать метку состояния бессмысленно — она наступает
+        // уже после первого события (race condition, DEC-018). Ждём применения всех
+        // 4 записей (СОЗДАНА + STARTED + COMPLETED + PROCESS_COMPLETED): seq == 4L.
+        awaitSeq(taskId, 4L);
         JsonNode current = getState(taskId);
-        assertThat(current.get("seq").asLong()).isEqualTo(6L);
+        assertThat(current.get("seq").asLong()).isEqualTo(4L);
         // sourceEventId не выводится в DTO (NFR-05)
         assertThat(current.has("sourceEventId")).isFalse();
 
-        // История — корректный порядок и содержимое (ревизия 2, AC-09)
+        // История — корректный порядок и содержимое (ревизия 3, AC-09)
         JsonNode history = getHistory(taskId);
-        assertThat(history.size()).isEqualTo(6);
+        assertThat(history.size()).isEqualTo(4);
         assertHistoryState(history, 0, "СОЗДАНА");
-        assertHistoryState(history, 1, "STARTED");
-        assertHistoryState(history, 2, "TASK_CREATED");
-        // COMPLETED/TASK_COMPLETED → переходное «НЕ ОПРЕДЕЛЕНО» (AC-09, design §5.5)
-        assertHistoryState(history, 3, "НЕ ОПРЕДЕЛЕНО");
-        assertHistoryState(history, 4, "НЕ ОПРЕДЕЛЕНО");
-        assertHistoryState(history, 5, "PROCESS_COMPLETED");
+        assertHistoryState(history, 1, TASK_STATUS);
+        assertHistoryState(history, 2, TASK_STATUS);
+        assertHistoryState(history, 3, TASK_STATUS);
         // sourceEventId не выводится ни в одной записи истории (NFR-05)
         for (JsonNode record : history) {
             assertThat(record.has("sourceEventId")).isFalse();
@@ -151,6 +154,58 @@ class TaskEventConsumerIT {
     }
 
     /**
+     * AC-09 (ревизия 3, DEC-012): источник состояния — {@code data.taskStatus}.
+     * Событие с непустым {@code taskStatus} → состояние задачи = {@code taskStatus}
+     * (смысловой статус вместо имени {@code eventType} / «НЕ ОПРЕДЕЛЕНО»).
+     */
+    @Test
+    void consumerUsesTaskStatusAsStateWhenPresent() throws Exception {
+        UUID taskId = createTask("Источник taskStatus", Urgency.MEDIUM);
+        String pi = UUID.randomUUID().toString();
+
+        publish("status-1", pi, taskId, "STARTED", true, TASK_STATUS);
+
+        awaitState(taskId, TASK_STATUS);
+        assertHistoryState(getHistory(taskId), 1, TASK_STATUS);
+    }
+
+    /**
+     * AC-09 (ревизия 3, DEC-012): fallback — при пустом/отсутствующем
+     * {@code taskStatus}, но заданном {@code taskDefinitionKey} → состояние
+     * <b>{@code "! " + taskDefinitionKey}</b> (не имя {@code eventType},
+     * не «НЕ ОПРЕДЕЛЕНО»).
+     */
+    @Test
+    void consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank() throws Exception {
+        UUID taskId = createTask("Fallback !ключ", Urgency.LOW);
+        String pi = UUID.randomUUID().toString();
+
+        // taskStatus = null, taskDefinitionKey = sampleTask → «! sampleTask»
+        publish("fallback-1", pi, taskId, "COMPLETED", true, (String) null);
+
+        awaitState(taskId, "! " + TASK_DEFINITION_KEY);
+        assertHistoryState(getHistory(taskId), 1, "! " + TASK_DEFINITION_KEY);
+    }
+
+    /**
+     * AC-09 (ревизия 3, DEC-014): при пустых {@code taskStatus} <b>и</b>
+     * {@code taskDefinitionKey} (процесс-уровневое {@code PROCESS_COMPLETED}) →
+     * состояние <b>«ЗАВЕРШЕНО»</b> (не {@code ! null}, не «НЕ ОПРЕДЕЛЕНО»,
+     * не сохранять предыдущее).
+     */
+    @Test
+    void consumerUsesCompletedWhenTaskStatusAndKeyBlank() throws Exception {
+        UUID taskId = createTask("Завершено", Urgency.LOW);
+        String pi = UUID.randomUUID().toString();
+
+        // process-уровневое PROCESS_COMPLETED: taskStatus=null, taskDefinitionKey=null
+        publish("pc-blank-1", pi, taskId, "PROCESS_COMPLETED", true, null, null);
+
+        awaitState(taskId, COMPLETED_STATE);
+        assertHistoryState(getHistory(taskId), 1, COMPLETED_STATE);
+    }
+
+    /**
      * ADR-004: дедупликация по {@code sourceEventId} — повторная публикация того
      * же события не создаёт дубль записи состояния.
      */
@@ -159,11 +214,11 @@ class TaskEventConsumerIT {
         UUID taskId = createTask("Дедупликация", Urgency.LOW);
 
         String pi = UUID.randomUUID().toString();
-        publish("dup-event-1", pi, taskId, "STARTED", true);
-        awaitState(taskId, "STARTED");
+        publish("dup-event-1", pi, taskId, "STARTED", true, TASK_STATUS);
+        awaitState(taskId, TASK_STATUS);
 
         // Повторная доставка того же события (тот же CloudEvent.id)
-        publish("dup-event-1", pi, taskId, "STARTED", true);
+        publish("dup-event-1", pi, taskId, "STARTED", true, TASK_STATUS);
 
         // уже применилось — статус не изменился, дубля записи нет
         JsonNode state = getState(taskId);
@@ -181,8 +236,8 @@ class TaskEventConsumerIT {
         UUID otherId = createTask("Другая задача", Urgency.HIGH);
 
         String pi = UUID.randomUUID().toString();
-        publish("corr-event-1", pi, targetId, "STARTED", true);
-        awaitState(targetId, "STARTED");
+        publish("corr-event-1", pi, targetId, "STARTED", true, TASK_STATUS);
+        awaitState(targetId, TASK_STATUS);
 
         // Только целевая задача обновлена
         assertThat(getState(targetId).get("seq").asLong()).isEqualTo(2L);
@@ -197,22 +252,25 @@ class TaskEventConsumerIT {
      * у задачи уже записан {@code processInstanceId} (обратная связь
      * {@code POST /api/v1/tasks/{id}/process}, AC-08). Потребитель резолвит задачу
      * по {@code processInstanceId} и применяет событие → статус меняется.
+     *
+     * <p>Ревизия 3 (DEC-012/DEC-015): привязка эндпоинтом <b>не</b> создаёт запись
+     * «НЕ ОПРЕДЕЛЕНО» — состояние остаётся «СОЗДАНА» (seq=1) до первого события.
      */
     @Test
     void consumerUsesReserveCorrelationByProcessInstanceIdWhenBusinessKeyMissing() throws Exception {
         UUID taskId = createTask("Резервная корреляция", Urgency.MEDIUM);
         String pi = UUID.randomUUID().toString();
 
-        // Обратная связь: привязка задачи к инстансу → «НЕ ОПРЕДЕЛЕНО» (AC-08/AC-09)
+        // Обратная связь: привязка задачи к инстансу (AC-08) — без записи состояния
         associateProcess(taskId, "sampleProcess", pi);
-        assertState(taskId, "НЕ ОПРЕДЕЛЕНО", 2L);
+        assertState(taskId, "СОЗДАНА", 1L);
 
         // Событие с businessKey == null, но корректным processInstanceId
-        publish("reserve-1", pi, null, "STARTED", true);
+        publish("reserve-1", pi, null, "STARTED", true, TASK_STATUS);
 
         // Резервная ветка нашла задачу по processInstanceId → состояние обновилось
-        awaitState(taskId, "STARTED");
-        assertState(taskId, "STARTED", 3L);
+        awaitState(taskId, TASK_STATUS);
+        assertState(taskId, TASK_STATUS, 2L);
     }
 
     /**
@@ -227,8 +285,8 @@ class TaskEventConsumerIT {
         UUID taskId = createTask("Резервная запись инстанса", Urgency.LOW);
         String pi = UUID.randomUUID().toString();
 
-        publish("reserve-write-1", pi, taskId, "STARTED", true);
-        awaitState(taskId, "STARTED");
+        publish("reserve-write-1", pi, taskId, "STARTED", true, TASK_STATUS);
+        awaitState(taskId, TASK_STATUS);
 
         JsonNode task = getTask(taskId);
         assertThat(task.get("processInstanceId").asText()).isEqualTo(pi);
@@ -242,21 +300,33 @@ class TaskEventConsumerIT {
     // ---------------------------------------------------------------
 
     /**
-     * Публикует structured-CloudEvents (зеркало контракта движка, ADR-004).
-     * {@code businessKey} == {@code null} — сценарий «переменная taskId не попала
-     * в слушатель» (ADR-007 §5.6 п.2) для проверки резервной ветки корреляции.
+     * Публикует structured-CloudEvents (зеркало контракта движка, ADR-004) с
+     * заданным {@code taskStatus} и {@code taskDefinitionKey=sampleTask}
+     * (node/task-уровень). {@code businessKey} == {@code null} — сценарий
+     * «переменная taskId не попала в слушатель» (ADR-007 §5.6 п.2) для проверки
+     * резервной ветки корреляции.
      */
     private void publish(String eventId, String processInstanceId, UUID businessKey,
-                         String eventType, boolean nodeLevel) throws Exception {
+                         String eventType, boolean nodeLevel, String taskStatus) throws Exception {
+        publish(eventId, processInstanceId, businessKey, eventType, nodeLevel,
+                TASK_DEFINITION_KEY, taskStatus);
+    }
+
+    /**
+     * Публикует structured-CloudEvents с явно заданным {@code taskDefinitionKey}
+     * (в т.ч. {@code null} — для процесс-уровневого {@code PROCESS_COMPLETED}).
+     */
+    private void publish(String eventId, String processInstanceId, UUID businessKey,
+                         String eventType, boolean nodeLevel, String taskDefinitionKey,
+                         String taskStatus) throws Exception {
         String taskId = nodeLevel ? null : UUID.randomUUID().toString();
-        String taskDefinitionKey = "sampleTask";
         TaskEventPayload data = new TaskEventPayload(
                 processInstanceId, taskId, taskDefinitionKey, eventType,
-                Instant.now(), businessKey == null ? null : businessKey.toString());
+                Instant.now(), businessKey == null ? null : businessKey.toString(), taskStatus);
         CloudEvent event = new CloudEvent(
                 "1.0", eventId, "process-engine",
                 "net.tyt.process.task." + typeSuffix(eventType),
-                processInstanceId + ":" + taskDefinitionKey,
+                processInstanceId + ":" + (taskDefinitionKey == null ? "null" : taskDefinitionKey),
                 Instant.now(), "application/json", data);
         kafkaTemplate.send(TOPIC, objectMapper.writeValueAsString(event)).get();
     }
@@ -319,8 +389,9 @@ class TaskEventConsumerIT {
 
     /**
      * Обратная связь {@code POST /api/v1/tasks/{id}/process} (ADR-007 §4.3):
-     * привязывает задачу к инстансу процесса (AC-08) и переводит в «НЕ ОПРЕДЕЛЕНО»
-     * (AC-09). Ожидается 200.
+     * привязывает задачу к инстансу процесса (AC-08). По ревизии 3 (DEC-012/DEC-015)
+     * <b>не</b> создаёт запись состояния — состояние до первого события остаётся
+     * «СОЗДАНА». Ожидается 200.
      */
     private void associateProcess(UUID taskId, String processKey, String processInstanceId)
             throws Exception {
@@ -358,6 +429,33 @@ class TaskEventConsumerIT {
         JsonNode current = getState(taskId);
         throw new AssertionError("Задача " + taskId + " не достигла состояния "
                 + expectedState + "; фактически: " + current.get("state").asText());
+    }
+
+    /**
+     * Ожидание применения заданного количества записей состояния (по {@code seq}).
+     * Полезно, когда несколько событий (демо-цепочка STARTED → COMPLETED →
+     * PROCESS_COMPLETED, DEC-016) несут один и тот же {@code taskStatus} (DEC-013):
+     * метка состояния наступает уже на первом событии, а {@code seq} — единственный
+     * надёжный признак, что <b>все</b> события применены (устраняет race condition,
+     * DEC-018). Ожидается {@code seq == expectedSeq}.
+     */
+    private void awaitSeq(UUID taskId, long expectedSeq) throws Exception {
+        long deadline = System.nanoTime() + AWAIT_TIMEOUT.toNanos();
+        while (System.nanoTime() < deadline) {
+            try {
+                JsonNode current = getState(taskId);
+                if (current.get("seq").asLong() == expectedSeq) {
+                    return;
+                }
+            } catch (Exception ignore) {
+                // потребитель ещё не применил событие — повторяем
+            }
+            Thread.sleep(200);
+        }
+        JsonNode current = getState(taskId);
+        throw new AssertionError("Задача " + taskId + " не достигла seq=" + expectedSeq
+                + "; фактически: " + current.get("seq").asLong() + " (state="
+                + current.get("state").asText() + ")");
     }
 
     private void assertHistoryState(JsonNode history, int index, String expectedState) {
