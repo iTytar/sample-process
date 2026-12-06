@@ -639,3 +639,208 @@ Q-ARCH-04 → DEC-013/DEC-014; Q-ARCH-05 → DEC-015; Q-TEST-02 → DEC-016; Q-D
 - Минорные замечания §3 (устаревший javadoc, мёртвое поле `taskProperties` в
   `TaskEventService`, неточные имена тестов в `changes.md`, самореферентный тест делегата) —
   косметика, на поведение/гарантии не влияют; кандидаты на чистку в следующих раундах.
+
+---
+
+# Review: TASK-008 — ARCHITECTURE_REVIEW, round-08 (ревизия 5 дизайна, DEC-020 + DEC-020-a, ADR-009 rev5)
+
+- Роль: architect
+- Раунд: 08
+- Причина цикла: пересмотр дизайна (ревизия 5, DEC-020/DEC-020-a — явный маппинг
+  состояния по типу события) после APPROVED_BY_USER. Проверка реализации **ревизии 5**
+  `design.md` (разработчик, T-23 уточнена + T-25: process-model).
+- Вердикт: **APPROVED**
+- Дата: 2026-12-06
+- Проверяемая база: `design.md` (ревизия 5, §2/§3.2/§5.5/§5.6/§5.7/§8.2/§11/§12/§14),
+  `tasks.md` (T-23, T-25), `adr/ADR-009-task-status-source.md` (ревизия 5),
+  `00-intake/decisions.md` (DEC-012..DEC-016 + DEC-019 + **DEC-020 + DEC-020-a**),
+  `00-intake/requirements.md` (AC-04, AC-09), `01-architecture/approval.md`
+  (ревизия 5 — APPROVED_BY_USER), `02-development/round-08/{plan.md,changes.md,self-check.md,step.json}`,
+  код `process-model/src/main/java/net/tyt/process/model/{service/TaskEventService.java,
+  kafka/TaskEventConsumer.java}` и unit-тесты
+  `process-model/src/test/java/net/tyt/process/model/{service/TaskEventServiceTest.java,
+  kafka/TaskEventConsumerTest.java}`.
+
+> Примечание к ревизии: ниже зафиксирован итог round-08. Выводы и вердикты round-01
+> (APPROVED), round-02 (APPROVED), round-04 (APPROVED), round-06 (APPROVED) сохранены
+> выше без изменений.
+
+## 1. Что проверено (round-08)
+
+Сверка реализации ревизии 5 дизайна — **явный и простой маппинг состояния задачи по типу
+события** (DEC-020 + DEC-020-a). Ревизия 5 затрагивает **только** process-model
+(`TaskEventService`/`TaskEventConsumer` + unit-тесты); `process-engine`, `process-ui`,
+`process-gateway` — без изменений.
+
+### 1.1 process-model — `stateTextFor` / `applyProcessEvent` (ADR-009 rev5, T-23/T-25)
+
+| Пункт | Ожидание (ревизия 5, design §3.2/§5.5; ADR-009 rev5) | Факт | Оценка |
+|---|---|---|---|
+| Сигнатура `stateTextFor(eventType, taskStatus, taskDefinitionKey)` | `eventType` — первым аргументом; 3 аргумента | `TaskEventService.java:158-159` — `private String stateTextFor(String eventType, String taskStatus, String taskDefinitionKey)` | ✅ |
+| `PROCESS_COMPLETED` → «ЗАВЕРШЕНО» | **всегда**, независимо от `taskStatus`/`taskDefinitionKey`; фолбэк `! <key>` не применяется (DEC-019/020) | `:160-162` — `if ("PROCESS_COMPLETED".equals(eventType)) return "ЗАВЕРШЕНО";` | ✅ |
+| `COMPLETED` → «НЕ ОПРЕДЕЛЕНО» | **всегда**, явное значение по типу события, **без** вложенного фолбэка `! <key>` (DEC-020) | `:163-165` — `if ("COMPLETED".equals(eventType)) return "НЕ ОПРЕДЕЛЕНО";` | ✅ |
+| `STARTED`/`TASK_*` → `taskStatus` | источник — `data.taskStatus` (DEC-012); при непустом — он сам | `:166-168` — `if (taskStatus != null && !taskStatus.isBlank()) return taskStatus;` | ✅ |
+| `STARTED`/`TASK_*`, пустой `taskStatus` → `"! " + taskDefinitionKey` | фолбэк **только** в ветке `STARTED` (DEC-020-a) | `:169` — `return "! " + taskDefinitionKey;` | ✅ |
+| `taskDefinitionKey` используется **только** в ветке `STARTED` | не применяется для `COMPLETED`/`PROCESS_COMPLETED` | `taskDefinitionKey` участвует только в финальном `return "! " + taskDefinitionKey;`, достижимом исключительно когда `eventType` ≠ `PROCESS_COMPLETED` и ≠ `COMPLETED` и `taskStatus` пуст | ✅ |
+| `COMPLETED` **не** использует `! <key>` | вердикт DEC-020 — без вложенного фолбэка | ветка `COMPLETED` возвращает «НЕ ОПРЕДЕЛЕНО» напрямую, без обращения к `taskDefinitionKey` | ✅ |
+| Сигнатура `applyProcessEvent(taskId, eventType, eventId, processInstanceId, taskStatus, taskDefinitionKey)` | передаёт `eventType` + `taskStatus` + `taskDefinitionKey` | `TaskEventService.java:92-94` — `applyProcessEvent(UUID taskId, String eventType, String eventId, String processInstanceId, String taskStatus, String taskDefinitionKey)`; вызывает `stateTextFor(eventType, taskStatus, taskDefinitionKey)` (`:115`) | ✅ |
+| Код простой/понятный, без вложенного фолбэка | явное требование простоты DEC-020 | `stateTextFor` — линейная цепочка из 2 `if` по `eventType` + `taskStatus`-условие + fallback; без вложенной тернарной каскадной вложенности | ✅ |
+| Нет новых зависимостей | NFR-02 | импорты — `java.time.Clock`, `java.util.Optional`, `java.util.UUID`, репозитории, `org.slf4j`, `org.springframework.*`; новых внешних зависимостей **нет** | ✅ |
+| Удалена неиспользуемая инъекция `taskProperties` | (минорное замечание round-06: мёртвое поле) | конструктор `:60-66` — только `TaskRepository`, `TaskStateRepository`, `Clock`; поле `taskProperties` **удалено** | ✅ |
+| `TaskEventConsumer` передаёт `eventType`/`taskStatus`/`taskDefinitionKey` | чтение из `data`, передача в `applyProcessEvent` | `TaskEventConsumer.java:84,90-92` (чтение), `:116-118` — `applyProcessEvent(taskId, eventType, eventId, processInstanceId, taskStatus, taskDefinitionKey)` | ✅ |
+
+### 1.2 process-model — прочие пункты ревизии 5 (без регресса от rev3/rev4)
+
+| Пункт | Ожидание | Факт | Оценка |
+|---|---|---|---|
+| Удалены `undefinedState`/`eventStateMapping` (DEC-015) | не используются; `TaskProperties` только `initialState`/`kafka.topic` | `stateTextFor`/`applyProcessEvent` на них не ссылаются; `TaskProperties` — rev3/rev4 удалены (подтверждено round-06, изменений нет) | ✅ |
+| Дедупликация по `sourceEventId` (ADR-004) | сохраняется | `TaskEventService.java:102-109` | ✅ |
+| Резервная запись `processInstanceId` (ADR-007, AC-08) | сохраняется | `:128-133` | ✅ |
+| `taskStatus`/`taskDefinitionKey`/`eventType` в DEBUG-логе (ADR-008 §9.1) | сохраняется (rev3) | `:135-139` — DEBUG применения с `eventType`/`taskStatus`/`taskDefinitionKey`/прошлое→новое | ✅ |
+| `launchable`/корреляция/`associateProcess` | без изменений (rev2/3) | не затронуты rev5; `associateProcess` без append «НЕ ОПРЕДЕЛЕНО» (rev3) | ✅ |
+
+### 1.3 unit-тесты (T-23/T-25, ревизия 5)
+
+| Пункт | Ожидание | Факт | Оценка |
+|---|---|---|---|
+| `STARTED` + непустой `taskStatus` → `taskStatus` | `applyProcessEventUsesTaskStatusWhenPresent` | `TaskEventServiceTest.java:74-99` — `"STARTED"` + «На согласовании» → saved.state == «На согласовании» | ✅ |
+| `STARTED` + пустой `taskStatus` + `taskDefinitionKey` → `! <key>` (DEC-020-a) | тест фолбэка на `STARTED` | `:102-120` — `applyProcessEventFallsBackToTaskDefinitionKeyOnStartedWhenTaskStatusBlank` («STARTED», «  », `sampleTask`) → `"! sampleTask"` | ✅ |
+| `COMPLETED` (+непустой `taskStatus`) → «НЕ ОПРЕДЕЛЕНО» (без `! <key>`) | тест на явное значение по типу события | `:123-142` — `applyProcessEventMapsCompletedToUndefinedDespiteTaskStatus` → «НЕ ОПРЕДЕЛЕНО» | ✅ |
+| `PROCESS_COMPLETED` (+непустой `taskStatus`) → «ЗАВЕРШЕНО» (DEC-019/020) | тест терминального | `:145-164` — `applyProcessEventMapsProcessCompletedToDoneDespiteTaskStatus` → «ЗАВЕРШЕНО» | ✅ |
+| `PROCESS_COMPLETED` (+пустые оба) → «ЗАВЕРШЕНО» (не `! null`, не предыдущее) | тест | `:167-187` — `applyProcessEventUsesDoneWhenProcessCompletedAndBothBlank` (null, null) → «ЗАВЕРШЕНО» | ✅ |
+| Конструктор сервиса без `TaskProperties` | соответствует новой сигнатуре | `TaskEventServiceTest.java:57-58` — `new TaskEventService(taskRepository, stateRepository, Clock.fixed(...))` | ✅ |
+| `TaskEventConsumerTest` — корректная передача параметров | порядок `(eventType, …, taskStatus, taskDefinitionKey)` | `:115-118,124-125,136-137,145-146` — `applyProcessEvent(..., "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY)` | ✅ |
+
+## 2. Критерии приёмки ревизии 5 — способ проверки (design.md §11)
+
+| AC | Способ проверки (ревизия 5) | Статус | Примечание (round-08) |
+|---|---|---|---|
+| AC-09 (переопределён DEC-012/014 + DEC-019 + DEC-020/DEC-020-a) | IT/юнит потребителя: `STARTED`+непустой `taskStatus` → `taskStatus`; `STARTED`+пустой → `! <key>`; `COMPLETED` → «НЕ ОПРЕДЕЛЕНО» (без `! <key>`); `PROCESS_COMPLETED` → всегда «ЗАВЕРШЕНО»; `associateProcess` не создаёт запись «НЕ ОПРЕДЕЛЕНО» | ✅ (unit-механизм) | `stateTextFor` (`:158-170`) и покрывающие тесты §1.3 реализуют формулу ревизии 5; `associateProcess` без записи состояния (rev3, без изменений). Сквозной IT — зона тестировщика (см. §4) |
+| AC-04 | IT потребителя (`@EmbeddedKafka`, end-to-end): демо доходит до `PROCESS_COMPLETED`, цепочка `STARTED → COMPLETED → PROCESS_COMPLETED`; `STARTED` → `taskStatus`/`! <key>`, `COMPLETED` → «НЕ ОПРЕДЕЛЕНО», финал «ЗАВЕРШЕНО» | ✅ (unit-механизм; сквозной — зона тестировщика) | `process-engine`/BPMN без изменений (rev3/rev4, round-06 APPROVED); маппинг в `stateTextFor` подтверждён; сквозной end-to-end — TESTING |
+| NFR-02 (без новых зависимостей) | без новой зависимости | ✅ | импорты/конструктор без внешних новых зависимостей; `pom.xml` не изменялся |
+| NFR-05 (обратная совместимость) | контракт событий/DTO не сломан | ✅ | изменена только **логика маппинга** process-model (T-23/T-25); контракт события (`taskStatus`, nullable) и DTO без изменений |
+| AC-08 / AC-10 (без регресса) | `launchable`, `processInstanceId`/`processKey`, колонка «процесс» | ✅ (без регресса) | rev2/rev3, не затронуты rev5 |
+
+`AC-01..AC-08`, `AC-10` — без регресса (реализованы ревизиями 1/2/3, APPROVED
+round-01/02/04/06); ревизия 5 процессуально их не затрагивает (изменения локализованы
+в process-model — NFR-05).
+
+## 3. Нарушения (violations, round-08)
+
+**Критичных нарушений не обнаружено.** Реализация соответствует `design.md` (ревизия 5),
+ADR-009 (rev5), решениям DEC-020/DEC-020-a (и DEC-019) по всем проверенным пунктам —
+process-model (backend); `process-engine`/`process-ui`/`process-gateway` — без изменений.
+Формальных дефектов (файл+строка), требующих REWORK, — нет.
+
+### Минорные наблюдения (не блокируют, REWORK не требуется)
+
+1. `TaskEventService.stateTextFor` объявлен `private` (хелпер), тогда как в `design.md`
+   §3.2/§5.5 и `approval.md` формула описана как `stateTextFor(...)` — без требования
+   публичности. Влияния нет; логика полностью покрыта через `applyProcessEvent` (тесты
+   §1.3 вызывают именно публичный `applyProcessEvent`). Косметика.
+2. `applyProcessEventMapsCompletedToUndefinedDespiteTaskStatus` использует
+   `TASK_KEY` (не пустой) в аргументах — но в ветке `COMPLETED` `taskDefinitionKey`
+   игнорируется. Тест корректно проверяет, что `COMPLETED` даёт «НЕ ОПРЕДЕЛЕНО» «даже при
+   непустом taskStatus»; наличие непустого `taskDefinitionKey` дополнительно подтверждает
+   его **неиспользование** (что и требуется по DEC-020). Надёжность достаточная.
+3. Прошлое минорное замечание round-06 (мёртвое поле `taskProperties` в `TaskEventService`)
+   **устранено** — инъекция удалена в round-08 (§1.1). Положительный итог.
+
+## 4. Падения `./mvnw -B -pl process-model -am verify` — плановый хэндофф тестировщику (НЕ нарушение)
+
+`./mvnw -B -pl process-model -am verify` **не зелёный**: unit-фаза **BUILD SUCCESS**
+(`Tests run: 71, Failures: 0, Errors: 0`), падают **только** 2 интеграционных теста
+тестировщика `*IT.java` (`TaskEventConsumerIT`), написанные под rev3/rev4:
+
+- `consumerAppliesProcessEventsUpToCompletedState` (`TaskEventConsumerIT.java:141`):
+  `expected: "На согласовании" but was: "НЕ ОПРЕДЕЛЕНО"` — по rev3/4 тест ожидал `taskStatus`
+  («На согласовании») для **всех** 3 событий; по rev5 (DEC-020) `COMPLETED` (индекс 2) →
+  **«НЕ ОПРЕДЕЛЕНО»**;
+- `consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank` (`:186`): тест на событии
+  **`COMPLETED`** с `taskStatus=null` ожидал `"! sampleTask"` (старый фолбэк на `COMPLETED`);
+  по rev5 (DEC-020-a) фолбэк `! <key>` применяется **только** к `STARTED`, для `COMPLETED` →
+  **«НЕ ОПРЕДЕЛЕНО»**.
+
+Это **зона тестировщика** (`process-model/src/test/java/.../TaskEventConsumerIT.java` —
+`*IT.java`): разработчик корректно **не правил** IT (AGENTS.md, зоны записи). Причины —
+**прямое следствие** одобренного пользователем изменения маппинга `COMPLETED` по rev5
+(DEC-020) и переноса фолбэка `! <key>` на `STARTED` (DEC-020-a). Ожидание обновления
+контракта `*IT.java` предусмотрено `design.md` §11 (AC-09, AC-04 — «ревизия 5») и
+`tasks.md` (T-23/T-25, «Ожидаемые интеграционные тесты», ревизия 4/5).
+
+**Подтверждаю как плановый хэндофф тестировщику в TESTING**, а НЕ как дефект реализации.
+Это НЕ нарушение архитектуры ревизии 5: изменение контракта IT — следствие
+DEC-020/DEC-020-a (плюс сохранённый финал «ЗАВЕРШЕНО» по DEC-019). Открытый `Q-ARCH`-вопрос
+не требуется; ссылки на решения — DEC-019/DEC-020/DEC-020-a и ADR-009 (rev5).
+
+## 5. Q-DEV-02 / Q-DEV-03 — согласование (subagent developer → manager; подтверждение архитектора)
+
+Оба вопроса зафиксированы разработчиком в `02-development/round-08/questions-to-manager.md`.
+**Подтверждаю их корректность и согласованность с ревизией 5 дизайна** — они не являются
+архитектурными вопросами (`Q-ARCH-*` не требуется), а представляют собой плановый хэндофф
+и уточнение для тестировщика:
+
+- **Q-DEV-02** — падение `-am verify` на 2 IT `TaskEventConsumerIT` (rev3/rev4). Согласен:
+  это плановый хэндофф тестировщику (см. §4), а НЕ дефект. Рекомендация разработчика
+  **вариант A** (тестировщик обновляет `*IT.java` под rev5) — верная; подтверждаю.
+- **Q-DEV-03** — для проверки фолбэка `! <key>` тест `consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank`
+  должен перейти с `COMPLETED` на **`STARTED`** (по DEC-020-a фолбэк применяется только к
+  `STARTED`). Согласен: рекомендация **вариант A** — корректна и полностью соответствует
+  ревизии 5 дизайна. Иначе (вариант B — оставить `COMPLETED`) тест перестал бы проверять
+  фолбэк «по назначению» и проверял бы только «НЕ ОПРЕДЕЛЕНО».
+
+Архитектурных решений по этим вопросам не требуется; дизайн ревизии 5 (ADR-009) уже
+однозначен и фиксирует ожидаемое поведение.
+
+## 6. Вердикт (round-08)
+
+**APPROVED.**
+
+Реализация round-08 корректно закрывает ревизию 5 дизайна (DEC-020 + DEC-020-a, ADR-009
+rev5):
+- **process-model (T-23/T-25):** `stateTextFor(eventType, taskStatus, taskDefinitionKey)` —
+  **явный и простой маппинг по типу события**: `PROCESS_COMPLETED` → всегда **«ЗАВЕРШЕНО»**
+  (DEC-019/020), `COMPLETED` → всегда **«НЕ ОПРЕДЕЛЕНО»** (DEC-020, **без** вложенного
+  фолбэка `! <key>`), `STARTED`/`TASK_*` → `taskStatus` / при пустом **`"! " +
+  taskDefinitionKey`** (DEC-020-a). `taskDefinitionKey` используется **только** в ветке
+  `STARTED`; `COMPLETED` **не** использует `! <key>`. `applyProcessEvent` принимает и
+  передаёт `eventType`+`taskStatus`+`taskDefinitionKey`. Удалена неиспользуемая инъекция
+  `taskProperties` (закрыто минорное замечание round-06). Код простой, без новых
+  зависимостей (NFR-02); `process-engine`/`process-ui`/`process-gateway` — без изменений
+  (NFR-05). Correляция/дедупликация/`launchable`/`associateProcess` — без регресса.
+
+AC-09 (явный маппинг по типу события, DEC-020/DEC-020-a) и NFR-02 подтверждены unit-механизмом.
+Передача в TESTING возможна. **Рекомендация тестировщику** (см. §4/§5): обновить контракт
+`TaskEventConsumerIT` под rev5 — (1) цепочка демо «На согласовании» (`STARTED`) →
+«НЕ ОПРЕДЕЛЕНО» (`COMPLETED`) → «ЗАВЕРШЕНО» (`PROCESS_COMPLETED`) вместо трижды
+«На согласовании»; (2) тест фолбэка `! <key>` перевести на событие **`STARTED`** (по
+DEC-020-a), для `COMPLETED` ожидать «НЕ ОПРЕДЕЛЕНО»; (3) подтвердить финал
+`PROCESS_COMPLETED` → «ЗАВЕРШЕНО» (DEC-019/020). Сквозные AC-04/AC-06/AC-09 — в TESTING.
+`AC-01..AC-08`, `AC-10` подтверждаются без регресса (round-01/02/04/06 — APPROVED).
+
+## 7. Открытые вопросы (round-08)
+
+`Q-ARCH-*` — нет. Вопросы ревизии 5 закрыты решением пользователя DEC-020/DEC-020-a
+(зафиксировано в `design.md` §15 и `approval.md`). `Q-DEV-02`/`Q-DEV-03` (разработчик) —
+подтверждены как плановый хэндофф/уточнение тестировщику (§5), новых архитектурных
+вопросов не порождают.
+
+## 8. Риски (round-08)
+
+- Передача в TESTING при падениях 2 IT `TaskEventConsumerIT` (*IT.java — зона тестировщика,
+  rev3/rev4): управляется плановой доработкой тестировщика (§4); к качеству реализации
+  (backend process-model) не относится. Приверженность — DEC-020/DEC-020-a (подтверждено
+  пользователем).
+- **Какие IT зоны тестировщика требуют обновления** (для менеджера/тестировщика):
+  - **`TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState`** — ожидать
+    цепочку «На согласовании» → «НЕ ОПРЕДЕЛЕНО» → «ЗАВЕРШЕНО» (по индексам истории журнала
+    `STARTED`/`COMPLETED`/`PROCESS_COMPLETED`), а не трижды «На согласовании».
+  - **`TaskEventConsumerIT.consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank`** —
+    для проверки фолбэка `! <key>` использовать событие **`STARTED`** (а не `COMPLETED`),
+    т.к. по DEC-020-a фолбэк применяется только к `STARTED`.
+- Ограничение (не новое, из дизайна): `processKey` в событии движка отсутствует → резервная
+  запись потребителем оставляет `processKey=null`; UI корректно показывает только
+  `processInstanceId` (`renderProcess`). Без изменений от rev2/3.
+- Осознанное следствие DEC-020: в демо на `COMPLETED` состояние = **«НЕ ОПРЕДЕЛЕНО»**
+  (не «На согласовании»), на `PROCESS_COMPLETED` — **«ЗАВЕРШЕНО»**. Соответствует явному
+  решению пользователя о простоте; зафиксировано в §5.5/§5.7. Критичности нет.

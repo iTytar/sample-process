@@ -187,3 +187,9 @@
 - TaskEventService.stateTextFor(eventType, taskStatus, taskDefinitionKey): PROCESS_COMPLETED→«ЗАВЕРШЕНО»; COMPLETED→«НЕ ОПРЕДЕЛЕНО»; STARTED→taskStatus/`! <key>`. Удалена неиспользуемая инъекция taskProperties. Consumer уже передавал eventType/taskStatus/taskDefinitionKey.
 - Unit `-pl process-model -am test` BUILD SUCCESS (71 тест). verify — падают 2 IT тестировщика (rev3/4).
 - Q-DEV-02 (IT тестировщика требуют обновления), Q-DEV-03 (фолбэк `! <key>` тестировать на STARTED, не COMPLETED).
+
+## 2026-12-06T19:00:00Z — ARCHITECTURE_REVIEW (round-08, rev5)
+- Роль: architect. Статус: DONE, вердикт: APPROVED.
+- Файл: 01-architecture/review.md (секция round-08; прошлые секции сохранены).
+- Подтверждено: stateTextFor(eventType, taskStatus, taskDefinitionKey) — PROCESS_COMPLETED→«ЗАВЕРШЕНО», COMPLETED→«НЕ ОПРЕДЕЛЕНО», STARTED→taskStatus/`! <key>`; taskDefinitionKey только в ветке STARTED; просто, без новых зависимостей; AC-09/AC-04 подтверждены unit. Удалена неиспользуемая инъекция taskProperties.
+- Violations: нет критичных. Падения verify — только 2 IT тестировщика (rev3/4), плановый хэндофф. Q-DEV-02/03 согласованы. Передача в TESTING.
