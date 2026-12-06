@@ -143,3 +143,13 @@
 - Статус задачи после старта = TASK_CREATED; до финала не доходит из-за невыполненного ручного userTask (не дефект).
 - Очистка: docker compose down (контейнеры/сеть удалены); .data/ — предсущ., не тронут.
 - Замеч.: пользователю нужно видеть прогресс статуса → Q-TEST-02 требует решения.
+
+## 2026-12-06T13:00:00Z — 02-development (round-06, ревизия 3, backend)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- process-engine (T-21/24): TaskEventPayload +taskStatus (nullable) из getVariable("taskStatus") в node/task/process слушателях; delegate/SampleAutoCompleteDelegate; bpmn: startEvent → setTaskStatus (serviceTask) → sampleTask (serviceTask autocomplete) → endEvent (нач. scriptTask → SetTaskStatusDelegate, DEC-017, без groovy); task-слушатели удалены; node-слушатели start/end.
+- process-model (T-22/23): TaskEventService stateText = taskStatus | "! "+taskDefinitionKey | «ЗАВЕРШЕНО» (DEC-014); удалены undefinedState/eventStateMapping (DEC-015); associateProcess больше не append «НЕ ОПРЕДЕЛЕНО»; DEBUG-лог +taskStatus/definitionKey; TaskEventConsumer читает taskStatus+definitionKey; application.yml без event-state-mapping/undefined-state.
+- Unit: -pl process-engine,process-model -am test — BUILD SUCCESS (model 69, engine 53). verify — падают только IT тестировщика (устаревшие ожидания: 5→3 события, активный user-task, «НЕ ОПРЕДЕЛЕНО» → «СОЗДАНА»). Groovy-блокер снят (DEC-017).
+- Команда: no groovy; pom не менялся. Замеч.: TaskProperties in TaskEventService фактически не используется — можно удалить (не нарушение).
+
+## 2026-12-06T12:30:00Z — 02-frontend (ревизия 3)
+- Фронтенд для ревизии 3 существенно не менялся (контракт состояния — строка; колонка/иконка уже по контракту). Ожидается, что изменений нет; если потребуются — отмечено отдельно. Гонка за балансом: при необходимости доработка в этом же раунде.

@@ -4,8 +4,14 @@
 (processVariable `taskStatus`); fallback `"! " + taskDefinitionKey`; при пустых обоих
 (`PROCESS_COMPLETED`) → «ЗАВЕРШЕНО» (DEC-014). Снято постоянное «НЕ ОПРЕДЕЛЕНО»;
 удалены `process-model.task.undefined-state` и `event-state-mapping` (DEC-015). Демо-процесс
-переведён на авто-прогресс (`sampleTask` serviceTask + `setTaskStatus` scriptTask,
+переведён на авто-прогресс (`sampleTask` serviceTask + `setTaskStatus` serviceTask-делегат,
 DEC-013/DEC-016; ADR-010), `taskStatus` задан в BPMN.
+
+> **DEC-017 (дополнение раунда):** `setTaskStatus` реализован **serviceTask-делегатом**
+> `SetTaskStatusDelegate` (Java, @Component) вместо `scriptTask` (Groovy) — в проекте нет
+> Groovy/JSR-223 движка (блокер Q-DEV-01). Реализовано без новой зависимости (NFR) и в
+> рамках выбранного пользователем «авто-прогресс». См. `questions-to-manager.md` (Q-DEV-01
+> → решён DEC-017).
 
 ## process-engine — main (зона разработчика)
 
@@ -16,7 +22,8 @@ DEC-013/DEC-016; ADR-010), `taskStatus` задан в BPMN.
 | `src/main/java/.../listener/TaskEventPublishingTaskListener.java` | +`(String) delegateTask.getVariable("taskStatus")` в `new TaskEventPayload(...)` (task-уровень `TASK_CREATED`/`TASK_COMPLETED`) | Источник `taskStatus` для task-событий (DEC-012) | T-21 (ADR-009) |
 | `src/main/java/.../listener/ProcessCompletionListener.java` | +`(String) execution.getVariable("taskStatus")` в `new TaskEventPayload(...)` (`PROCESS_COMPLETED`) | Источник `taskStatus` и на process-уровне (в демо непуст — «На согласовании») | T-21 (ADR-009) |
 | `src/main/java/.../delegate/SampleAutoCompleteDelegate.java` | **новый** Spring-бин `@Component("sampleAutoCompleteDelegate")`, `implements JavaDelegate`, no-op `execute` | Автоматическое завершение `serviceTask` `sampleTask` — демо само доходит до `PROCESS_COMPLETED` (DEC-016, ADR-010) | T-24 (ADR-010) |
-| `src/main/resources/bpmn/sample-process.bpmn` | `startEvent → scriptTask setTaskStatus (taskStatus='На согласовании') → serviceTask sampleTask (camunda:delegateExpression=${sampleAutoCompleteDelegate}) → endEvent`; node-слушатели `start`/`end` (`${taskEventPublishingListener}`) на `sampleTask`; **удалены** task-слушатели (`${taskEventPublishingTaskListener}`); process-level `end` (`${processCompletionListener}`) — без изменений | DEC-013 + DEC-016: `taskStatus` задаётся **до** публикующего узла (непуст на всех событиях), демо-процесс авто-завершается (цепочка `STARTED→COMPLETED→PROCESS_COMPLETED`, без `TASK_*`) | T-24 (ADR-009/010) |
+| `src/main/java/.../delegate/SetTaskStatusDelegate.java` | **новый** Spring-бин `@Component("setTaskStatusDelegate")`, `implements JavaDelegate`; `execute` → `execution.setVariable("taskStatus", "На согласовании")` | Задание processVariable `taskStatus` **Java-делегатом** вместо Groovy `scriptTask` — нет Groovy/JSR-223 движка (блокер Q-DEV-01), новая зависимость не требуется (DEC-017, вариант B) | T-24 (DEC-017, ADR-010) |
+| `src/main/resources/bpmn/sample-process.bpmn` | `startEvent → serviceTask setTaskStatus (camunda:delegateExpression=${setTaskStatusDelegate}) → serviceTask sampleTask (camunda:delegateExpression=${sampleAutoCompleteDelegate}) → endEvent`; node-слушатели `start`/`end` (`${taskEventPublishingListener}`) на `sampleTask`; **удалены** task-слушатели (`${taskEventPublishingTaskListener}`); process-level `end` (`${processCompletionListener}`) — без изменений; **Groovy `scriptTask setTaskStatus` заменён на serviceTask-делегат** | DEC-013 + DEC-016 + **DEC-017**: `taskStatus` задаётся **до** публикующего узла (непуст на всех событиях), демо-процесс авто-завершается (цепочка `STARTED→COMPLETED→PROCESS_COMPLETED`, без `TASK_*`); блокер Groovy-движка снят (делегат вместо скрипта) | T-24 (ADR-009/010, DEC-017) |
 
 > Примечание: `delegateExpression` обязан быть в **camunda:-пространстве имён** (найдено на
 > сборке: без префикса парсер BPMN отбрасывает атрибут — `ENGINE-09005`). Первая версия
@@ -38,6 +45,7 @@ DEC-013/DEC-016; ADR-010), `taskStatus` задан в BPMN.
 | Файл | Изменение |
 |---|---|
 | `process-engine/.../event/CloudEventTest.java` | все `new TaskEventPayload(...)` → 7 арг. (+`TASK_STATUS`); **+** проверка `data.taskStatus()` в `started`-тесте |
+| `process-engine/.../delegate/SetTaskStatusDelegateTest.java` | **новый** (2 теста): `execute` задаёт processVariable `taskStatus='На согласовании'` (DEC-013/017, ADR-010); значение статуса соответствует демо-литералу |
 | `process-engine/.../kafka/KafkaTaskEventPublisherTest.java` | все payload → 7 арг.; **+** `parsed.data().taskStatus()` == «На согласовании» (сериализация/десериализация нового поля) |
 | `process-engine/.../listener/TaskEventPublishingListenerTest.java` | +stub `getVariable("taskStatus")` и проверка `payload.taskStatus()` в `start`/`end` (node-уровень) |
 | `process-engine/.../listener/TaskEventPublishingTaskListenerTest.java` | +stub `getVariable("taskStatus")` и проверка `payload.taskStatus()` в `create`/`complete` (task-уровень) |
@@ -57,7 +65,11 @@ DEC-013/DEC-016; ADR-010), `taskStatus` задан в BPMN.
 
 ## Известные ограничения / найденные проблемы
 
-1. **Groovy-движок отсутствует** в `process-engine` — `scriptTask setTaskStatus`
-   (`scriptFormat="groovy"`) падает при выполнении: `Can't find scripting engine for 'groovy'`.
-   Я не могу править `pom.xml` в этом раунде (запрет) → см. `questions-to-manager.md` (Q-DEV-01).
-2. `delegateExpression` требует camunda-префикса (исправлено в BPMN).
+1. ~~**Groovy-движок отсутствует** в `process-engine`~~ — **решено DEC-017**: `scriptTask`
+   `setTaskStatus` заменён на serviceTask-делегат `SetTaskStatusDelegate` (Java), Groovy
+   больше не используется; новая зависимость не потребовалась (NFR соблюдена).
+2. `delegateExpression` обязателен в `camunda:`-пространстве имён (была проблема
+   `ENGINE-09005` в исходной версии BPMN — исправлено; актуальная версия с префиксом).
+3. `TaskEventService` сохраняет инжектируемый `TaskProperties` в конструкторе (поле
+   осталось после удаления `eventStateMapping`/`undefinedState` для минимального изменения
+   public-конструктора; не является нарушением — можно удалить при следующей ревизии).

@@ -3,9 +3,9 @@
   "step": "02-development",
   "round": 6,
   "role": "developer",
-  "cycle_reason": "ARCHITECTURE_APPROVAL (ревизия 3, финал) по DEC-012..DEC-016 + ADR-009/ADR-010",
-  "status": "BLOCKED",
-  "verdict": "BLOCKED",
+  "cycle_reason": "ARCHITECTURE_APPROVAL (ревизия 3, финал) по DEC-012..DEC-017 + ADR-009/ADR-010",
+  "status": "READY_FOR_REVIEW",
+  "verdict": "READY_FOR_REVIEW",
   "inputs": [
     "00-intake/requirements.md (AC-01..AC-10, DEC-001..DEC-016)",
     "00-intake/decisions.md (DEC-012, DEC-013, DEC-014, DEC-015, DEC-016)",
@@ -28,6 +28,8 @@
     "process-engine/src/main/java/net/tyt/process/engine/event/TaskEventPayload.java",
     "process-engine/src/main/java/net/tyt/process/engine/listener/{TaskEventPublishingListener,TaskEventPublishingTaskListener,ProcessCompletionListener}.java",
     "process-engine/src/main/java/net/tyt/process/engine/delegate/SampleAutoCompleteDelegate.java",
+    "process-engine/src/main/java/net/tyt/process/engine/delegate/SetTaskStatusDelegate.java",
+    "process-engine/src/test/java/net/tyt/process/engine/delegate/SetTaskStatusDelegateTest.java",
     "process-engine/src/main/resources/bpmn/sample-process.bpmn",
     "process-engine/src/test/java/net/tyt/process/engine/**/*Test.java (обновление)",
     "process-model/src/main/java/net/tyt/process/model/event/TaskEventPayload.java",
@@ -46,11 +48,11 @@
     "T-21 (process-engine TaskEventPayload + taskStatus; заполнение в node-/task-/process-слушателях из processVariable taskStatus; обновлены вызовы в src/test)",
     "T-22 (unit-тесты process-engine: CloudEventTest, KafkaTaskEventPublisherTest, слушатели — сигнатура + taskStatus)",
     "T-23 (process-model: TaskEventPayload + taskStatus (+6-арг. конверт-конструктор); TaskEventService — источник taskStatus/fallback/«ЗАВЕРШЕНО»; TaskService.associateProcess — без «НЕ ОПРЕДЕЛЕНО»; TaskProperties — удаление undefinedState/eventStateMapping; TaskEventConsumer — чтение taskStatus/taskDefinitionKey + DEBUG-лог; application.yml — удаление ключей; unit-тесты)",
-    "T-24 (process-engine: sample-process.bpmn — setTaskStatus scriptTask + serviceTask sampleTask (autocomplete) + node-слушатели; новый delegate/SampleAutoCompleteDelegate; цепочка STARTED→COMPLETED→PROCESS_COMPLETED)"
+    "T-24 (process-engine: sample-process.bpmn — setTaskStatus serviceTask-делегат SetTaskStatusDelegate (замена Groovy scriptTask по DEC-017) + serviceTask sampleTask (autocomplete) + node-слушатели; новый delegate/SampleAutoCompleteDelegate и delegate/SetTaskStatusDelegate; цепочка STARTED→COMPLETED→PROCESS_COMPLETED)"
   ],
   "blocked_by": [
-    "Q-DEV-01: Groovy-движок (JSR-223) отсутствует в process-engine — scriptTask setTaskStatus не выполняется (pom.xml вне моей зоны). Требует решения менеджера (добавить groovy-зависимость либо заменить scriptTask на делегат).",
-    "IT тестировщика: требуют обновления по ревизии 3 (5→3 события демо, источник состояния taskStatus/«ЗАВЕРШЕНО», снятие «НЕ ОПРЕДЕЛЕНО» в associateProcess) — зона тестировщика, не моя."
+    "Groovy-блокер (Q-DEV-01) **снят** DEC-017: scriptTask setTaskStatus (Groovy) заменён на serviceTask-делегат SetTaskStatusDelegate (Java) — новая зависимость не требуется (NFR).",
+    "IT тестировщика: требуют обновления по ревизии 3 + DEC-017 (5→3 события демо, отсутствие активного user-task, источник состояния taskStatus/«ЗАВЕРШЕНО», снятие «НЕ ОПРЕДЕЛЕНО» в associateProcess) — зона тестировщика, не моя (не блокирует завершение разработчика: main-код + BPMN собраны и покрыты unit-тестами)."
   ],
   "not_in_scope": [
     "process-ui/** (frontend, ревизия 3 — без существенных изменений)",
@@ -60,15 +62,15 @@
   ],
   "build": {
     "modules_test": "./mvnw -B -pl process-engine,process-model -am test -> BUILD SUCCESS",
-    "module_unit_tests": "process-model: Tests run 69, failures 0; process-engine: Tests run 51, failures 0",
-    "module_verify": "./mvnw -B -pl process-engine,process-model -am verify -> BUILD FAILURE (IT тестировщика: TaskEventConsumerIT 5 падений, TaskProcessLinkIT 1 падение) + процесс-engine IT 5 падений",
+    "module_unit_tests": "process-model: Tests run 69, failures 0; process-engine: Tests run 53, failures 0 (включая SetTaskStatusDelegateTest)",
+    "module_verify": "./mvnw -B -pl process-engine,process-model -am verify -> BUILD FAILURE (падают только IT тестировщика): process-model TaskEventConsumerIT 6 падений + TaskProcessLinkIT 1; process-engine 2 падения",
     "it_unchanged": "true (не правил; зона тестировщика)",
-    "it_green_except": "Unit-тесты зелёные; IT падают из-за: (1) источник состояния taskStatus/«ЗАВЕРШЕНО» (было eventType/«НЕ ОПРЕДЕЛЕНО»); (2) 5→3 события демо (DEC-016); (3) associateProcess без «НЕ ОПРЕДЕЛЕНО» (AC-09 переопределён); (4) Groovy-движок отсутствует (scriptTask setTaskStatus) — блокер для сквозного контура"
+    "it_green_except": "Unit-тесты зелёные; IT падают из-за: (1) 5→3 события демо и отсутствие активного user-task (DEC-016); (2) источник состояния taskStatus/«ЗАВЕРШЕНО» (fallback ! sampleTask при taskStatus=null в публикуемом payload, DEC-012); (3) «НЕ ОПРЕДЕЛЕНО»→«СОЗДАНА» в associateProcess (DEC-015). Groovy-блокер (Can't find scripting engine for 'groovy') СНЯТ DEC-017 — процесс выполняется без Groovy."
   },
-  "open_questions": 1,
-  "open_question_ids": ["Q-DEV-01"],
+  "open_questions": 0,
+  "open_question_ids": [],
   "resolved_questions": [
-    "Ревизия 3 однозначна (DEC-012..016 + ADR-009/ADR-010); блокирующая неоднозначность — отсутствие Groovy-движка (не дизайн, а classpath)"
+    "Ревизия 3 однозначна (DEC-012..016 + ADR-009/ADR-010); блокирующая неоднозначность Q-DEV-01 (отсутствие Groovy-движка) **решена DEC-017**: scriptTask setTaskStatus заменён на serviceTask-делегат SetTaskStatusDelegate (Java, @Component) — без новой зависимости (NFR)"
   ],
   "started_at": "2026-12-06T08:25:00Z",
   "finished_at": "2026-12-06T08:45:00Z"

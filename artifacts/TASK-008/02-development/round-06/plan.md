@@ -2,12 +2,14 @@
 
 ## Цель раунда
 
-Реализовать ревизию 3 дизайна (финал, DEC-012..DEC-016; ADR-009, ADR-010) в **backend**
+Реализовать ревизию 3 дизайна (финал, DEC-012..DEC-017; ADR-009, ADR-010) в **backend**
 (`process-engine` + `process-model`): состояние задачи из `data.taskStatus` (источник
 processVariable `taskStatus`), fallback `"! " + taskDefinitionKey`, «ЗАВЕРШЕНО» на
 `PROCESS_COMPLETED` (DEC-014); снятие «НЕ ОПРЕДЕЛЕНО» и удаление `undefined-state`/
 `event-state-mapping` (DEC-015); авто-прогресс демо-процесса (DEC-016) + задание
-`taskStatus` в `sample-process.bpmn` (DEC-013).
+`taskStatus` в `sample-process.bpmn` (DEC-013). **DEC-017:** `setTaskStatus` реализован
+serviceTask-делегатом `SetTaskStatusDelegate` (Java) вместо Groovy `scriptTask`
+(блокер Q-DEV-01 — нет Groovy/JSR-223 движка; новая зависимость не требуется).
 
 ## Закрываемые задачи (ревизия 3)
 
@@ -48,4 +50,4 @@ processVariable `taskStatus`), fallback `"! " + taskDefinitionKey`, «ЗАВЕР
 - `process-ui/**` (frontend, ревизия 3 — без существенных изменений).
 - `01-architecture/**`, `03-testing/**`.
 - `*IT.java`, `src/test/resources/it/**` (зона тестировщика — требует обновления по 5→3 событиям и источнику состояния).
-- `pom.xml` (зона менеджера/devops — см. Q-DEV-01 про Groovy-движок).
+- `pom.xml` (зона менеджера/devops — правка не потребовалась: Groovy-блокер снят DEC-017 заменой на делегат, новая зависимость не нужна).

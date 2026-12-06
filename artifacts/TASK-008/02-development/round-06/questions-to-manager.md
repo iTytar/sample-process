@@ -1,6 +1,13 @@
 # Questions to manager: TASK-008 — 02-development, round-06 (ревизия 3)
 
-### Q-DEV-01
+> **Q-DEV-01 — РЕШЁН (DEC-017).** Ответ менеджера: заменить `scriptTask setTaskStatus`
+> (Groovy) на serviceTask-делегат `SetTaskStatusDelegate` (Java, @Component), задающий
+> processVariable `taskStatus='На согласовании'`; без новой зависимости (NFR). Реализовано
+> в этом раунде: BPMN переведён на `serviceTask camunda:delegateExpression="${setTaskStatusDelegate}"`,
+> создан `delegate/SetTaskStatusDelegate.java`. Groovy больше не используется, `pom.xml`
+> не менялся. Открытых вопросов нет.
+
+### Q-DEV-01 (исторический — решён DEC-017)
 
 - **Контекст:** Ревизия 3 (DEC-013 + DEC-016, ADR-010) требует задать processVariable
   `taskStatus` в демо-процессе. По дизайну §3.1.1/ADR-010 это реализовано как
