@@ -1,0 +1,33 @@
+{
+  "task": "TASK-008",
+  "step": "02-development",
+  "round": 08,
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "designRevision": 5,
+  "basis": "DEC-020 / DEC-020-a",
+  "closedTasks": ["T-23", "T-25"],
+  "unitTests": {
+    "command": "./mvnw -B -pl process-model -am test",
+    "result": "BUILD SUCCESS",
+    "testsRun": 71,
+    "failures": 0,
+    "errors": 0
+  },
+  "verify": {
+    "command": "./mvnw -B -pl process-model -am verify",
+    "result": "BUILD FAILURE (expected — tester's *IT.java on old mapping)",
+    "unitPhase": "SUCCESS",
+    "failingTests": [
+      "TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState",
+      "TaskEventConsumerIT.consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank"
+    ],
+    "note": "Failures are in tester zone (*IT.java), caused by rev5 COMPLETED→«НЕ ОПРЕДЕЛЕНО» mapping (DEC-020); NOT touched by developer."
+  },
+  "changedFiles": [
+    "process-model/src/main/java/net/tyt/process/model/service/TaskEventService.java",
+    "process-model/src/test/java/net/tyt/process/model/service/TaskEventServiceTest.java"
+  ],
+  "questions": ["Q-DEV-02", "Q-DEV-03"]
+}

@@ -1,29 +1,44 @@
-# Approval: TASK-008 (ARCHITECTURE_APPROVAL, ревизия 3)
+# Approval: TASK-008 (ARCHITECTURE_APPROVAL, ревизия 5)
 
 - Роль: manager
-- Раунд: 06
-- Итерация: 3/3 (ревизия 3)
-- Вердикт: ожидает решения пользователя
+- Раунд: 08 (DELIVERY_REWORK)
+- Итерация: 5/5 (ревизия 5)
+- Вердикт: APPROVED_BY_USER
 - Дата: 2026-12-06
 
 ## Сводка решения
 
-**DEC-012** — состояние задачи из `data.taskStatus` события (processVariable `taskStatus`); при отсутствии — `"! " + taskDefinitionKey`; постоянное «НЕ ОПРЕДЕЛЕНО» снимается.
+**DEC-020** — явный и простой маппинг состояния задачи по типу события:
+- `STARTED` → `data.taskStatus`
+- `COMPLETED` → «НЕ ОПРЕДЕЛЕНО»
+- `PROCESS_COMPLETED` → «ЗАВЕРШЕНО»
 
-**DEC-013** — задать processVariable `taskStatus` («На согласовании») на userTask в `sample-process.bpmn` для человекочитаемого live-статуса.
+**DEC-020-a** — фолбэк для `STARTED` при неопределённом `data.taskStatus`: `"! " + taskDefinitionKey` (только для STARTED; COMPLETED → всегда «НЕ ОПРЕДЕЛЕНО», PROCESS_COMPLETED → всегда «ЗАВЕРШЕНО»).
 
-**DEC-014** — на `PROCESS_COMPLETED` при пустых `taskStatus` и `taskDefinitionKey` → состояние «ЗАВЕРШЕНО».
+**Итоговая формула** (rev5, ADR-009):
+```
+stateTextFor(eventType, taskStatus, taskDefinitionKey) =
+    eventType == "PROCESS_COMPLETED" ? "ЗАВЕРШЕНО"     // DEC-019/020
+  : eventType == "COMPLETED"         ? "НЕ ОПРЕДЕЛЕНО"  // DEC-020
+  : STARTED                          : taskStatus не пуст ? taskStatus : "! " + taskDefinitionKey  // DEC-020-a
+```
 
-**DEC-015** — удалить устаревшие `undefined-state`/`event-state-mapping`; источник состояния — `taskStatus`.
+**Демо-цепочка:** «На согласовании» (STARTED) → «НЕ ОПРЕДЕЛЕНО» (COMPLETED) → «ЗАВЕРШЕНО» (PROCESS_COMPLETED).
 
-**ADR-009** — источник состояния `taskStatus` + fallback `! <key>` + «ЗАВЕРШЕНО» на завершении; суперседирует ADR-005 и частично ADR-007. `launchable`, корреляция, дедупликация — сохраняются.
+## Затрагиваемые файлы
 
-**Причина «состояние застряло на НЕ ОПРЕДЕЛЕНО»:** после DEC-011 Kafka-подключение восстановлено, но состояние производилось от `eventType`/`undefinedState`; теперь источник — `taskStatus` из процесса (читаемый статус), с fallback.
+**process-model (зона разработчика):** `service/TaskEventService` (`stateTextFor(eventType, taskStatus, taskDefinitionKey)`), `kafka/TaskEventConsumer` (передача `taskDefinitionKey`), unit-тесты.
 
-**Затрагиваемые файлы:** `process-engine/**` (TaskEventPayload + слушатели + bpmn/sample-process.bpmn + unit), `process-model/**` (TaskProperties/application.yml — удаление undefined-state/event-state-mapping; TaskEventService/TaskEventConsumer — источник taskStatus/fallback/«ЗАВЕРШЕНО»; unit), `process-ui` — без существенных изменений. `process-gateway` — без изменений.
+**process-engine** — без изменений (контракт `data.taskStatus`/авто-прогресс демо сохранён, T-21/T-22/T-24).
 
-**Проверка:** `./mvnw -B verify` (BUILD SUCCESS), IT движка/модели (taskStatus, fallback, «ЗАВЕРШЕНО», ДEC-013 BPMN).
+**process-gateway, process-ui** — без изменений.
+
+**Зона тестировщика:** `*IT.java` (демо-финал «ЗАВЕРШЕНО», `TaskEventConsumerIT` — STARTED/`! <key>`, COMPLETED→«НЕ ОПРЕДЕЛЕНО», PROCESS_COMPLETED→«ЗАВЕРШЕНО»).
+
+## Проверка
+
+`./mvnw -B verify` (BUILD SUCCESS), `./mvnw -B clean install` (BUILD SUCCESS), AC-04/AC-09.
 
 ## Ответ пользователя
 
-Ожидается подтверждение пользователя.
+Согласовано (ревизия 5: DEC-020/020-a, явный маппинг).

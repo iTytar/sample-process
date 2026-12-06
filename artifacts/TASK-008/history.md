@@ -176,3 +176,14 @@
 - Команды: TaskEventConsumerIT 5× BUILD SUCCESS (8/8); `./mvnw -B clean install` 2× BUILD SUCCESS (~4:11); `./mvnw -B verify` BUILD SUCCESS — регресса нет. AC 10/10.
 - DEF-001 (major, флейка теста) fixed/подтверждён стабильно. Открытых blocker/major нет. Окружение чистое.
 - Замеч.: обновление manifest/history — зона менеджера.
+
+## 2026-12-06T18:00:00Z — 01-architecture (rev5, DEC-020/020-a)
+- Роль: architect. Статус: DONE, вердикт: READY_FOR_DEVELOPMENT.
+- Ревизия 5: явный маппинг — STARTED→taskStatus (при пустом→`! <key>`, DEC-020-a); COMPLETED→«НЕ ОПРЕДЕЛЕНО»; PROCESS_COMPLETED→«ЗАВЕРШЕНО» (DEC-019/020). design.md §3.2/§5.5/§5.6/§11/§14; ADR-009 rev5; tasks T-23/T-25; step.json rev5. Q-ARCH-* нет.
+- Согласовано пользователем (rev5). approval.md APPROVED_BY_USER.
+
+## 2026-12-06T18:30:00Z — 02-development (round-08, rev5)
+- Роль: developer. Статус: DONE, вердикт: READY_FOR_REVIEW.
+- TaskEventService.stateTextFor(eventType, taskStatus, taskDefinitionKey): PROCESS_COMPLETED→«ЗАВЕРШЕНО»; COMPLETED→«НЕ ОПРЕДЕЛЕНО»; STARTED→taskStatus/`! <key>`. Удалена неиспользуемая инъекция taskProperties. Consumer уже передавал eventType/taskStatus/taskDefinitionKey.
+- Unit `-pl process-model -am test` BUILD SUCCESS (71 тест). verify — падают 2 IT тестировщика (rev3/4).
+- Q-DEV-02 (IT тестировщика требуют обновления), Q-DEV-03 (фолбэк `! <key>` тестировать на STARTED, не COMPLETED).
