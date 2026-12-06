@@ -1,25 +1,29 @@
-# Approval: TASK-008 (ARCHITECTURE_APPROVAL, ревизия 2)
+# Approval: TASK-008 (ARCHITECTURE_APPROVAL, ревизия 3)
 
 - Роль: manager
-- Раунд: 04
-- Итерация: 2/3 (ревизия 2)
-- Вердикт: **APPROVED_BY_USER**
-- Дата: 2026-12-05
+- Раунд: 06
+- Итерация: 3/3 (ревизия 3)
+- Вердикт: ожидает решения пользователя
+- Дата: 2026-12-06
 
 ## Сводка решения
 
-**DEC-010** — замечание пользователя (после запуска статус не меняется; исключить повторный запуск; колонка процесса). Пользователь уточнил: добавить переходное состояние **«НЕ ОПРЕДЕЛЕНО»** (после «Старт» и между событиями шага), хранить `processInstanceId`/`processKey` на задаче, колонка «процесс» (processInstanceId + processKey, при null — `-`).
+**DEC-012** — состояние задачи из `data.taskStatus` события (processVariable `taskStatus`); при отсутствии — `"! " + taskDefinitionKey`; постоянное «НЕ ОПРЕДЕЛЕНО» снимается.
 
-**ADR-007** — хранение `processInstanceId`/`processKey` на задаче + переходное состояние + защита от повторного запуска (`launchable = state==СОЗДАНА && processInstanceId==null`); новый эндпоинт `POST /api/v1/tasks/{id}/process`; резервная корреляция по `processInstanceId`.
+**DEC-013** — задать processVariable `taskStatus` («На согласовании») на userTask в `sample-process.bpmn` для человекочитаемого live-статуса.
 
-**ADR-008** — debug-логирование приёма/обработки событий в process-model (уровень DEBUG, по умолчанию INFO, `logging.level.<package>`).
+**DEC-014** — на `PROCESS_COMPLETED` при пустых `taskStatus` и `taskDefinitionKey` → состояние «ЗАВЕРШЕНО».
 
-**Причина «статус не меняется»:** латентность/асинхронность + хрупкая корреляция по `businessKey` (возможен `null` → пропуск) + нечитаемый технический статус. Закрывается избыточно (синхронное «НЕ ОПРЕДЕЛЕНО» + резервная корреляция по processInstanceId + логирование для диагностики).
+**DEC-015** — удалить устаревшие `undefined-state`/`event-state-mapping`; источник состояния — `taskStatus`.
 
-**Затрагиваемые файлы:** `process-model/**` (domain Task + processInstanceId/processKey, DTO, TaskService, TaskEventService, TaskEventConsumer, новый endpoint), `process-engine/**` (при необходимости — обратная связь), `process-ui/frontend/**` (колонка «процесс», launchable по processInstanceId). `process-gateway` — без изменений.
+**ADR-009** — источник состояния `taskStatus` + fallback `! <key>` + «ЗАВЕРШЕНО» на завершении; суперседирует ADR-005 и частично ADR-007. `launchable`, корреляция, дедупликация — сохраняются.
 
-**Проверка:** `./mvnw -B verify` (BUILD SUCCESS), `npm run build`; end-to-end AC-04/08/09/10 через embedded Kafka. AC-01..07 не регрессируют.
+**Причина «состояние застряло на НЕ ОПРЕДЕЛЕНО»:** после DEC-011 Kafka-подключение восстановлено, но состояние производилось от `eventType`/`undefinedState`; теперь источник — `taskStatus` из процесса (читаемый статус), с fallback.
+
+**Затрагиваемые файлы:** `process-engine/**` (TaskEventPayload + слушатели + bpmn/sample-process.bpmn + unit), `process-model/**` (TaskProperties/application.yml — удаление undefined-state/event-state-mapping; TaskEventService/TaskEventConsumer — источник taskStatus/fallback/«ЗАВЕРШЕНО»; unit), `process-ui` — без существенных изменений. `process-gateway` — без изменений.
+
+**Проверка:** `./mvnw -B verify` (BUILD SUCCESS), IT движка/модели (taskStatus, fallback, «ЗАВЕРШЕНО», ДEC-013 BPMN).
 
 ## Ответ пользователя
 
-Пользователь **согласовал** ревизию 2 (итерация 2/3) без замечаний → `APPROVED_BY_USER`. Переход к DEVELOPMENT.
+Ожидается подтверждение пользователя.

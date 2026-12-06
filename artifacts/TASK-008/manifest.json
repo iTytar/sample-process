@@ -1,18 +1,18 @@
 {
   "task_id": "TASK-008",
   "title": "Замена ручной смены статуса на иконку «Запуск процесса» (только для СОЗДАНА): выбор процесса, запуск с привязкой задачи, статус из события движка",
-  "status": "DELIVERY",
-  "round": 5,
-  "max_rounds": 4,
+  "status": "DEVELOPMENT",
+  "round": 6,
+  "max_rounds": 6,
   "stack": "java-spring + frontend (npm) + Kafka",
   "auto_commit": true,
   "created_at": "2026-12-03T14:30:00Z",
-  "updated_at": "2026-12-06T09:00:00Z",
+  "updated_at": "2026-12-06T10:00:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
     "architecture_approval": "passed",
-    "development": "passed",
+    "development": "in_progress",
     "review": "passed",
     "testing": "passed",
     "delivery": "in_progress",
@@ -46,6 +46,13 @@
       "source": "04-delivery/round-04/delivery-report.md",
       "opened_defects": ["DEF-002"],
       "started_at": "2026-12-06T09:00:00Z"
+    },
+    {
+      "round": 6,
+      "reason": "DELIVERY_REWORK",
+      "source": "04-delivery/round-04/delivery-report.md",
+      "opened_defects": [],
+      "started_at": "2026-12-06T10:00:00Z"
     }
   ]
 }

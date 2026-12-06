@@ -125,3 +125,11 @@
 - Проверки: yaml.safe_load OK, docker compose config --quiet OK (набор сервисов тот же). Root-причина: дефолт application.yml localhost:9092 внутри контейнера.
 - Причина обращения: process-model не подключался к Kafka в compose → статус в live-стенде не обновлялся (сообщение пользователя при запуске). Закрыто.
 - Bash-ошибка «(» — команда пользователя в оболочке (неэкранированные скобки), не дефект стека.
+
+## 2026-12-06T09:40:00Z — 01-architecture (ревизия 3, DEC-012..015)
+- Роль: architect. Статус: DONE, вердикт: READY_FOR_DEVELOPMENT (rev3 финал).
+- design.md rev3: источник состояния data.taskStatus (processVariable); fallback «! + taskDefinitionKey»; PROCESS_COMPLETED → «ЗАВЕРШЕНО» (DEC-014); удаление undefined-state/event-state-mapping (DEC-015); задание taskStatus в sample-process.bpmn (DEC-013). TaskEventPayload + слушатели + ProcessCompletionListener.
+- ADR-009 (task-status-source, суперседирует ADR-005/частично ADR-007). tasks.md T-21..T-24. Вопросы Q-ARCH-04/05 закрыты.
+- Решения пользователя: taskStatus в демо-BPMN («На согласовании»); PROCESS_COMPLETED → «ЗАВЕРШЕНО»; удалить устаревшие ключи.
+- Замеч.: финальный демо-статус = «На согласовании» (taskStatus сохраняется до конца), «ЗАВЕРШЕНО» — терминальный предохранитель.
+- Переход к DEVELOPMENT (round-06).

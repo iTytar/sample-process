@@ -1,9 +1,14 @@
 # ADR-005: Маппинг «событие движка → состояние задачи» — открытый, конфигурируемый, по умолчанию из события (DEC-001)
 
-- Статус: **Proposed** (на подтверждение пользователем на шаге ARCHITECTURE_APPROVAL)
+- Статус: **Superseded** (ADR-009 / DEC-015) — конфигурация `event-state-mapping` **удалена**
 - Дата: 2026-12-05
 - Основание: DEC-001, FR-04, AC-04
 - Автор: architect (TASK-008)
+
+> **Решение менеджера (DEC-015, 2026-12-06):** ADR-005 суперседирован ADR-009 (источник
+> состояния — `data.taskStatus`); `process-model.task.event-state-mapping` **удалён полностью**
+> вместе с `process-model.task.undefined-state`. Состояние = `taskStatus` | fallback `! <key>`
+> | `PROCESS_COMPLETED` → «ЗАВЕРШЕНО». См. ADR-009 (финал ревизии 3).
 
 ## Контекст
 

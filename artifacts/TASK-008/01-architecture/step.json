@@ -2,9 +2,9 @@
   "taskId": "TASK-008",
   "step": "01-architecture",
   "round": "01",
-  "revision": 2,
+  "revision": 3,
   "cycle_reason": "DELIVERY_REWORK",
-  "basis": "DEC-010",
+  "basis": "DEC-012..DEC-015",
   "role": "architect",
   "status": "DONE",
   "verdict": "READY_FOR_DEVELOPMENT",
@@ -18,9 +18,10 @@
     "01-architecture/adr/ADR-006-ui-launch-icon.md",
     "01-architecture/adr/ADR-007-task-process-instance-undefined-state.md",
     "01-architecture/adr/ADR-008-debug-event-logging.md",
+    "01-architecture/adr/ADR-009-task-status-source.md",
     "01-architecture/tasks.md",
     "01-architecture/questions-to-manager.md"
   ],
   "openQuestions": [],
-  "notes": "Ревизия 2 (по DEC-010): переходное состояние «НЕ ОПРЕДЕЛЕНО» (в момент старта синхронно, и между COMPLETED/TASK_COMPLETED и следующим шагом), хранение processInstanceId/processKey на задаче, launchable = state==initial && processInstanceId==null, защита от повторного запуска (409 на POST /api/v1/tasks/{id}/process), резервная корреляция по processInstanceId, колонка «процесс» в UI. Причина «статус не меняется» зафиксирована в design.md §5.6 (латентность/порядок + хрупкая корреляция по businessKey + нечитаемый статус) со способом устранения. Дополнение по замечанию пользователя: debug-логирование получения/обработки событий в process-model (design.md §9.1, ADR-008; задача T-20; включается через logging.level.<package>, по умолчанию INFO). Решения ревизии 1 (ADR-001..006, DEC-001..009) сохранены, переписывание задним числом не выполнялось. Новых открытых вопросов Q-ARCH-* нет. Вердикт READY_FOR_DEVELOPMENT."
+  "notes": "Ревизия 3 финализирована (DEC-012..DEC-015): источник состояния задачи — data.taskStatus события (processVariable taskStatus); если taskStatus пуст — fallback «! <taskDefinitionKey>»; если пусты И taskStatus И taskDefinitionKey (PROCESS_COMPLETED) — состояние «ЗАВЕРШЕНО» (DEC-014). Постоянное «НЕ ОПРЕДЕЛЕНО» снято; устаревшие process-model.task.undefined-state и event-state-mapping удалены полностью (DEC-015, ADR-005 superseded). В sample-process.bpmn задан processVariable taskStatus (на userTask, напр. «На согласовании») — демо-статус человекочитаемый (DEC-013, задача T-24). design.md §3.1/§5.5/§8.2/§11/§12/§14/§15 обновлены; ADR-009 дополнен DEC-013/014/015; задачи T-21..T-24 обновлены под решения. Вопросы Q-ARCH-04 (DEC-013/014) и Q-ARCH-05 (DEC-015) закрыты; открытых Q-ARCH-* нет. Вердикт READY_FOR_DEVELOPMENT."
 }
