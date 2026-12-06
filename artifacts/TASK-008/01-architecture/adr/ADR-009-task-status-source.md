@@ -1,11 +1,12 @@
 # ADR-009: Источник состояния задачи — `data.taskStatus` (processVariable `taskStatus`); снятие постоянного «НЕ ОПРЕДЕЛЕНО»
 
-- Статус: **Accepted** (ревизия **4** — финал, DEC-012..DEC-015 + **DEC-019**; демо-шаг
-  `taskStatus` уточнён по DEC-016 — см. ADR-010; терминальное поведение пересмотрено по DEC-019)
+- Статус: **Accepted** (ревизия **5** — финал, DEC-012..DEC-015 + **DEC-019** + **DEC-020 +
+  DEC-020-a**; демо-шаг `taskStatus` уточнён по DEC-016 — см. ADR-010; терминальное поведение
+  пересмотрено по DEC-019; маппинг состояния — **явный по типу события** по DEC-020/DEC-020-a)
 - Дата: 2026-12-06
 - Роль: architect (TASK-008)
-- Основание: DEC-012, DEC-013, DEC-014, DEC-015, **DEC-019**, FR-04, AC-04, AC-09;
-  **уточнение демо-шага — DEC-016 (ADR-010)**
+- Основание: DEC-012, DEC-013, DEC-014, DEC-015, **DEC-019**, **DEC-020**, **DEC-020-a**,
+  FR-04, AC-04, AC-09; **уточнение демо-шага — DEC-016 (ADR-010)**
 - Суперседирует (частично): ADR-005 (первичный источник состояния — **полностью удалён**,
   DEC-015), ADR-007 (переходное «НЕ ОПРЕДЕЛЕНО»)
 
@@ -125,6 +126,58 @@
 - **Реализация:** `stateTextFor` (или эквивалент в `TaskEventService`) **принимает `eventType`**
   первым аргументом; `applyProcessEvent` принимает `eventType`, `taskStatus`, `taskDefinitionKey`.
 
+## Дополнение ревизии 5 (DEC-020 + DEC-020-a): явный маппинг состояния по типу события
+
+### DEC-020 — явный и простой маппинг по типу события (решение пользователя на согласовании rev4)
+- **Контекст:** ревизия 4 (DEC-019) оставила для **не-терминальных** событий источник
+  `data.taskStatus` (при пустом — `"! " + taskDefinitionKey`), т.е. вложенный фолбэк, а для
+  `COMPLETED` — `taskStatus`/`! <key>`. Пользователь на согласовании rev4 потребовал **явной
+  и простой** формулы состояния по типу события, кода без сложного вложенного фолбэка
+  для `COMPLETED`.
+- **Решение (пересмотр маппинга для промежуточных событий):** маппинг — **явный по типу события**:
+  - **`PROCESS_COMPLETED`** → **«ЗАВЕРШЕНО»** (сохраняется безусловно, DEC-019, без изменений);
+  - **`COMPLETED`** (и прочие не-терминальные `TASK_CREATED`/`TASK_COMPLETED`) → **«НЕ ОПРЕДЕЛЕНО»**
+    — явное значение по типу события, **без** вложенного фолбэка `! <taskDefinitionKey>`;
+  - **`STARTED`** → **`data.taskStatus`** (processVariable `taskStatus`); при непустом — он сам,
+    при пустом/`null` — фолбэк **`"! " + taskDefinitionKey`** (см. DEC-020-a).
+- **Суперседирует:** DEC-012/DEC-013/DEC-014 в части фолбэка `! <taskDefinitionKey>` для
+  `COMPLETED`/не-терминальных `TASK_*` (для них теперь всегда «НЕ ОПРЕДЕЛЕНО»). Терминальное
+  «ЗАВЕРШЕНО» (DEC-019) — **без изменений**.
+
+### DEC-020-a — фолбэк для `STARTED` при неопределённом `taskStatus`
+- **Контекст:** уточнение пользователя на вопрос «что будет, если для `STARTED` `data.taskStatus`
+  не определён».
+- **Решение:** для **`STARTED`** при неопределённом/пустом `data.taskStatus` фолбэк —
+  **`"! " + taskDefinitionKey`** (информативный по ключу узла, напр. `! sampleTask`).
+  Применяется **только для `STARTED`**; для `COMPLETED` — всегда «НЕ ОПРЕДЕЛЕНО», для
+  `PROCESS_COMPLETED` — всегда «ЗАВЕРШЕНО».
+
+### Итоговая формула состояния (ревизия 5, DEC-020 + DEC-020-a)
+```
+stateTextFor(eventType, taskStatus, taskDefinitionKey) =
+    (eventType == PROCESS_COMPLETED)             → "ЗАВЕРШЕНО"    // DEC-019/020: всегда
+  : (eventType == COMPLETED)                     → "НЕ ОПРЕДЕЛЕНО" // DEC-020: явное значение по типу события
+  : /* STARTED (и TASK_CREATED/TASK_COMPLETED) */
+      (taskStatus != null && !taskStatus.isBlank()) → taskStatus   // DEC-012: источник — processVariable taskStatus
+                                                  : "! " + taskDefinitionKey  // DEC-020-a: фолбэк по ключу узла
+```
+- `taskDefinitionKey` используется **только** в ветке `STARTED` (фолбэк); для `COMPLETED` и
+  `PROCESS_COMPLETED` — **не используется** для формирования состояния.
+- **«НЕ ОПРЕДЕЛЕНО» возвращается** как **явное** значение маппинга для `COMPLETED` (и прочих
+  не-терминальных `TASK_*`) — но **не** как залипший/синтетический статус: это сознательная
+  метка по типу события (DEC-020). `undefinedState` по-прежнему удалён (DEC-015).
+
+### Последствия ревизии 5
+- Демо-статус (`taskStatus` = «На согласовании», DEC-013): `STARTED` → **«На согласовании»**;
+  `COMPLETED` → **«НЕ ОПРЕДЕЛЕНО»**; `PROCESS_COMPLETED` → **«ЗАВЕРШЕНО»**. В ревизии 4 было
+  «На согласовании» → «На согласовании» → «ЗАВЕРШЕНО»; изменение — по явному требованию простоты
+  DEC-020.
+- `taskDefinitionKey` **не используется** для состояния на `COMPLETED`; фолбэк `! <key>`
+  остаётся только для `STARTED` (DEC-020-a).
+- **Реализация:** `stateTextFor(String eventType, String taskStatus, String taskDefinitionKey)`;
+  `applyProcessEvent(...)` — ветка по типу события (`PROCESS_COMPLETED` → «ЗАВЕРШЕНО»,
+  `COMPLETED` → «НЕ ОПРЕДЕЛЕНО`, иначе `STARTED`-ветка). Задачи: T-23 (уточнение) + T-25.
+
 ## Последствия
 
 ### Положительные
@@ -160,6 +213,12 @@
   (ветка по `eventType == PROCESS_COMPLETED` → «ЗАВЕРШЕНО» безусловно); процессор события
   (`applyProcessEvent`) — ветка по `eventType == PROCESS_COMPLETED`, плюс передача `taskStatus`
   и `taskDefinitionKey` для промежуточных.
+  **Ревизия 5 (DEC-020 + DEC-020-a):** `service/TaskEventService.stateTextFor(String eventType,
+  String taskStatus, String taskDefinitionKey)` — **явный маппинг по типу события**:
+  `PROCESS_COMPLETED` → «ЗАВЕРШЕНО»; `COMPLETED` (и прочие не-терминальные `TASK_*`) →
+  «НЕ ОПРЕДЕЛЕНО»; `STARTED` → `taskStatus` / при пустом `"! " + taskDefinitionKey`. Ветка
+  `taskDefinitionKey` используется **только** в `STARTED`. `kafka/TaskEventConsumer` —
+  чтение/передача `eventType`+`taskStatus`(+`taskDefinitionKey`) в `applyProcessEvent`.
 - `process-gateway`, `process-ui/frontend`: **без изменений**.
 
 ## Альтернативы, отклонённые явно

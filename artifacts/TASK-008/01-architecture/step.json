@@ -2,9 +2,9 @@
   "taskId": "TASK-008",
   "step": "01-architecture",
   "round": "01",
-  "revision": 4,
+  "revision": 5,
   "cycle_reason": "DELIVERY_REWORK",
-  "basis": "DEC-012..DEC-019 (предпосылки — DEC-001..DEC-011)",
+  "basis": "DEC-012..DEC-020 (в т.ч. DEC-020-a; предпосылки — DEC-001..DEC-011)",
   "role": "architect",
   "status": "DONE",
   "verdict": "READY_FOR_DEVELOPMENT",
@@ -24,5 +24,5 @@
     "01-architecture/questions-to-manager.md"
   ],
   "openQuestions": [],
-  "notes": "Ревизия 4 (DEC-019): терминальное поведение пересмотрено — при получении события PROCESS_COMPLETED состояние задачи ВСЕГДА «ЗАВЕРШЕНО» (безусловно по типу события, независимо от data.taskStatus и без фолбэка «! <taskDefinitionKey>»); этим DEC-019 суперседирует DEC-014 в части терминального события. Промежуточные события (STARTED/COMPLETED/TASK_*) — источник остаётся data.taskStatus, при пустом «! <taskDefinitionKey>» (DEC-012/DEC-013 сохраняются). Затронуты: stateTextFor принимает eventType (ветка PROCESS_COMPLETED) и applyProcessEvent (ветка по eventType == PROCESS_COMPLETED). Финальное состояние демо = «ЗАВЕРШЕНО» (было «На согласовании» в ревизии 3). Основание ревизии 4 — DEC-012..DEC-019 (DEC-001..DEC-011 — предпосылки ревизий 1/2). design.md §3.1/§3.2/§5.5/§5.6/§5.7 обновлены; ADR-009 (ревизия 4) + T-23 уточнена/добавлена T-25; IT на финал «ЗАВЕРШЕНО» обновлены. Открытых Q-ARCH-* нет."
+  "notes": "Ревизия 5 (DEC-020 + DEC-020-a): явный и простой маппинг состояния по типу события — PROCESS_COMPLETED → всегда «ЗАВЕРШЕНО» (DEC-019, без изменений); COMPLETED (и не-терминальные TASK_*) → «НЕ ОПРЕДЕЛЕНО» (явное значение по типу события, БЕЗ вложенного фолбэка «! <taskDefinitionKey>»); STARTED → data.taskStatus (processVariable taskStatus), при пустом/неопределённом — фолбэк «! <taskDefinitionKey>» (DEC-020-a, только для STARTED). DEC-020 суперседирует DEC-012/013/014 в части фолбэка «! <key>» для COMPLETED/не-терминальных; taskDefinitionKey используется только в ветке STARTED. Затронуты: stateTextFor(eventType, taskStatus, taskDefinitionKey) и applyProcessEvent (ветка по eventType). Демо-цепочка STARTED→COMPLETED→PROCESS_COMPLETED даёт «На согласовании»→«НЕ ОПРЕДЕЛЕНО»→«ЗАВЕРШЕНО» (в rev4 было «На согласовании»→«На согласовании»→«ЗАВЕРШЕНО»). Основание ревизии 5 — DEC-012..DEC-020 (в т.ч. DEC-020-a); DEC-001..DEC-011 — предпосылки ревизий 1/2. design.md §5.5/§5.6/§5.7 обновлены; ADR-009 — ревизия 5 (дополнение DEC-020/DEC-020-a)+«Затрагиваемые компоненты»; T-23/T-25 уточнены (маппинг/критерии/unit/IT); открытых Q-ARCH-* нет."
 }
