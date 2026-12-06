@@ -288,10 +288,13 @@
 
 > Основание: DEC-012 (замечание пользователя при live-проверке после DEC-011: «состояние
 > остаётся НЕ ОПРЕДЕЛЕНО») + **DEC-013/014/015** (финал ревизии 3, закрыты Q-ARCH-04/05)
+> + **DEC-016 (Q-TEST-02)** — авто-прогресс демо-процесса (userTask → serviceTask,
+> `taskStatus` в `setTaskStatus`; ADR-010)
 > + AC-09 (переопределён).
-> Область: **process-engine** (публикация `taskStatus` + задание `taskStatus` в
-> `sample-process.bpmn` — DEC-013) + **process-model** (состояние из `taskStatus`/fallback/
-> «ЗАВЕРШЕНО», снятие `undefinedState`, удаление `eventStateMapping` — DEC-014/015).
+> Область: **process-engine** (публикация `taskStatus` + авто-прогресс демо:
+> `sample-process.bpmn` userTask→serviceTask + `setTaskStatus` — DEC-013/016) + **process-model**
+> (состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО», снятие `undefinedState`, удаление
+> `eventStateMapping` — DEC-014/015).
 > process-gateway/process-ui — без изменений (по существу). Ссылка: design.md §2, §3.1–§3.3,
 > §4.2, §5.5–§5.7, §8.2, §9.1; ADR-009.
 >
@@ -307,7 +310,7 @@
 | T-21 | process-engine | `TaskEventPayload` + поле `taskStatus`; заполнить в node-/task-слушателях и `ProcessCompletionListener` из processVariable `taskStatus` (DEC-012) | — |
 | T-22 | process-engine | unit-тесты: `TaskEventPayload` содержит `taskStatus` (непустой при заданной переменной, `null` при отсутствии); обновить существующие `CloudEventTest`/`KafkaTaskEventPublisherTest`/слушатели (сигнатура record) | T-21 |
 | T-23 | process-model | `event/TaskEventPayload` + `taskStatus`; `TaskEventService.applyProcessEvent` — состояние из `taskStatus`, иначе `! <taskDefinitionKey>`, при пустых обоих → **«ЗАВЕРШЕНО»** (DEC-014); `TaskService.associateProcess` — убрать append «НЕ ОПРЕДЕЛЕНО»; `TaskProperties` — **удалить** `undefinedState` и `eventStateMapping` (DEC-015); `TaskEventConsumer` — читать/передавать `taskStatus`+`taskDefinitionKey`, DEBUG-лог с `taskStatus`; unit-тесты | — |
-| T-24 | process-engine | **`sample-process.bpmn`**: задать processVariable `taskStatus` (напр. **«На согласовании»**) на userTask `sampleTask` **до** публикующих слушателей (DEC-013); обновить/добавить IT движка — `data.taskStatus` непуст | T-21 |
+| T-24 | process-engine | **`sample-process.bpmn`**: **заменить ручной `userTask` `sampleTask` на автоматически завершающийся `serviceTask`** (DEC-016); задать processVariable `taskStatus` (`scriptTask` `setTaskStatus`, напр. **«На согласовании»**) **до** публикующего `serviceTask` (DEC-013); **+** новый no-op-делегат `SampleAutoCompleteDelegate`; обновить/добавить IT движка — `data.taskStatus` непуст, цепочка `STARTED → COMPLETED → PROCESS_COMPLETED` | T-21 |
 | (IT) | все | контракт IT для тестировщика (`*IT.java`): `data.taskStatus`, состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО», отсутствие «НЕ ОПРЕДЕЛЕНО» | T-21..T-24 |
 
 ## Детализация (ревизия 3 — финал)
@@ -359,27 +362,41 @@
   `TaskServiceTest.associateProcess` — **не** создаёт запись «НЕ ОПРЕДЕЛЕНО» (история без
   лишней записи); `TaskPropertiesTest` — нет `undefinedState` и `eventStateMapping`.
 
-### T-24 — задание `taskStatus` в `sample-process.bpmn` (process-engine), ADR-009 / DEC-013
-- `bpmn/sample-process.bpmn` — на userTask `sampleTask` (в `extensionElements`) добавить шаг
-  установки processVariable `taskStatus` (например **«На согласовании»**), выполняемый **до**
-  публикующих слушателей (`${taskEventPublishingListener}`/`${taskEventPublishingTaskListener}`),
-  чтобы `data.taskStatus` всех событий был непустым и человекочитаемым. Механизм установки —
-  скрипт-выражение (groovy/js) через `camunda:script`/`camunda:field` на `executionListener`/
-  `taskListener`; порядок в XML определяет порядок выполнения (скрипт — **перед** публикацией).
-- Критерии готовности: `data.taskStatus` в демо-процессе непуст (= «На согласовании») для
-  всех 5 событий; `businessKey`/`taskId`/`taskDefinitionKey` — без изменений (ADR-001/002).
-- Тесты (unit не покрывают интеграцию BPMN-переменной — проверяется в IT движка Т-.. выше;
-  при желании — юнит на порядок слушателей/скрипт): см. ожидаемые IT.
+### T-24 — авто-прогресс демо + задание `taskStatus` в `sample-process.bpmn` (process-engine), ADR-009 / DEC-013 / **DEC-016**
+- `bpmn/sample-process.bpmn`:
+  - **заменить ручной `userTask` `sampleTask` на автоматически завершающийся `serviceTask`**
+    `sampleTask` (DEC-016): реализация — no-op-делегат `delegateExpression="${sampleAutoCompleteDelegate}"`;
+    node-уровневые `executionListener start/end` (`${taskEventPublishingListener}`) сохраняются;
+    task-уровневые `taskListener create/complete` (`${taskEventPublishingTaskListener}`)
+    **удаляются** (только для user/external; для serviceTask `TASK_*` не публикуются — DEC-016);
+  - добавить **предшествующий** `scriptTask` `setTaskStatus` (groovy:
+    `execution.setVariable('taskStatus','На согласовании')`), выполняемый **до** входа в
+    публикующий `serviceTask` `sampleTask` (DEC-013) — чтобы `data.taskStatus` был непустым
+    на всех событиях;
+  - process-level `executionListener end` (`${processCompletionListener}`) — **без изменений**
+    (ADR-003).
+- **Новый** `delegate/SampleAutoCompleteDelegate` (`implements JavaDelegate`, `@Component`,
+  no-op `execute(...)`) — обеспечивает автоматическое завершение `serviceTask` `sampleTask`.
+- Критерии готовности: демо-процесс **сам доходит до `PROCESS_COMPLETED`**; публикуется цепочка
+  `STARTED → COMPLETED → PROCESS_COMPLETED` (3 события, **без** `TASK_*`); `data.taskStatus`
+  непуст (= «На согласовании») для всех 3 событий; `businessKey`/`taskId`/`taskDefinitionKey` —
+  без изменений (ADR-001/002/003); `data.taskDefinitionKey` = `sampleTask` на node-событиях,
+  `null` на `PROCESS_COMPLETED`.
+- Тесты (unit, разработчик): `SampleAutoCompleteDelegateTest` — делегат завершает узел;
+  (при желании) юнит на порядок `setTaskStatus`-скрипта без побочных эффектов. Интеграция
+  BPMN-переменной и порядок событий — в IT движка (см. ниже).
 - **Примечание:** `taskStatus` сохраняется до конца процесса → финальное состояние демо =
-  «На согласовании»; «ЗАВЕРШЕНО» (DEC-014) — предохранитель для пустых `taskStatus` (см.
-  design.md §5.5).
+  «На согласовании»; «ЗАВЕРШЕНО» (DEC-014) — предохранитель для пустых `taskStatus`.
+  **Важно:** `TASK_CREATED`/`TASK_COMPLETED` в демо **не публикуются** — это ожидаемо
+  (serviceTask не создаёт ресурс Camunda-задачи), цепочка покрывается node-уровнем (FR-04).
 
 ## Ожидаемые интеграционные тесты (ревизия 3, зона тестировщика — `*IT.java`)
 
-- **process-engine IT** (обновление): в `data` каждого события присутствует `taskStatus`;
-  при заданной processVariable `taskStatus` (демо `sample-process.bpmn`, DEC-013) —
-  соответствующее значение (непустое, «На согласовании»); при отсутствии — `null`;
-  порядок 5 событий сохраняется.
+- **process-engine IT** (обновление): демо-процесс публикует ровно **3 события** —
+  `STARTED → COMPLETED → PROCESS_COMPLETED` (DEC-016; **не** 5, `TASK_*` отсутствуют); в
+  `data` каждого события присутствует `taskStatus`; при заданной processVariable `taskStatus`
+  (демо `sample-process.bpmn`, DEC-013) — непустое «На согласовании»; при отсутствии — `null`;
+  `sampleTask` доходит до `PROCESS_COMPLETED` без ручного завершения.
 - **process-model IT (AC-09 — переопределён DEC-012/014):**
   - событие с непустым `data.taskStatus` → состояние = `taskStatus` («смысловой» статус вместо
     «НЕ ОПРЕДЕЛЕНО»/имени `eventType`);
@@ -387,6 +404,7 @@
   - `PROCESS_COMPLETED` с пустыми `taskStatus` **и** `taskDefinitionKey` → состояние
     **«ЗАВЕРШЕНО»** (DEC-014; **не** «НЕ ОПРЕДЕЛЕНО», **не** `! null`);
   - `POST /api/v1/tasks/{id}/process` → **не** порождает запись «НЕ ОПРЕДЕЛЕНО» (AC-08/AC-09);
-  - существующие AC-04 (end-to-end `@EmbeddedKafka`), AC-08 (409), AC-10 — перепроверить без регресса.
+  - существующие AC-04 (end-to-end `@EmbeddedKafka` — демо доходит до `PROCESS_COMPLETED`,
+    DEC-016), AC-08 (409), AC-10 — перепроверить без регресса.
 - **process-engine listener IT / process-model consumer IT** — контракт `data` с `taskStatus`
-  (обновить `TaskEventConsumerIT` — сигнатура payload/поля).
+  (обновить `TaskEventConsumerIT` — сигнатура payload/поля); IT цепочки демо — ожидать 3 события.

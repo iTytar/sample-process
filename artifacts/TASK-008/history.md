@@ -134,7 +134,7 @@
 - Замеч.: финальный демо-статус = «На согласовании» (taskStatus сохраняется до конца), «ЗАВЕРШЕНО» — терминальный предохранитель.
 - Переход к DEVELOPMENT (round-06).
 
-## 2026-12-06T11:00:00Z — 03-testing (round-05, live-e2e диагностика)
+## 2026-12-06T09:30:00Z — 03-testing (round-05, live-e2e диагностика)
 - Роль: tester. Статус: DONE, вердикт: PASS (дефекта в цепочке событий НЕТ).
 - Поднять весь стек (kafka+model+engine+gateway) через docker-compose; все healthy. Запуск процесса с taskId.
 - Фактически пришло 2 события: STARTED, TASK_CREATED. TASK_COMPLETED/COMPLETED/PROCESS_COMPLETED не публиковались.

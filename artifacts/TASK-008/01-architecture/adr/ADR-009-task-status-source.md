@@ -1,9 +1,11 @@
 # ADR-009: Источник состояния задачи — `data.taskStatus` (processVariable `taskStatus`); снятие постоянного «НЕ ОПРЕДЕЛЕНО»
 
-- Статус: **Accepted** (ревизия 3 — финал, DEC-012..DEC-015)
+- Статус: **Accepted** (ревизия 3 — финал, DEC-012..DEC-015; демо-шаг `taskStatus` уточнён
+  по DEC-016 — см. ADR-010)
 - Дата: 2026-12-06
 - Роль: architect (TASK-008)
-- Основание: DEC-012, DEC-013, DEC-014, DEC-015, FR-04, AC-04, AC-09
+- Основание: DEC-012, DEC-013, DEC-014, DEC-015, FR-04, AC-04, AC-09; **уточнение демо-шага —
+  DEC-016 (ADR-010)**
 - Суперседирует (частично): ADR-005 (первичный источник состояния — **полностью удалён**,
   DEC-015), ADR-007 (переходное «НЕ ОПРЕДЕЛЕНО»)
 
@@ -72,10 +74,13 @@
 ### DEC-013 — человекочитаемый live-статус: задать `taskStatus` в `sample-process.bpmn`
 - **Контекст:** DEC-012 вводит источником состояния `data.taskStatus`, но в `sample-process.bpmn`
   переменная не задавалась → демо-статус шёл по fallback `! <key>`.
-- **Решение:** задать **processVariable `taskStatus`** в `bpmn/sample-process.bpmn` (на userTask
-  `sampleTask` — например **«На согласовании»**), устанавливаемую **до** публикующих слушателей,
-  чтобы `data.taskStatus` был непустым и человекочитаемым. Fallback `! <key>` остаётся только
-  для процессов/переменных, где `taskStatus` не задан. Правка BPMN — **в scope** ревизии 3.
+- **Решение:** задать **processVariable `taskStatus`** в `bpmn/sample-process.bpmn`
+  (шаг **`scriptTask` `setTaskStatus`** — например **«На согласовании»**), выполняемый **до**
+  публикующих слушателей, чтобы `data.taskStatus` был непустым и человекочитаемым. По
+  **DEC-016** публикующим шагом является автоматически завершающийся `serviceTask`
+  `sampleTask` (не userTask) — задача `taskStatus` теперь ставится перед ним (ADR-010).
+  Fallback `! <key>` остаётся только для процессов/переменных, где `taskStatus` не задан.
+  Правка BPMN — **в scope** ревизии 3.
 - **Последствие:** в демо состояние по всем событиям = «На согласовании» (не `! sampleTask`).
 
 ### DEC-014 — `PROCESS_COMPLETED` при пустых `taskStatus` и `taskDefinitionKey`
@@ -115,7 +120,8 @@
 
 - `process-engine`: `event/TaskEventPayload` (+`taskStatus`), `listener/TaskEventPublishingListener`,
   `listener/TaskEventPublishingTaskListener`, `listener/ProcessCompletionListener`,
-  `bpmn/sample-process.bpmn` (+`taskStatus` на userTask, DEC-013).
+  `bpmn/sample-process.bpmn` (+`taskStatus` через `scriptTask` `setTaskStatus`, DEC-013;
+  `userTask` → `serviceTask` `sampleTask` по DEC-016 — см. ADR-010).
 - `process-model`: `event/TaskEventPayload` (+`taskStatus`), `service/TaskEventService`,
   `service/TaskService.associateProcess`, `kafka/TaskEventConsumer`, `TaskProperties`.
 - `process-gateway`, `process-ui/frontend`: **без изменений**.

@@ -4,7 +4,7 @@
   "round": "01",
   "revision": 3,
   "cycle_reason": "DELIVERY_REWORK",
-  "basis": "DEC-012..DEC-015",
+  "basis": "DEC-012..DEC-016",
   "role": "architect",
   "status": "DONE",
   "verdict": "READY_FOR_DEVELOPMENT",
@@ -19,9 +19,10 @@
     "01-architecture/adr/ADR-007-task-process-instance-undefined-state.md",
     "01-architecture/adr/ADR-008-debug-event-logging.md",
     "01-architecture/adr/ADR-009-task-status-source.md",
+    "01-architecture/adr/ADR-010-demo-auto-progress-taskstatus.md",
     "01-architecture/tasks.md",
     "01-architecture/questions-to-manager.md"
   ],
   "openQuestions": [],
-  "notes": "Ревизия 3 финализирована (DEC-012..DEC-015): источник состояния задачи — data.taskStatus события (processVariable taskStatus); если taskStatus пуст — fallback «! <taskDefinitionKey>»; если пусты И taskStatus И taskDefinitionKey (PROCESS_COMPLETED) — состояние «ЗАВЕРШЕНО» (DEC-014). Постоянное «НЕ ОПРЕДЕЛЕНО» снято; устаревшие process-model.task.undefined-state и event-state-mapping удалены полностью (DEC-015, ADR-005 superseded). В sample-process.bpmn задан processVariable taskStatus (на userTask, напр. «На согласовании») — демо-статус человекочитаемый (DEC-013, задача T-24). design.md §3.1/§5.5/§8.2/§11/§12/§14/§15 обновлены; ADR-009 дополнен DEC-013/014/015; задачи T-21..T-24 обновлены под решения. Вопросы Q-ARCH-04 (DEC-013/014) и Q-ARCH-05 (DEC-015) закрыты; открытых Q-ARCH-* нет. Вердикт READY_FOR_DEVELOPMENT."
+  "notes": "Ревизия 3 финализирована (DEC-012..DEC-016): источник состояния задачи — data.taskStatus события (processVariable taskStatus); если taskStatus пуст — fallback «! <taskDefinitionKey>»; если пусты И taskStatus И taskDefinitionKey (PROCESS_COMPLETED) — состояние «ЗАВЕРШЕНО» (DEC-014). Постоянное «НЕ ОПРЕДЕЛЕНО» снято; устаревшие process-model.task.undefined-state и event-state-mapping удалены полностью (DEC-015, ADR-005 superseded). В sample-process.bpmn задан processVariable taskStatus и демо-процесс переведён на авто-прогресс (setTaskStatus scriptTask + sampleTask serviceTask + SampleAutoCompleteDelegate, DEC-016/ADR-010): события STARTED → COMPLETED → PROCESS_COMPLETED, статус обновляется по taskStatus/fallback. design.md §3.1/§3.1.1/§5.2/§5.5/§8.2/§11/§12/§13/§14/§15 обновлены; ADR-009 (DEC-013/014/015) + ADR-010 (DEC-016); задачи T-21..T-24 обновлены. Вопросы Q-ARCH-04 (DEC-013/014), Q-ARCH-05 (DEC-015), Q-TEST-02 (DEC-016) закрыты; открытых Q-ARCH-* нет. Вердикт READY_FOR_DEVELOPMENT."
 }
