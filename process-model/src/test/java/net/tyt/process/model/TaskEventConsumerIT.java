@@ -40,18 +40,20 @@ import tools.jackson.databind.ObjectMapper;
  * structured-CloudEvents, которые публикует движок (зеркальный контракт
  * {@code event.CloudEvent}/{@code event.TaskEventPayload}). Проверяется:
  * <ul>
- *   <li>задача создаётся в состоянии «СОЗДАНА»; <b>источник состояния —</b>
- *       {@code data.taskStatus} (ADR-009, DEC-012): при непустом {@code taskStatus}
- *       состояние задачи = {@code taskStatus} (например «На согласовании»);
- *       при пустом {@code taskStatus} + {@code taskDefinitionKey} → fallback
- *       <b>{@code "! " + taskDefinitionKey}</b>; при пустых обоих
- *       (процесс-уровневое {@code PROCESS_COMPLETED}) → <b>«ЗАВЕРШЕНО»</b>
- *       (DEC-014). <b>Постоянного «НЕ ОПРЕДЕЛЕНО» больше нет</b> (DEC-012/DEC-015);</li>
- *   <li>демо-цепочка {@code STARTED → COMPLETED → PROCESS_COMPLETED} (DEC-016)
- *       с непустым {@code taskStatus} (DEC-013) — состояние по всем событиям =
- *       {@code taskStatus}; финальное состояние — из события
- *       {@code PROCESS_COMPLETED}; {@code sourceEventId} не выводится в DTO
- *       (NFR-05);</li>
+ *   <li>задача создаётся в состоянии «СОЗДАНА»; <b>состояние задачи — явный
+ *       маппинг по типу события</b> (ADR-009, ревизия 5, DEC-020/DEC-020-a):
+ *       {@code PROCESS_COMPLETED} → <b>«ЗАВЕРШЕНО»</b> (DEC-019/020 — всегда,
+ *       независимо от {@code taskStatus}); {@code COMPLETED} →
+ *       <b>«НЕ ОПРЕДЕЛЕНО»</b> (DEC-020 — всегда, без фолбэка {@code ! <key>});
+ *       прочие промежуточные ({@code STARTED}/{@code TASK_*}) → {@code taskStatus}
+ *       при непустом (например «На согласовании», DEC-013), при пустом +
+ *       {@code taskDefinitionKey} → <b>{@code "! " + taskDefinitionKey}</b>
+ *       (DEC-020-a — фолбэк только для {@code STARTED}); <b>постоянного
+ *       «НЕ ОПРЕДЕЛЕНО» больше нет</b> (DEC-012/DEC-015);</li>
+ *   <li>демо-цепочка {@code STARTED → COMPLETED → PROCESS_COMPLETED} (DEC-016,
+ *       ADR-010) с непустым {@code taskStatus} (DEC-013) — состояние
+ *       <b>«На согласовании» → «НЕ ОПРЕДЕЛЕНО» → «ЗАВЕРШЕНО»</b> (ревизия 5,
+ *       DEC-020); {@code sourceEventId} не выводится в DTO (NFR-05);</li>
  *   <li>корреляция по {@code businessKey} (только задача с совпавшим id
  *       обновляется) + <b>резервная ветка по {@code processInstanceId}</b>
  *       (ADR-007 §5.3), когда {@code businessKey} не разрешил задачу;</li>
@@ -102,14 +104,15 @@ class TaskEventConsumerIT {
     }
 
     /**
-     * AC-04/AC-09 (основной сценарий, ревизия 3 — DEC-012/DEC-013/DEC-014/DEC-016):
+     * AC-04/AC-09 (основной сценарий, ревизия 5 — DEC-020/DEC-020-a, ADR-009):
      * задача «СОЗДАНА»; применяется демо-цепочка событий
      * (STARTED → COMPLETED → PROCESS_COMPLETED) с {@code businessKey} == id задачи
-     * и непустым {@code data.taskStatus} == «На согласовании». По ревизии 3
-     * состояние по каждому событию = {@code taskStatus} (источник состояния,
-     * ADR-009) — <b>не</b> имя {@code eventType}, <b>не</b> «НЕ ОПРЕДЕЛЕНО».
-     * История содержит 4 записи (СОЗДАНА + 3 события) в корректном порядке;
-     * {@code sourceEventId} не выводится в DTO.
+     * и непустым {@code data.taskStatus} == «На согласовании». По ревизии 5
+     * (DEC-020/DEC-020-a) состояние по каждому событию — <b>явный маппинг по типу
+     * события</b>: {@code STARTED} → «На согласовании» ({@code taskStatus}),
+     * {@code COMPLETED} → «НЕ ОПРЕДЕЛЕНО», {@code PROCESS_COMPLETED} → «ЗАВЕРШЕНО»
+     * (DEC-019/020). История содержит 4 записи (СОЗДАНА + 3 события) в корректном
+     * порядке; {@code sourceEventId} не выводится в DTO.
      */
     @Test
     void consumerAppliesProcessEventsUpToCompletedState() throws Exception {
@@ -123,23 +126,25 @@ class TaskEventConsumerIT {
         publish("completed-1", pi, taskId, "COMPLETED", true, TASK_STATUS);
         publish("process-completed-1", pi, taskId, "PROCESS_COMPLETED", true, TASK_STATUS);
 
-        // Источник состояния — taskStatus: все три события дают одну и ту же метку
-        // «На согласовании», поэтому ждать метку состояния бессмысленно — она наступает
-        // уже после первого события (race condition, DEC-018). Ждём применения всех
-        // 4 записей (СОЗДАНА + STARTED + COMPLETED + PROCESS_COMPLETED): seq == 4L.
+        // Ждём применения всех 4 записей (СОЗДАНА + STARTED + COMPLETED +
+        // PROCESS_COMPLETED): seq == 4L. По rev5 состояния событий различны, но
+        // ожидание по seq остаётся наиболее надёжным (устраняет race condition,
+        // DEC-018).
         awaitSeq(taskId, 4L);
         JsonNode current = getState(taskId);
         assertThat(current.get("seq").asLong()).isEqualTo(4L);
         // sourceEventId не выводится в DTO (NFR-05)
         assertThat(current.has("sourceEventId")).isFalse();
 
-        // История — корректный порядок и содержимое (ревизия 3, AC-09)
+        // История — корректный порядок и содержимое (ревизия 5, AC-09/DEC-020):
+        // СОЗДАНА → «На согласовании» (STARTED) → «НЕ ОПРЕДЕЛЕНО» (COMPLETED) →
+        // «ЗАВЕРШЕНО» (PROCESS_COMPLETED).
         JsonNode history = getHistory(taskId);
         assertThat(history.size()).isEqualTo(4);
         assertHistoryState(history, 0, "СОЗДАНА");
         assertHistoryState(history, 1, TASK_STATUS);
-        assertHistoryState(history, 2, TASK_STATUS);
-        assertHistoryState(history, 3, TASK_STATUS);
+        assertHistoryState(history, 2, "НЕ ОПРЕДЕЛЕНО");
+        assertHistoryState(history, 3, COMPLETED_STATE);
         // sourceEventId не выводится ни в одной записи истории (NFR-05)
         for (JsonNode record : history) {
             assertThat(record.has("sourceEventId")).isFalse();
@@ -170,18 +175,19 @@ class TaskEventConsumerIT {
     }
 
     /**
-     * AC-09 (ревизия 3, DEC-012): fallback — при пустом/отсутствующем
-     * {@code taskStatus}, но заданном {@code taskDefinitionKey} → состояние
-     * <b>{@code "! " + taskDefinitionKey}</b> (не имя {@code eventType},
-     * не «НЕ ОПРЕДЕЛЕНО»).
+     * AC-09 (ревизия 5, DEC-020-a): fallback — при пустом/отсутствующем
+     * {@code taskStatus} на событии <b>{@code STARTED}</b>, но заданном
+     * {@code taskDefinitionKey} → состояние <b>{@code "! " + taskDefinitionKey}</b>
+     * (не имя {@code eventType}, не «НЕ ОПРЕДЕЛЕНО»). По DEC-020-a фолбэк
+     * {@code ! <key>} применяется <b>только</b> к {@code STARTED}.
      */
     @Test
     void consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank() throws Exception {
         UUID taskId = createTask("Fallback !ключ", Urgency.LOW);
         String pi = UUID.randomUUID().toString();
 
-        // taskStatus = null, taskDefinitionKey = sampleTask → «! sampleTask»
-        publish("fallback-1", pi, taskId, "COMPLETED", true, (String) null);
+        // Событие STARTED с taskStatus = null, taskDefinitionKey = sampleTask → «! sampleTask»
+        publish("fallback-1", pi, taskId, "STARTED", true, (String) null);
 
         awaitState(taskId, "! " + TASK_DEFINITION_KEY);
         assertHistoryState(getHistory(taskId), 1, "! " + TASK_DEFINITION_KEY);

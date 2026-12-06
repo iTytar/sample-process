@@ -193,3 +193,9 @@
 - Файл: 01-architecture/review.md (секция round-08; прошлые секции сохранены).
 - Подтверждено: stateTextFor(eventType, taskStatus, taskDefinitionKey) — PROCESS_COMPLETED→«ЗАВЕРШЕНО», COMPLETED→«НЕ ОПРЕДЕЛЕНО», STARTED→taskStatus/`! <key>`; taskDefinitionKey только в ветке STARTED; просто, без новых зависимостей; AC-09/AC-04 подтверждены unit. Удалена неиспользуемая инъекция taskProperties.
 - Violations: нет критичных. Падения verify — только 2 IT тестировщика (rev3/4), плановый хэндофф. Q-DEV-02/03 согласованы. Передача в TESTING.
+
+## 2026-12-06T20:00:00Z — 03-testing (round-08) — PASS
+- Роль: tester. Статус: DONE, вердикт: PASS (10/10 AC).
+- Файлы: 03-testing/round-08/{test-plan,test-report,defects,questions-to-manager,step}.
+- Обновлены IT (rev5): TaskEventConsumerIT.consumerAppliesProcessEventsUpToCompletedState — история «СОЗДАНА»→«На согласовании»(STARTED)→«НЕ ОПРЕДЕЛЕНО»(COMPLETED)→«ЗАВЕРШЕНО»(PROCESS_COMPLETED), awaitSeq(4); consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank — фолбэк `! <key>` на STARTED (не COMPLETED).
+- Команды: `./mvnw -B verify` BUILD SUCCESS (71 IT, 0 fail; ~1:30). AC-01..10 закрыты; без регресса. DEF-NONE (blocker/major нет). Q-DEV-02/03 закрыты. Окружение чистое.

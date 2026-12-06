@@ -1,0 +1,29 @@
+{
+  "task_id": "TASK-008",
+  "step": "03-testing",
+  "round": 8,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md (AC-04, AC-09)",
+    "00-intake/decisions.md (DEC-012..DEC-020, DEC-020-a)",
+    "01-architecture/design.md (rev5)",
+    "01-architecture/review.md (round-08)",
+    "01-architecture/tasks.md (T-23, T-25)",
+    "adr/ADR-009 (rev5)",
+    "02-development/round-08/changes.md, self-check.md",
+    "03-testing/round-07/test-report.md, round-06/test-report.md"
+  ],
+  "outputs": [
+    "03-testing/round-08/test-plan.md",
+    "03-testing/round-08/test-report.md",
+    "03-testing/round-08/defects.md",
+    "03-testing/round-08/questions-to-manager.md"
+  ],
+  "open_questions": [],
+  "defects": [],
+  "started_at": "2026-12-06T11:36:00Z",
+  "finished_at": "2026-12-06T11:41:20Z",
+  "comment": "Ревизия 5 (DEC-020/DEC-020-a): обновлён контракт TaskEventConsumerIT под явный маппинг по типу события. consumerAppliesProcessEventsUpToCompletedState — история 'СОЗДАНА' -> 'На согласовании'(STARTED) -> 'НЕ ОПРЕДЕЛЕНО'(COMPLETED) -> 'ЗАВЕРШЕНО'(PROCESS_COMPLETED); consumerFallsBackToNotDefinitionKeyWhenTaskStatusBlank — фолбэк '! <key>' перенесён на событие STARTED (DEC-020-a). ./mvnw -pl process-model -am verify: BUILD SUCCESS (54 IT); ./mvnw -B verify (корень): BUILD SUCCESS (71 IT, 0 failures). Покрытие AC-01..AC-10 = 10/10. Открытых blocker/major нет. PASS."
+}

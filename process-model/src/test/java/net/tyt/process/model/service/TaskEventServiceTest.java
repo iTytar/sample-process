@@ -13,7 +13,6 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
-import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.domain.Urgency;
 import net.tyt.process.model.dto.Task;
 import net.tyt.process.model.exception.TaskNotFoundException;
@@ -27,13 +26,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * Unit-тесты {@link TaskEventService} (TASK-008, ADR-004/009, ревизия 3):
- * <b>источник состояния — {@code data.taskStatus}</b> (DEC-012), fallback
- * {@code "! " + taskDefinitionKey}, при пустых обоих (PROCESS_COMPLETED) →
- * «ЗАВЕРШЕНО» (DEC-014); дедупликация по {@code sourceEventId},
- * {@code seq = max+1}, 404 при отсутствии задачи. Устаревшие
- * «НЕ ОПРЕДЕЛЕНО»/eventStateMapping не используются (DEC-015). Без
- * Spring-контекста, фиксированный {@link Clock}.
+ * Unit-тесты {@link TaskEventService} (TASK-008, ADR-004/009, ревизия 5):
+ * <b>явный маппинг по типу события</b> (DEC-020/DEC-020-a):
+ * {@code PROCESS_COMPLETED} → «ЗАВЕРШЕНО» (безусловно, DEC-019);
+ * {@code COMPLETED} → «НЕ ОПРЕДЕЛЕНО» (DEC-020, без вложенного фолбэка
+ * {@code ! <key>}); {@code STARTED}/{@code TASK_*} → {@code taskStatus},
+ * при пустом/blank — {@code "! " + taskDefinitionKey} (DEC-020-a).
+ * Дедупликация по {@code sourceEventId}, {@code seq = max+1}, 404 при
+ * отсутствии задачи. Устаревшие «НЕ ОПРЕДЕЛЕНО»/eventStateMapping не
+ * используются (DEC-015). Без Spring-контекста, фиксированный {@link Clock}.
  */
 @ExtendWith(MockitoExtension.class)
 class TaskEventServiceTest {
@@ -49,14 +50,12 @@ class TaskEventServiceTest {
     @Mock
     private TaskStateRepository stateRepository;
 
-    private TaskProperties properties;
     private TaskEventService service;
 
     @BeforeEach
     void setUp() {
-        properties = new TaskProperties();
         service = new TaskEventService(taskRepository, stateRepository,
-                properties, Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static net.tyt.process.model.domain.Task task(UUID id) {
@@ -69,7 +68,7 @@ class TaskEventServiceTest {
         return new net.tyt.process.model.domain.TaskState(task, state, NOW, seq);
     }
 
-    // --- Источник состояния (ADR-009, DEC-012/014) ---
+    // --- Явный маппинг состояния по типу события (ADR-009, DEC-020/DEC-020-a) ---
 
     @Test
     void applyProcessEventUsesTaskStatusWhenPresent() {
@@ -100,7 +99,7 @@ class TaskEventServiceTest {
     }
 
     @Test
-    void applyProcessEventFallsBackToNotDefinitionKeyWhenTaskStatusBlank() {
+    void applyProcessEventFallsBackToTaskDefinitionKeyOnStartedWhenTaskStatusBlank() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
@@ -110,8 +109,8 @@ class TaskEventServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        // taskStatus пуст → fallback "! <taskDefinitionKey>" (DEC-012)
-        service.applyProcessEvent(id, "COMPLETED", EVENT_ID, null, "  ", TASK_KEY);
+        // STARTED + пустой taskStatus → fallback "! <taskDefinitionKey>" (DEC-020-a)
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, null, "  ", TASK_KEY);
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
@@ -121,7 +120,51 @@ class TaskEventServiceTest {
     }
 
     @Test
-    void applyProcessEventUsesCompletedWhenBothBlank() {
+    void applyProcessEventMapsCompletedToUndefinedDespiteTaskStatus() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "На согласовании", 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        // COMPLETED → «НЕ ОПРЕДЕЛЕНО» (DEC-020: даже при непустом taskStatus, без ! <key>)
+        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
+                id, "COMPLETED", EVENT_ID, null, TASK_STATUS, TASK_KEY);
+
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getState()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
+        assertThat(dto.state()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
+    }
+
+    @Test
+    void applyProcessEventMapsProcessCompletedToDoneDespiteTaskStatus() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "На согласовании", 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        // PROCESS_COMPLETED → «ЗАВЕРШЕНО» безусловно (DEC-019/020), taskStatus игнорируется
+        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
+                id, "PROCESS_COMPLETED", EVENT_ID, null, TASK_STATUS, TASK_KEY);
+
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getState()).isEqualTo("ЗАВЕРШЕНО");
+        assertThat(dto.state()).isEqualTo("ЗАВЕРШЕНО");
+    }
+
+    @Test
+    void applyProcessEventUsesDoneWhenProcessCompletedAndBothBlank() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
@@ -131,14 +174,14 @@ class TaskEventServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        // PROCESS_COMPLETED: taskStatus и taskDefinitionKey пусты → «ЗАВЕРШЕНО» (DEC-014)
+        // PROCESS_COMPLETED: taskStatus и taskDefinitionKey пусты → «ЗАВЕРШЕНО» (DEC-019/020)
         net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
                 id, "PROCESS_COMPLETED", EVENT_ID, null, null, null);
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(captor.capture());
-        // не «! null» и не предыдущее значение (DEC-014)
+        // не «! null» и не предыдущее значение (DEC-019/020)
         assertThat(captor.getValue().getState()).isEqualTo("ЗАВЕРШЕНО");
         assertThat(dto.state()).isEqualTo("ЗАВЕРШЕНО");
     }
