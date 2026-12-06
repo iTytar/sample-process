@@ -150,6 +150,10 @@
 - process-model (T-22/23): TaskEventService stateText = taskStatus | "! "+taskDefinitionKey | «ЗАВЕРШЕНО» (DEC-014); удалены undefinedState/eventStateMapping (DEC-015); associateProcess больше не append «НЕ ОПРЕДЕЛЕНО»; DEBUG-лог +taskStatus/definitionKey; TaskEventConsumer читает taskStatus+definitionKey; application.yml без event-state-mapping/undefined-state.
 - Unit: -pl process-engine,process-model -am test — BUILD SUCCESS (model 69, engine 53). verify — падают только IT тестировщика (устаревшие ожидания: 5→3 события, активный user-task, «НЕ ОПРЕДЕЛЕНО» → «СОЗДАНА»). Groovy-блокер снят (DEC-017).
 - Команда: no groovy; pom не менялся. Замеч.: TaskProperties in TaskEventService фактически не используется — можно удалить (не нарушение).
+- Фронтенд для ревизии 3 — изменений нет (контракт состояния — строка).
 
-## 2026-12-06T12:30:00Z — 02-frontend (ревизия 3)
-- Фронтенд для ревизии 3 существенно не менялся (контракт состояния — строка; колонка/иконка уже по контракту). Ожидается, что изменений нет; если потребуются — отмечено отдельно. Гонка за балансом: при необходимости доработка в этом же раунде.
+## 2026-12-06T14:00:00Z — ARCHITECTURE_REVIEW (round-06, rev3)
+- Роль: architect. Статус: DONE, вердикт: APPROVED.
+- Файл: 01-architecture/review.md (секция round-06; прошлые секции сохранены).
+- Подтверждено: data.taskStatus, BPMN setTaskStatus->sampleTask (делегаты, DEC-017), цепочка STARTED→COMPLETED→PROCESS_COMPLETED, stateText taskStatus|!<key>|«ЗАВЕРШЕНО», снятие «НЕ ОПРЕДЕЛЕНО», корреляция/дедуп/launchable в сохранности, DEBUG-лог.
+- Violations: нет критичных; минор — устаревший javadoc (TaskController, TaskProcessLink), неиспользуемое taskProperties в TaskEventService. Падения IT — плановый хэндофф тестировщику (5→3 события, user-task, источник состояния). Передача в TESTING.

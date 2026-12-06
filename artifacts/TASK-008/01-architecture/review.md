@@ -434,3 +434,208 @@ ADR-007 и ADR-008 по всем проверенным пунктам — backe
 - Ограничение (design §5.6/§14): первопричина «статус не меняется» (корреляция по businessKey)
   не подтверждена сквозным live-e2e; ревизия 2 спроектирована избыточно (синхронное
   «НЕ ОПРЕДЕЛЕНО» + резервная корреляция + хранение `processInstanceId` + debug-логи).
+
+---
+
+# Review: TASK-008 — ARCHITECTURE_REVIEW, round-06 (ревизия 3 дизайна — финал, DEC-012..DEC-017, ADR-009/ADR-010)
+
+- Роль: architect
+- Раунд: 06
+- Причина цикла: пересмотр дизайна (ревизия 3, финал по DEC-012..DEC-016) + поддержка
+  решения по Q-DEV-01 (DEC-017). Проверка реализации **ревизии 3** `design.md` (разработчик,
+  T-21..T-24: process-engine + process-model).
+- Вердикт: **APPROVED**
+- Дата: 2026-12-06
+- Проверяемая база: `design.md` (ревизия 3, §2/§3.1/§3.1.1/§3.2/§4.2/§5.2/§5.5–§5.7/§8.2/§9.1/§11),
+  `tasks.md` (T-21..T-24), `adr/ADR-009`, `adr/ADR-010`, `00-intake/decisions.md`
+  (DEC-012..DEC-017), `00-intake/requirements.md` (AC-09, AC-04, NFR-01/NFR-02/NFR-05),
+  `02-development/round-06/{plan.md,changes.md,self-check.md,step.json}`,
+  `02-frontend/round-04/changes.md` (rev3 frontend — изменений нет, контракт состояния — строка).
+
+> Примечание к ревизии: ниже зафиксирован итог round-06. Выводы и вердикты round-01
+> (APPROVED), round-02 (APPROVED), round-04 (APPROVED) сохранены выше без изменений.
+
+## 1. Что проверено (round-06)
+
+Сверка реализации с ревизией 3 дизайна (источник состояния — `data.taskStatus`), включая
+решение по Q-DEV-01 (DEC-017: `scriptTask` Groovy → `serviceTask`-делегат) и авто-прогресс
+демо-процесса (DEC-016). Каждый пункт — по фактическому коду process-engine и process-model.
+
+### 1.1 process-engine (дизайн §3.1/§3.1.1/§4.2; ADR-009, ADR-010; T-21/T-24)
+
+| Пункт | Ожидание (ревизия 3) | Факт | Оценка |
+|---|---|---|---|
+| `event/TaskEventPayload` — поле `taskStatus` | компонент `String taskStatus` (nullable), **последним** — после `businessKey` | `event/TaskEventPayload.java:45-52` — record `(…, String businessKey, String taskStatus)`; поле 7-е (последнее), nullable | ✅ |
+| node-слушатель: `taskStatus` из `getVariable("taskStatus")` | `TaskEventPublishingListener`: `(String) execution.getVariable("taskStatus")` | `TaskEventPublishingListener.java:63` | ✅ |
+| task-слушатель: `taskStatus` из `getVariable("taskStatus")` | `TaskEventPublishingTaskListener`: `(String) delegateTask.getVariable("taskStatus")` | `TaskEventPublishingTaskListener.java:63` | ✅ |
+| `ProcessCompletionListener`: `taskStatus` | `(String) execution.getVariable("taskStatus")` | `ProcessCompletionListener.java:52` | ✅ |
+| BPMN — структура демо-процесса | `startEvent → setTaskStatus(serviceTask, SetTaskStatusDelegate) → sampleTask(serviceTask autocomplete) → endEvent`; node-слушатели start/end на `sampleTask`; task-слушатели удалены; process-level `end` → `PROCESS_COMPLETED` | `bpmn/sample-process.bpmn:12-34`: `startEvent → setTaskStatus (camunda:delegateExpression=${setTaskStatusDelegate}) → sampleTask (${sampleAutoCompleteDelegate}) → endEvent`; node-слушатели start/end на `sampleTask` (`:27-28`); task-слушатели **удалены** (комментарий `:29-30`); process-level `end` → `processCompletionListener` (`:10`) | ✅ |
+| `taskStatus` задаётся **до** публикующего узла | `setTaskStatus` выполняется до входа в `sampleTask` → `data.taskStatus` непуст на всех событиях | `sample-process.bpmn:18-19` (`setTaskStatus`), `:23-24` (`sampleTask`) — порядок `flow2` (`:20`) гарантирует установку до публикации | ✅ |
+| `setTaskStatus` — Groovy `scriptTask` заменён на `serviceTask`-делегат (DEC-017) | Java-делегат `SetTaskStatusDelegate` (без новой зависимости), ставит `taskStatus='На согласовании'` | `delegate/SetTaskStatusDelegate.java:23-32` — `@Component("setTaskStatusDelegate")`, `execute` → `execution.setVariable("taskStatus", "На согласовании")`; BPMN `:18-19` — `serviceTask` (не `scriptTask`); grep по `process-engine` — **нет** Groovy/`scriptFormat`/зависимости | ✅ |
+| `SampleAutoCompleteDelegate` (новый) | no-op `JavaDelegate` (авто-завершение `sampleTask`) | `delegate/SampleAutoCompleteDelegate.java:24-30` — `@Component("sampleAutoCompleteDelegate")`, no-op `execute` | ✅ |
+| Цепочка демо `STARTED → COMPLETED → PROCESS_COMPLETED` (DEC-016, ADR-010) | 3 события; `TASK_*` для serviceTask не публикуются | BPMN: node-слушатели только на `sampleTask` (start/end → STARTED/COMPLETED), process-level end → PROCESS_COMPLETED; task-слушателей нет. Согласуется с ADR-010 | ✅ |
+| `data.taskStatus` непуст в демо | = «На согласовании» на STARTED/COMPLETED/PROCESS_COMPLETED | `SetTaskStatusDelegate` ставит переменную до публикующего узла; слушатели читают её → непуста | ✅ |
+| Unit-тесты process-engine под новую сигнатуру | `CloudEventTest`, `KafkaTaskEventPublisherTest`, слушатели — 7-арг.; проверка `taskStatus` | `CloudEventTest:40,61`, `KafkaTaskEventPublisherTest:57,81`, `TaskEventPublishingListenerTest:60,85`, `TaskEventPublishingTaskListenerTest:62,86`, `ProcessCompletionListenerTest:51,68`, `SetTaskStatusDelegateTest` (новый). `-am test`: process-engine **53**, failures 0 | ✅ |
+
+> **Примечание к DEC-017 (отклонение от литерального образца design §3.1.1).** `design.md`
+> §3.1.1 приводит `scriptTask setTaskStatus` с `scriptFormat="groovy"`. Фактическая реализация
+> (и `tasks.md` T-24) использует `serviceTask` `setTaskStatus` с Java-делегатом
+> `SetTaskStatusDelegate`. Это **санкционированное решение менеджера DEC-017** (ответ на блокер
+> Q-DEV-01 — отсутствие Groovy/JSR-223 движка в проекте), формально не требующее новой
+> ревизии ADR: ADR-010 (вариант «serviceTask/script, устанавливающий taskStatus», DEC-016)
+> допускает serviceTask-подход, а DEC-017 явно уточняет механизм
+> («scriptTask → serviceTask-делегат»). Поведение идентично замыслу (variable задаётся до
+> публикующего узла); NFR-02 (без новых зависимостей) соблюдён. **Не нарушение.**
+
+### 1.2 process-model (дизайн §3.2/§5.5/§8.2/§9.1; ADR-009; T-23)
+
+| Пункт | Ожидание (ревизия 3) | Факт | Оценка |
+|---|---|---|---|
+| `event/TaskEventPayload` — поле `taskStatus` | зеркало контракта движка (+ `taskStatus`) | `event/TaskEventPayload.java:27-34` — record `(…, String businessKey, String taskStatus)`; **+** обратно-совместимый 6-арг. конструктор (`:43-47`, `taskStatus=null`) | ✅ |
+| `TaskEventService.applyProcessEvent` — источник состояния | `stateText = (taskStatus не пуст) ? taskStatus : (taskDefinitionKey не пуст ? "! " + taskDefinitionKey : «ЗАВЕРШЕНО»)` (DEC-012/014) | `TaskEventService.java:154-162` (`stateTextFor`): `taskStatus` непуст → `taskStatus`; иначе `taskDefinitionKey` непуст → `"! " + taskDefinitionKey`; иначе → **«ЗАВЕРШЕНО»** (DEC-014) | ✅ |
+| Удалены ветки `undefinedState`/`eventStateMapping` (DEC-015) | не используются как источник | `TaskEventService.java` `stateTextFor` не ссылается на них; `TaskProperties` — только `initialState`/`kafka.topic` (`TaskProperties.java:40-64`), поля `undefinedState`/`eventStateMapping` **удалены** | ✅ |
+| Резервная запись `processInstanceId` при `null` (ADR-007) | сохраняется | `TaskEventService.java:128-133` | ✅ |
+| Дедупликация по `sourceEventId` (ADR-004) | сохраняется | `TaskEventService.java:103-110` | ✅ |
+| `TaskService.associateProcess` — без append «НЕ ОПРЕДЕЛЕНО» | убрана запись состояния; остаются установка полей + guard 409 | `TaskService.java:208-218` — guard `processInstanceId!=null` → 409 (`:211-213`), установка `processInstanceId`/`processKey` (`:214-215`), **нет** `stateRepository.save(...)` | ✅ |
+| `launchable`-логика | `state==initial && processInstanceId==null` — без изменений (AC-08) | `TaskService.isLaunchable:183-187` → не изменено, совпадает | ✅ |
+| `kafka/TaskEventConsumer` — чтение/передача `taskStatus`+`taskDefinitionKey` | читать из `data`, передать в `applyProcessEvent` | `TaskEventConsumer.java:90-92` (чтение), `:117-118` (передача 6-арг.) | ✅ |
+| DEBUG-лог с `taskStatus`/`taskDefinitionKey` (ADR-008 §9.1, доп. DEC-012) | при приёме и при применении | `TaskEventConsumer.java:94-98` (приём: `taskStatus`, `taskDefinitionKey`); `TaskEventService.java:135-139` (применение: `taskStatus`, `taskDefinitionKey`, прошлое→новое) | ✅ |
+| `application.yml` | удалены `event-state-mapping`/`undefined-state`; комментарий (DEC-015) | `application.yml:33-36` — ключи удалены, комментарий-обоснование; `logging.level` (`:41-44`) — INFO по умолчанию | ✅ |
+| Unit-тесты process-model | `applyProcessEvent…UsesTaskStatusWhenPresent`/`…FallsBackToNotDefinitionKeyWhenTaskStatusBlank`/`…UsesCompletedWhenBothBlank`; `associateProcessWritesProcessFieldsWithoutStateAppend`; `TaskPropertiesTest` без удалённых ключей | `TaskEventServiceTest.java:75,103,124` (`applyProcessEventUsesTaskStatusWhenPresent`/`…FallsBackToNotDefinitionKeyWhenTaskStatusBlank`/`…UsesCompletedWhenBothBlank`), `:149,169,187,200,219,237` (дедупликация/seq/404/резервная запись). `TaskServiceTest:453` (`associateProcessWritesProcessFieldsWithoutStateAppend`). `TaskPropertiesTest` — нет `eventStateMapping`/`undefinedState`. `-am test`: process-model **69**, failures 0 | ✅ |
+
+### 1.3 process-ui/frontend (ревизия 3)
+
+По ревизии 3 `process-ui` **изменений нет** (состояние — открытая строка `state`; колонка
+«Состояние» отображает значение, записанное потребителем из `taskStatus`/fallback). Контракт
+DTO задачи не меняется (`state: string`). `02-frontend/round-04/changes.md` — изменения только
+ревизии 2 (colонка «процесс», `associateTaskProcess`), ревизия 3 их не затрагивает. **Без
+регресса** — подтверждено (контракт состояния — строка, из дизайна).
+
+## 2. Критерии приёмки ревизии 3 — способ проверки (design.md §11)
+
+| AC | Способ проверки (ревизия 3) | Статус | Примечание (round-06) |
+|---|---|---|---|
+| AC-04 (в части DEC-016) | IT движка: демо само доходит до `PROCESS_COMPLETED`, цепочка `STARTED → COMPLETED → PROCESS_COMPLETED`, статус из `data.taskStatus` | ✅ (unit-механизм) | BPMN → авто-прогресс (serviceTask авто-завершение); `data.taskStatus` непуст на всех событиях; порядок 3 события. Сквозной IT — зона тестировщика (см. §4) |
+| AC-09 (переопределён DEC-012/014) | состояние = `taskStatus` | fallback `! <key>` | **«ЗАВЕРШЕНО»** при пустых обоих; **нет** «НЕ ОПРЕДЕЛЕНО»; `associateProcess` не создаёт запись | ✅ (unit-механизм) | `TaskEventService.stateTextFor` (`:154-162`) реализует формулу; `taskStatus`-тесты (`:75,103,124`); `associateProcess` без append («СОЗДАНА» до события). Сквозной IT — зона тестировщика |
+| NFR-02 (без новых зависимостей) | Groovy не добавлен; заменён делегатом | ✅ | `pom.xml` — без новых зависимостей; grep Groovy — только комментарии; `-am test` зелёный без правок `pom.xml` |
+| NFR-05 (обратная совместимость) | nullable-поле `taskStatus` в `data`; контракт событий/DTO не сломан | ✅ | движок — добавочное nullable-поле (7-е); process-model-`TaskEventPayload` — 6-арг. обратно-совместимый конструктор; прочие поля не изменены |
+| AC-08 / AC-10 | `launchable`, `processInstanceId`/`processKey`, колонка «процесс» | ✅ (без регресса) | логика `isLaunchable`/`associateProcess`, DTO и UI (rev2) — не изменены ревизией 3 |
+
+`AC-01..AC-07`, `AC-10` — без регресса (реализованы ревизиями 1/2, APPROVED round-01/02/04);
+ревизия 3 их процессуально не затрагивает (изменения локализованы в process-engine +
+process-model — NFR-05).
+
+## 3. Нарушения (violations, round-06)
+
+**Критичных нарушений не обнаружено.** Реализация соответствует `design.md` (ревизия 3,
+финал), ADR-009, ADR-010 и решениям DEC-012..DEC-017 по всем проверенным пунктам —
+backend (process-engine + process-model); UI — без изменений (rev3). Формальных дефектов
+(файл+строка), требующих REWORK, — нет.
+
+### Минорные наблюдения (не блокируют, REWORK не требуется)
+
+1. `process-model/.../controller/TaskController.java:103` и `dto/TaskProcessLink.java:14` —
+   javadoc по-прежнему описывает эндпоинт `POST /tasks/{id}/process` как «пишет …
+   запись состояния «НЕ ОПРЕДЕЛЕНО» (AC-09)», тогда как по ревизии 3 (DEC-012/015) запись
+   состояния **не** добавляется (состояние до первого события = «СОЗДАНА»). Устаревшая
+   документация; на поведение не влияет, логика корректна. Кандидат на косметическую
+   правку javadoc.
+2. `process-model/.../service/TaskEventService.java:56,59-67` — поле `taskProperties`
+   остаётся в конструкторе/полях, хотя после удаления `eventStateMapping`/`undefinedState`
+   (DEC-015) в `TaskEventService` больше не используется (источник состояния — параметры
+   `taskStatus`/`taskDefinitionKey`). Отмечено разработчиком в `self-check.md`/`changes.md`
+   («можно удалить при следующей ревизии»). Мёртвое поле — не нарушение, кандидат на чистку.
+3. `changes.md`/`self-check.md` называют unit-тесты маппинга `usesTaskStatusWhenPresent` и
+   др., тогда как фактические имена — `applyProcessEventUsesTaskStatusWhenPresent` и т.п.
+   (`TaskEventServiceTest.java:75,103,124`). Косметика, на покрытие не влияет.
+4. `SetTaskStatusDelegateTest.java:34-37` — тест `taskStatusValueMatchesConstant` проверяет
+   лишь, что тестовая константа равна литералу «На согласовании»; реальное значение делегата
+   косвенно покрывается `executeSetsTaskStatusVariable` (`:30` — verify `setVariable` с тем же
+   литералом). Надёжность достаточная, но тест частично самореференсят; косметика.
+
+## 4. Q-DEV-01 → DEC-017 — подтверждение соответствия (НЕ нарушение)
+
+Блокер разработчика **Q-DEV-01** (в `process-engine` отсутствует Groovy/JSR-223 движок —
+`scriptTask setTaskStatus` с `scriptFormat="groovy"` не выполнялся, сборка падала на
+`Can't find scripting engine for 'groovy'`) **закрыт решением менеджера DEC-017**
+(вариант B): `setTaskStatus` реализован **serviceTask-делегатом** `SetTaskStatusDelegate`
+(Java, `@Component`), задающим processVariable `taskStatus='На согласовании'`; новая
+зависимость не требуется (NFR-02); `SampleAutoCompleteDelegate` остаётся.
+
+**Подтверждаю:** реализация соответствует DEC-017 — (а) `SetTaskStatusDelegate` использует
+Java-делегат вместо Groovy-скрипта; (б) BPMN — `serviceTask` `setTaskStatus` с
+`camunda:delegateExpression="${setTaskStatusDelegate}"` (префикс `camunda:` соблюдён —
+найдено на сборке `ENGINE-09005`); (в) Groovy-зависимость/`scriptFormat` в проекте **отсутствует**
+(grep — только комментарии); (г) `pom.xml` **не изменялся**. Отклонение от литерального
+образца design §3.1.1 — санкционированное, не требующее новой ADR-ревизии (см. §1.1 Примечание).
+
+## 5. Падения `./mvnw -B verify` — плановый хэндофф тестировщику (НЕ нарушение)
+
+`./mvnw -B -pl process-engine,process-model -am verify` **не зелёный**: единичные падения —
+**только** `*IT.java` (зона тестировщика):
+- **process-model** `TaskEventConsumerIT` (6 тестов): состояние `! sampleTask` (fallback) вместо
+  `STARTED`/`PROCESS_COMPLETED` — в IT payload публикуется через 6-арг. конструктор по-старому
+  (`taskStatus=null` → fallback по DEC-012); `consumerUsesReserveCorrelation…`/`TaskProcessLinkIT`
+  — «НЕ ОПРЕДЕЛЕНО» вместо «СОЗДАНА» (DEC-015).
+- **process-engine** `ProcessLifecycleEventsIT.startAndCompletePublishesFiveHybridEventsInOrder`,
+  `ProcessStartWithTaskIdIT`: «ожидается одна активная user-task» — демо теперь полностью
+  автоматический (serviceTask), активного user-task **нет** (DEC-016).
+
+Это **зона тестировщика** (`*IT.java`, `src/test/resources/it/**`): разработчик корректно
+**не правил** IT (AGENTS.md, зоны записи). Причины — **по ревизии 3 + DEC-016/017**:
+(1) число событий демо 5 → 3 (`STARTED → COMPLETED → PROCESS_COMPLETED`, `TASK_*` для
+serviceTask не публикуются); (2) **нет активного user-task** у демо; (3) **источник состояния**
+изменился (`taskStatus`/fallback/«ЗАВЕРШЕНО» вместо имени `eventType`/«НЕ ОПРЕДЕЛЕНО»).
+
+**Подтверждаю как плановый хэндофф тестировщику в TESTING**, а НЕ как дефект реализации.
+Это НЕ нарушение архитектуры ревизии 3: изменения контракта IT — прямое следствие
+одобренного пользователем решения (DEC-012..DEC-017). Открытый `Q-ARCH`-вопрос не требуется;
+ссылка на решения — DEC-012/013/014/015/016/017 и ADR-009/010. Groovy-блокер снят — падений
+`Can't find scripting engine for 'groovy'` больше нет.
+
+## 6. Вердикт (round-06)
+
+**APPROVED.**
+
+Реализация round-06 корректно закрывает ревизию 3 дизайна:
+- **process-engine:** `TaskEventPayload` + `taskStatus` (nullable, после `businessKey`);
+  заполнение из `getVariable("taskStatus")` в node-/task-/process-слушателях;
+  демо-BPMN `startEvent → setTaskStatus (serviceTask-делегат, DEC-017) → sampleTask
+  (serviceTask-авто-завершение, DEC-016) → endEvent`; node-слушатели start/end на `sampleTask`;
+  task-слушатели удалены; process-level `end` → `PROCESS_COMPLETED` (ADR-003); цепочка
+  `STARTED → COMPLETED → PROCESS_COMPLETED`. Новой зависимости нет (NFR-02), Groovy снят (DEC-017).
+- **process-model:** состояние из `data.taskStatus` / fallback `"! " + taskDefinitionKey` /
+  «ЗАВЕРШЕНО» (DEC-014); снятие постоянного «НЕ ОПРЕДЕЛЕНО» и удаление
+  `undefinedState`/`eventStateMapping` (DEC-015); `associateProcess` без append состояния
+  (до события — «СОЗДАНА»); корреляция/дедупликация/`launchable` — без изменений (AC-08);
+  DEBUG-лог + `taskStatus`/`taskDefinitionKey` (ADR-008); `application.yml` — ключи удалены.
+- **process-ui:** без изменений (контракт состояния — строка), ревизия 3 не регрессирует UI.
+
+AC-09 (переопределён DEC-012/014) и NFR-02 (без новых зависимостей) подтверждены.
+Передача в TESTING возможна. **Рекомендация тестировщику:** обновить контракт `*IT.java` —
+(1) цепочка демо 5 → 3 события (`STARTED → COMPLETED → PROCESS_COMPLETED`); (2) ожидать
+`data.taskStatus` («На согласовании») и состояние из `taskStatus`/fallback/«ЗАВЕРШЕНО»
+вместо имени `eventType`/«НЕ ОПРЕДЕЛЕНО»; (3) убрать ожидание активного user-task у демо
+(только serviceTask); (4) `associateProcess` → состояние до первого события «СОЗДАНА»
+(без записи «НЕ ОПРЕДЕЛЕНО»). Сквозные AC-04/AC-06/AC-09 — в TESTING. `AC-01..AC-08`, `AC-10`
+подтверждаются без регресса (round-01/02/04 — APPROVED).
+
+## 7. Открытые вопросы (round-06)
+
+`Q-ARCH-*` — нет. Все вопросы ревизии 3 закрыты решениями менеджера/пользователя:
+Q-ARCH-04 → DEC-013/DEC-014; Q-ARCH-05 → DEC-015; Q-TEST-02 → DEC-016; Q-DEV-01 → DEC-017
+(подтверждён в §4). Новых вопросов архитектору не требуется.
+
+## 8. Риски (round-06)
+
+- Передача в TESTING при падениях IT (`*IT.java` — только зона тестировщика): управляется
+  плановой доработкой тестировщика (см. §5); к качеству реализации (backend) не относится.
+- Ограничение (не новое, из дизайна): `processKey` в событии движка отсутствует → резервная
+  запись потребителем оставляет `processKey=null`; UI корректно показывает только
+  `processInstanceId` (`renderProcess`).
+- Осознанное следствие DEC-013/014: в демо `taskStatus` сохраняется до конца процесса →
+  финальное состояние «На согласовании» (а не «ЗАВЕРШЕНО»). Соответствует букве решений;
+  «ЗАВЕРШЕНО» — терминальная метка-предохранитель для пустых `taskStatus`/`taskDefinitionKey`.
+- Минорные замечания §3 (устаревший javadoc, мёртвое поле `taskProperties` в
+  `TaskEventService`, неточные имена тестов в `changes.md`, самореферентный тест делегата) —
+  косметика, на поведение/гарантии не влияют; кандидаты на чистку в следующих раундах.
