@@ -1,13 +1,14 @@
 {
   "id": "TASK-011",
   "title": "Редактирование атрибутов задач при редактировании бизнес-процесса",
-  "status": "ARCHITECTURE",
+  "status": "ARCHITECTURE_APPROVAL",
   "round": 1,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "architecture",
-  "updated_at": "2026-12-20T00:00:00Z",
+  "current_step": "architecture_approval",
+  "updated_at": "2026-12-20T00:10:00Z",
   "gates": {
-    "intake": "passed"
+    "intake": "passed",
+    "architecture": "ready_for_approval"
   }
 }
