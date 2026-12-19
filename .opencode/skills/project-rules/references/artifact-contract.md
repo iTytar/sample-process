@@ -30,6 +30,13 @@ artifacts/
     │       ├── self-check.md
     │       ├── questions-to-manager.md
     │       └── step.json
+    ├── 02-frontend/
+    │   └── round-01/
+    │       ├── plan.md
+    │       ├── changes.md
+    │       ├── self-check.md
+    │       ├── questions-to-manager.md
+    │       └── step.json
     ├── 03-testing/
     │   └── round-01/
     │       ├── test-plan.md
@@ -148,6 +155,7 @@ artifacts/
 | `01-architecture` | architect | `READY_FOR_DEVELOPMENT`, `REWORK`, `BLOCKED` |
 | `architecture_approval` | manager | `APPROVED_BY_USER`, `DESIGN_REVISION`, `BLOCKED` |
 | `02-development` | developer | `READY_FOR_REVIEW`, `BLOCKED` |
+| `02-frontend` | frontend | `READY_FOR_REVIEW`, `BLOCKED` |
 | `architecture_review` | architect | `APPROVED`, `REWORK`, `BLOCKED` |
 | `03-testing` | tester | `PASS`, `FAIL`, `BLOCKED` |
 | `04-delivery` | manager | `ACCEPTED_BY_USER`, `DELIVERY_REWORK`, `BLOCKED` |
@@ -169,7 +177,7 @@ artifacts/
 ## Неизменяемость
 
 - `00-intake/**`, `01-architecture/**`, `05-acceptance/**` — перезаписываются только при явном пересмотре шага; причина фиксируется в `history.md` и новом `DEC-...`.
-- `02-development/round-NN/**` и `03-testing/round-NN/**` — **неизменяемы** после завершения раунда. Исправления — только в новом раунде.
+- `02-development/round-NN/**`, `02-frontend/round-NN/**` и `03-testing/round-NN/**` — **неизменяемы** после завершения раунда. Исправления — только в новом раунде.
 - Если нужно поправить опечатку в старом раунде, это делается отдельным коммитом с пометкой в `history.md`.
 
 ## Git-политика
@@ -189,15 +197,16 @@ TASK-001: 02-development round-01
 
 ## Матрица доступа к артефактам
 
-| Каталог | manager | architect | developer | tester | devops |
-|---|---|---|---|---|---|
-| `00-intake/**` | запись | чтение | чтение | чтение | чтение |
-| `00-devops/**` | чтение | чтение | чтение | чтение | запись |
-| `01-architecture/**` | чтение¹ | запись | чтение | чтение | чтение |
-| `02-development/**` | чтение | чтение | запись | чтение | чтение |
-| `03-testing/**` | чтение | чтение | чтение | запись | чтение |
-| `04-delivery/**` | запись | чтение | чтение | чтение | чтение |
-| `05-acceptance/**`, `manifest.json`, `history.md` | запись | чтение | чтение | чтение | чтение |
+| Каталог | manager | architect | developer | frontend | tester | devops |
+|---|---|---|---|---|---|---|
+| `00-intake/**` | запись | чтение | чтение | чтение | чтение | чтение |
+| `00-devops/**` | чтение | чтение | чтение | чтение | чтение | запись |
+| `01-architecture/**` | чтение¹ | запись | чтение | чтение | чтение | чтение |
+| `02-development/**` | чтение | чтение | запись | чтение | чтение | чтение |
+| `02-frontend/**` | чтение | чтение | чтение | запись | чтение | чтение |
+| `03-testing/**` | чтение | чтение | чтение | чтение | запись | чтение |
+| `04-delivery/**` | запись | чтение | чтение | чтение | чтение | чтение |
+| `05-acceptance/**`, `manifest.json`, `history.md` | запись | чтение | чтение | чтение | чтение | чтение |
 
 Попытка писать в чужой каталог блокируется permissions. Если роли нужен файл вне её зоны — она просит менеджера расширить задачу или делает вопрос.
 

@@ -14,6 +14,7 @@ description: Общий регламент командной разработк
 | `manager` | primary | intake, оркестрация, вопросы, согласование архитектуры, сдача задачи, приёмка, артефакты | **да, единственный** |
 | `architect` | subagent | дизайн, ADR, декомпозиция, пересмотр дизайна, review реализации | нет |
 | `developer` | subagent | код, unit-тесты, сборка | нет |
+| `frontend` | subagent | UI по дизайну на TypeScript/React/Vite, сборка и тесты фронтенда | нет |
 | `tester` | subagent | интеграционные тесты, дефекты, вердикт | нет |
 | `devops` | subagent | окружение и инфраструктура: переменные, Docker-стенд, TLS, CI/CD | нет |
 
@@ -31,6 +32,8 @@ NEW → INTAKE → [DEV_OPS] → ARCHITECTURE → ARCHITECTURE_APPROVAL → DEVE
                                            возврат в APPROVAL)                            FAIL → DEVELOPMENT (новый раунд)
                                                                                                     │
                                                                                                   PASS
+                                                                                                    [FRONTEND_DEVELOPMENT]
+                                                                                                    (если есть UI-скоуп)
                                                                                                     ↓
                                                                                                 DELIVERY
                                                                                                  (сдача пользователю)
@@ -43,7 +46,7 @@ NEW → INTAKE → [DEV_OPS] → ARCHITECTURE → ARCHITECTURE_APPROVAL → DEVE
                                                                                                ACCEPTANCE → DONE
 ```
 
-Статусы: `NEW`, `INTAKE`, `DEV_OPS` (опционально), `ARCHITECTURE`, `ARCHITECTURE_APPROVAL`, `DEVELOPMENT`, `ARCHITECTURE_REVIEW`, `TESTING`, `DELIVERY`, `ACCEPTANCE`, `DONE`, `BLOCKED`.
+Статусы: `NEW`, `INTAKE`, `DEV_OPS` (опционально), `ARCHITECTURE`, `ARCHITECTURE_APPROVAL`, `DEVELOPMENT`, `ARCHITECTURE_REVIEW`, `TESTING`, `FRONTEND_DEVELOPMENT` (опционально), `DELIVERY`, `ACCEPTANCE`, `DONE`, `BLOCKED`.
 
 ### DevOps (опционально)
 
@@ -61,13 +64,25 @@ NEW → INTAKE → [DEV_OPS] → ARCHITECTURE → ARCHITECTURE_APPROVAL → DEVE
 
 Гейт — `references/gate-criteria.md` (раздел «Architecture approval gate»).
 
+### Frontend-разработка (FRONTEND_DEVELOPMENT)
+
+Выполняет менеджер после Testing (вердикт `PASS`), если в задаче есть UI-скоуп. Опциональный шаг: если задача не затрагивает `process-ui/**`, шаг пропускается, статус задачи не меняется.
+
+1. Менеджер вызывает суб-агента `frontend` с шаблоном вызова и читает `design.md`/`tasks.md` (UI-задачи `T-...`).
+2. Frontend-разработчик создаёт `02-frontend/round-NN/`: `plan.md`, `changes.md`, `self-check.md`, `questions-to-manager.md`, `step.json`.
+3. Вердикт `READY_FOR_REVIEW` → DELIVERY; `BLOCKED` → выяснить вопросы и повторить раунд.
+4. Сборка зелёная (`npm run build`, `npx tsc --noEmit`), контракт соответствует `design.md`.
+
+Гейт — `references/gate-criteria.md` (раздел «Front-end gate»).
+
 ### Сдача задачи (DELIVERY)
 
 Выполняет менеджер после Testing (вердикт `PASS`) и перед ACCEPTANCE.
 
 1. Менеджер готовит **отчёт о сдаче** `04-delivery/round-NN/delivery-report.md`: что реализовано, как запустить/использовать, подтверждение критериев приёмки (тесты, сборка, артефакты), известные ограничения.
-2. Сдаёт задачу пользователю одним вопросом: **принять** или **замечания**.
-3. Исходы:
+2. Менеджер проверяет **очистку окружения**: сверяет разделы «Запущено/остановлено» из отчётов всех суб-агентов с реальным состоянием окружения (`docker ps`/`docker network ls`/`docker volume ls`, список процессов), убеждается, что все процессы, Docker-контейнеры/сети/тома, MCP-стенды и фоновые сервисы, запущенные в ходе задачи, остановлены, а временные файлы/каталоги удалены. Подтверждение фиксируется в разделе «Очистка окружения» отчёта.
+3. Сдаёт задачу пользователю одним вопросом: **принять** или **замечания**.
+4. Исходы:
    - **Принята** — `DEC-NNN`, вердикт `ACCEPTED_BY_USER` в `delivery-report.md`, `step.json` → ACCEPTANCE.
    - **Замечания** — `DEC-NNN` с перечнем; **полный цикл доработок**: DEVELOPMENT (новый раунд `round-NN+1`, причина `DELIVERY_REWORK`) → ARCHITECTURE_REVIEW → TESTING → DELIVERY (повтор). Лимит — **3 итерации**; при исчерпании — статус `BLOCKED` и один сводный вопрос пользователю (варианты + рекомендация).
 
@@ -130,5 +145,7 @@ architect / developer / tester / devops → manager: отчёт + questions-to-m
 - задача сдана пользователем: `04-delivery/round-NN/delivery-report.md` — `ACCEPTED_BY_USER`;
 - `05-acceptance/decision.md` — `ACCEPTED`;
 - артефакты всех шагов сохранены и закоммичены (если git включён).
+
+Итоговая очистка окружения: всё, что запускалось в процессе решения задачи (процессы, Docker-контейнеры/сети/тома, MCP-стенды, фоновые сервисы, временные файлы/каталоги), должно быть остановлено и очищено. Подтверждение очистки менеджер фиксирует в разделе «Очистка окружения» отчёта `04-delivery/round-NN/delivery-report.md` перед переходом в `DONE`.
 
 `DEV_OPS` не входит в обязательную готовность: артефакты `00-devops/` учитываются только если шаг был выполнен.
