@@ -1,0 +1,61 @@
+=== DEF-001: diag-прогон (./mvnw -B -pl process-engine verify, /tmp/opencode/engine-diag.log) ===
+--- DIAG-трейс упавшего теста (StandardStepEventsIT.duplicateCompletionMessageHasNoDoubleEffect, pi=7) ---
+10:49:00.516 setUp: partitionsFor warmup took 2 ms, partitions=1
+10:49:00.572 poll[0] pi=7 took=3ms records=16 firstOffset=0 emptyPolls=0 reseek=false
+10:49:00.572   +seen offset=0 eventType=STARTED
+10:49:00.572   +seen offset=1 eventType=COMPLETED
+10:49:00.572   +seen offset=2 eventType=PROCESS_COMPLETED
+10:49:00.572   +seen offset=6 eventType=STARTED
+10:49:00.573   +seen offset=13 eventType=STARTED
+10:49:00.573   +seen offset=14 eventType=COMPLETED
+10:49:00.573   +seen offset=15 eventType=STARTED
+10:49:00.588 setUp: partitionsFor warmup took 2 ms, partitions=1
+10:49:00.612 poll[0] pi=14 took=4ms records=19 firstOffset=0 emptyPolls=0 reseek=false
+10:49:00.612   +seen offset=18 eventType=STARTED
+10:49:00.629 poll[0] pi=14 took=0ms records=2 firstOffset=19 emptyPolls=0 reseek=false
+10:49:00.629   +seen offset=19 eventType=COMPLETED
+10:49:00.629   +seen offset=20 eventType=STARTED
+10:49:00.638 poll[1] pi=14 took=9ms records=2 firstOffset=21 emptyPolls=0 reseek=false
+10:49:00.638   +seen offset=21 eventType=COMPLETED
+10:49:00.638   +seen offset=22 eventType=PROCESS_COMPLETED
+10:49:00.852 setUp: partitionsFor warmup took 3 ms, partitions=1
+
+--- Запуски процессов по хронологии diag-прогона (несколько классов с pi=7 — первый процесс каждого контекста) ---
+10:48:29.986 key=sampleProcess                    pi=01
+10:48:30.046 key=sampleProcess                    pi=01
+10:48:30.052 key=sampleProcess                    pi=01
+10:48:48.699 key=itManualNodeListenerProcess      pi=7
+10:48:51.340 key=restart-topic-7dc8e45a           pi=7
+10:48:53.945 key=restart-rest-b428af5c            pi=204
+10:48:56.464 key=utAttr-654a8b7c                  pi=7
+10:48:56.565 key=stDelegate-4c8f7fdc              pi=23
+10:48:56.954 key=sampleProcess                    pi=12
+10:48:57.971 key=itStepCompletionApiProcess       pi=7
+10:48:58.017 key=itStepCompletionApiProcess       pi=11
+10:48:58.050 key=itStepCompletionApiProcess       pi=15
+10:48:58.075 key=itStepCompletionApiProcess       pi=19
+10:48:58.100 key=itStepCompletionApiProcess       pi=23
+10:48:58.134 key=itStepCompletionApiProcess       pi=28
+10:48:58.486 key=sampleProcess                    pi=17
+10:48:58.732 key=sampleProcess                    pi=23
+10:48:59.012 key=itUserTaskProcess                pi=30
+10:48:59.252 key=sampleProcess                    pi=36
+10:48:59.992 key=sampleProcess                    pi=42
+10:49:00.201 key=delOk-b1a30a18                   pi=67
+10:49:00.260 key=sampleProcess                    pi=73
+10:49:00.547 key=itStandardStepEventsProcess      pi=7
+10:49:00.606 key=itStandardStepEventsProcess      pi=14
+10:49:00.871 key=itStandardStepEventsProcess      pi=21
+10:49:15.475 key=sampleProcess                    pi=41
+10:49:15.741 key=itGlobalNodeEventsProcess        pi=49
+10:49:16.517 key=sampleProcess                    pi=35
+10:49:18.104 key=itStandardStepProcess            pi=39
+10:49:18.521 key=sampleProcess                    pi=83
+10:49:19.060 key=itWaitingStepProcess             pi=46
+--- Падение ---
+[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 14.50 s <<< FAILURE! -- in net.tyt.process.engine.it.StandardStepEventsIT
+[ERROR] net.tyt.process.engine.it.StandardStepEventsIT.duplicateCompletionMessageHasNoDoubleEffect -- Time elapsed: 0.073 s <<< FAILURE!
+java.lang.AssertionError: 
+[stepB/COMPLETED должен публиковаться ровно один раз] 
+Expected size: 1 but was: 0 in:
+[ERROR]   StandardStepEventsIT.duplicateCompletionMessageHasNoDoubleEffect:293->assertExactlyOneNodeEvent:359 [stepB/COMPLETED должен публиковаться ровно один раз] 

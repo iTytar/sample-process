@@ -1,0 +1,49 @@
+{
+  "task": "TASK-012",
+  "step": "03-testing",
+  "round": "round-01",
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "ac_coverage": {
+    "AC-01": "PASS — StandardStepDeploymentIT (6/6): 201 без impl; сброс «чужой» camunda-реализации; идемпотентный редеплой; старт → ожидание на шаге; демо нормализован (sampleTask — userTask без delegateExpression) и не само-завершается; + ProcessTaskAttributesIT (bare serviceTask → 201 + нормализация; delegateExpression → ожидание + REST-завершение)",
+    "AC-02": "PASS — StandardStepEventsIT.startedEventsForBothStepsAndTopicCompletionContinuesProcess: STARTED(stepA, нормализованный serviceTask) и STARTED(stepB, родной userTask) с data.processInstanceId/taskDefinitionKey/taskName, ровно по одному; обновлённые демо-тесты ①..④",
+    "AC-03": "PASS — StandardStepEventsIT (3 кейса): happy path по топiku step-completions (COMPLETED + PROCESS_COMPLETED, процесс до конца); чужой step.id — без эффекта (WARN + ack); дубль — без двойного эффекта (тест ранее падавший по DEF-001 — зелёный в 3 последовательных прогонах модуля + полный verify)",
+    "AC-04": "PASS — WaitingStepVisibilityIT (1/1): ожидающий шаг активен как user-задача (taskDefinitionKey == id, name == имя) — и нормализованный serviceTask, и родной userTask",
+    "AC-05": "PASS — RestartStepCompletionIT (2/2): две последовательные жизни контекста на одной H2 (engine-restart-it; оверрайды через MapPropertySource addFirst); шаг переживает рестарт; завершение по REST (204 → PROCESS_COMPLETED) и по топiku (PROCESS_COMPLETED); якорь чтения применён",
+    "AC-06": "PASS — ./mvnw -B verify (T-08, full-verify2.log): BUILD SUCCESS, EXIT=0, 02:17 min; process-gateway 1+2, process-model 80+60, process-engine 136 unit + 56 IT (14 классов) — все зелёные; tsc --noEmit: TSC_EXIT=0",
+    "AC-07": "PASS — StepCompletionApiIT (6/6): 204 + шаг завершён; 404 «инстанс не найден»; 404 «шаг с id не найден» (шаг не завершён); 400 + fields (step отсутствует / step.id blank); 400 «Некорректное тело запроса»"
+  },
+  "it_updates_t07": {
+    "1": "GlobalNodeEventPublishingIT.sampleTaskPublishesNodeEventsExactlyOnce — demo: завершение sampleTask через REST steps/complete; +хелпер completeStep",
+    "2": "ProcessLifecycleEventsIT — ассерт «нет user-task» (DEC-016) → «ожидает на sampleTask» + REST-завершение до PROCESS_COMPLETED",
+    "3": "ProcessStartWithTaskIdIT — ожидание на sampleTask + REST-завершение; ассерты businessKey/taskId без изменений",
+    "4": "TaskNameInCloudEventIT — завершение sampleTask через REST; ассерты taskDefinitionKey/taskName без изменений; +хелпер completeStep",
+    "5": "it/global-node-events-process.bpmn — ${sampleAutoCompleteDelegate} → ${noOpTestDelegate} (×2, R11); тело IT без изменений",
+    "6": "it/manual-node-listener-process.bpmn — та же замена (×2, R11); тело IT без изменений",
+    "7": "ProcessTaskAttributesIT — константы → noOpTestDelegate/FQCN; AC-01-тест → нормализация; AC-02-тест → ожидание + REST-завершение; bare serviceTask → 201-семантика (FR-01/DEC-001)",
+    "8": "ProcessesApiIT (2 теста, вне таблицы T-07) — 400-сообщение: «Не удалось разобрать BPMN-модель для нормализации» (точка нормализации design §7.1, ADR-002 рев. 2); Q-TEST-01 — согласование"
+  },
+  "new_it": [
+    "StandardStepDeploymentIT (6, AC-01, it/standard-step-process.bpmn)",
+    "StandardStepEventsIT (3, AC-02/03, it/standard-step-events-process.bpmn)",
+    "WaitingStepVisibilityIT (1, AC-04, it/waiting-step-process.bpmn)",
+    "StepCompletionApiIT (6, AC-07, it/step-completion-api-process.bpmn)",
+    "RestartStepCompletionIT (2, AC-05, BPMN генерируется в тесте)"
+  ],
+  "defects": "Продуктивных дефектов нет. DEF-001 (blocker, тестовый, FIXED+VERIFIED): флейк полного verify — pi-коллизия на общем топике task-events (топик общий для IT-классов семьи брокера; свежая H2 на контекст → первый процесс каждого контекста получает одинаковый pi=7; условие остановки срабатывало на PROCESS_COMPLETED чужого процесса). Устранено якорем чтения (endOffsets + seek до старта процесса; seekToEnd в setUp; страховочная перемотка на якорь) в StandardStepEventsIT и RestartStepCompletionIT. Доказательства: evidence/def-001-diag-excerpt.txt. Т7 (kafka-clients 4.1.2, KIP-744/KIP-516) как корень DEF-001 не подтвердилась (в IT-среде самоустраняется) — риск R1 вынесен в Q-TEST-02",
+  "questions": [
+    "Q-TEST-01 (не блокирующий): признать обновление ⑧ ProcessesApiIT ожидаемым следствием design §7.1/ADR-002 рев. 2",
+    "Q-TEST-02 (не блокирующий): латентный production-риск race KIP-744/KIP-516 (kafka-clients 4.1.2) — рекомендация: апгрейд kafka-clients ≥4.2.x (KAFKA-20040) в следующем раунде разработки"
+  ],
+  "commands": {
+    "module_verify_fix1": "./mvnw -B -pl process-engine verify → 136/136 unit + 56/56 IT, BUILD SUCCESS (engine-fix1.log)",
+    "module_verify_fix2": "./mvnw -B -pl process-engine verify → 136/136 unit + 56/56 IT, BUILD SUCCESS (engine-fix2.log, контрольный)",
+    "diag_repro": "./mvnw -B -pl process-engine verify (с диаг-логированием) → воспроизведение DEF-001 1/1 (engine-diag.log; выдержка в evidence/)",
+    "full_t08_first": "./mvnw -B verify → BUILD FAILURE, 1 IT-fail из 56 (DEF-001, full-verify.log)",
+    "full_t08_final": "./mvnw -B verify → BUILD SUCCESS, EXIT=0, 02:17 min; gateway 1+2, model 80+60, engine 136+56 (full-verify2.log; сводка в evidence/)",
+    "frontend": "cd process-ui/frontend && npm ci && npx tsc --noEmit → TSC_EXIT=0"
+  },
+  "started_stopped": "Все фоновые Maven-прогоны завершены (engine-fix1, engine-fix2, full-verify2; отладочные прогоны завершены, 2 промежуточных остановлены вручную до фикса); npm/tsc завершены; Docker-стенд не запускался; embedded Kafka — внутри JVM Maven-процесса (умер вместе с ним, порты освобождены); /tmp/opencode/* — удалён (доказательства зафиксированы в evidence/)",
+  "git_zones": "Зона тестировщика: только *IT.java, src/test/resources/it/**, artifacts/TASK-012/03-testing/round-01/**; src/main, pom.xml, process-ui не тронуты; в working tree pre-existing незакоммиченные изменения прошлых задач (датировка 2026-12-06) — не от TASK-012"
+}

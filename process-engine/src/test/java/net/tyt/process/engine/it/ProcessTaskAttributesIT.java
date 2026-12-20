@@ -45,27 +45,34 @@ import tools.jackson.databind.ObjectMapper;
  * AC-01..05 закреплена чек-листом для DELIVERY (test-plan.md, self-check.md
  * frontend round-01, пункты 1–6).
  *
+ * <p><b>Обновление под TASK-012 (DEC-001/DEC-007/DEC-008 — ожидаемое следствие,
+ * не регрессия):</b> при REST-деплое схема нормализуется ({@code serviceTask} →
+ * {@code userTask} с тем же id/name, camunda-реализации не переносятся,
+ * {@code StepNormalizationService}); «единая стандартная реализация» — шаг
+ * ждёт «закончить шаг» (REST/topик). Тесты (a)/(б)/(в) таблиц T-07 обновлены;
+ * остальные (userTask-атрибуты, 201-деплой, версии, TTL) — без изменений.
+ *
  * <ul>
- *   <li><b>AC-01:</b> деплой XML с camunda-атрибутами задачи
+ *   <li><b>AC-01</b> (в обновлённом виде): деплой XML с camunda-атрибутами задачи
  *       ({@code camunda:class} у serviceTask; {@code camunda:assignee}/
  *       {@code candidateUsers}/{@code candidateGroups}/{@code formKey} у userTask)
- *       → {@code GET /api/v1/processes/{key}/bpmn} — атрибуты присутствуют в XML
- *       последней версии;</li>
- *   <li><b>AC-02:</b> serviceTask с реализацией ({@code camunda:delegateExpression}
- *       / {@code camunda:class}) — деплой успешен (201), определение
- *       регистрируется; для {@code delegateExpression} движок применяет
- *       реализацию при запуске (инстанс завершается);</li>
+ *       → {@code GET /api/v1/processes/{key}/bpmn} — serviceTask нормализован
+ *       (userTask, id/name, без camunda-реализаций); атрибуты userTask
+ *       присутствуют в XML последней версии;</li>
+ *   <li><b>AC-02</b> (новая семантика): serviceTask с реализацией
+ *       ({@code camunda:delegateExpression} / {@code camunda:class}) — деплой
+ *       успешен (201), определение регистрируется; реализация <b>не
+ *       используется</b> (нормализация): инстанс ожидает на userTask и
+ *       завершается стандартным механизмом (REST «закончить шаг»);</li>
  *   <li><b>AC-03:</b> userTask с {@code assignee}/{@code candidateUsers}/
  *       {@code candidateGroups} — атрибуты в XML деплоя; при запуске созданная
  *       задача в движке (через {@link TaskService}) несёт assignee и candidates;</li>
  *   <li><b>AC-04:</b> повторный деплой того же ресурса (изменённый атрибут) →
  *       версия определения инкрементируется, старая версия сохраняется
  *       (реестр {@link RepositoryService} + ресурс старой версии);</li>
- *   <li><b>AC-05:</b> serviceTask <b>без</b> реализации → движок отклоняет деплой
- *       (400 «Некорректный BPMN-файл», ParseException → {@code InvalidBpmnException},
- *       ADR-002 TASK-007) — защита не регрессирует (DEC-014); клиентская часть
- *       защиты ({@code findUnimplementedServiceTasks} + понятное сообщение UI) —
- *       unit {@code tests/bpmnDiagram.unit.mjs} (12/12, self-check) + DELIVERY-чек-лист;</li>
+ *   <li><b>AC-05</b> (в обновлённом виде, DEC-001): serviceTask <b>без</b>
+ *       реализации → деплой успешен (201) и схема нормализуется (engine-защита
+ *       TASK-011/DEC-014 отменена; клиентская блокировка отменена — T-06);</li>
  *   <li><b>DEC-008 (round-02):</b> движок с enforceTTL отклоняет модель <b>без</b>
  *       {@code camunda:historyTimeToLive} (400 «Некорректный BPMN-файл»,
  *       ENGINE-12018) — поведение, на которое опирается frontend-дефолт TTL
@@ -104,11 +111,17 @@ class ProcessTaskAttributesIT {
     private static final String CRLF = "\r\n";
     private static final String BPMN_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 
-    /** Реальный no-op-делегат из main (Spring-бин) — для проверки применения движком. */
-    private static final String DELEGATE_BEAN = "sampleAutoCompleteDelegate";
-    /** Реальный класс JavaDelegate из main — для варианта {@code camunda:class}. */
+    /**
+     * No-op-делегат test-scope (TASK-012, R11): main-делегат
+     * {@code SampleAutoCompleteDelegate} удалён (ADR-002 рев. 2) — для «чужих»
+     * реализаций в XML (обход нормализации не требуется: REST-деплой сбрасывает
+     * camunda-атрибуты) бин в рантайме не резолвируется, константы сохранены
+     * для генерации XML.
+     */
+    private static final String DELEGATE_BEAN = "noOpTestDelegate";
+    /** FQCN test-scope JavaDelegate — для варианта {@code camunda:class}. */
     private static final String DELEGATE_CLASS =
-            "net.tyt.process.engine.delegate.SampleAutoCompleteDelegate";
+            "net.tyt.process.engine.delegate.NoOpTestDelegate";
 
     @LocalServerPort
     private int port;
@@ -138,14 +151,19 @@ class ProcessTaskAttributesIT {
     // ---------- AC-01: camunda-атрибуты задачи — в XML последней версии ----------
 
     /**
-     * AC-01: деплой XML с camunda-атрибутами задач (как отдаёт UI:
+     * AC-01 (TASK-011) + <b>ожидаемое следствие DEC-001/DEC-008 (TASK-012, не
+     * регрессия)</b>: деплой XML с camunda-атрибутами задач (как отдаёт UI:
      * {@code camunda:class} у serviceTask; {@code camunda:assignee}/
      * {@code candidateUsers}/{@code candidateGroups}/{@code formKey} у userTask)
-     * → 201; {@code GET /api/v1/processes/{key}/bpmn} → 200, и в {@code bpmnXml}
-     * последней версии все атрибуты присутствуют.
+     * → 201. Семантика TASK-012: serviceTask в REST-деплое <b>нормализуется</b>
+     * (serviceTask → userTask с тем же id/name; camunda-реализации <b>не
+     * переносятся</b>) — {@code GET /api/v1/processes/{key}/bpmn} отдаёт
+     * нормализованную модель: {@code userTask} для serviceNode, без
+     * {@code camunda:class}; атрибуты userTask (assignee и др.) — без изменений.
      */
     @Test
-    void deployBpmnWithCamundaTaskAttributesAttributesPresentInLatestVersion() throws Exception {
+    void deployBpmnWithCamundaTaskAttributesServiceTaskNormalizedInLatestVersion()
+            throws Exception {
         String key = uniqueKey("attr");
         // Одна цепочка: start → userTask (camunda-атрибуты) → serviceTask (camunda:class) → end
         String flowElements = "    <startEvent id=\"startEvent\" name=\"Start\"/>\n"
@@ -178,8 +196,20 @@ class ProcessTaskAttributesIT {
         assertThat(dto.get("version").asInt()).isEqualTo(version);
 
         String xml = dto.get("bpmnXml").asText();
-        assertThat(xml).as("camunda:class serviceTask в XML последней версии")
-                .contains("camunda:class=\"" + DELEGATE_CLASS + "\"");
+        // TASK-012: serviceTask нормализован в userTask (id/name сохранены),
+        // camunda-реализации не переносятся (ADR-002 рев. 2)
+        assertThat(xml).as("serviceTask нормализован в userTask (id сохранён)")
+                .contains("<userTask id=\"serviceNode\"");
+        assertThat(xml).as("имя узла сохранено при нормализации")
+                .contains("name=\"Service step\"");
+        assertThat(xml).as("camunda:class сброшен при нормализации (DEC-001)")
+                .doesNotContain("camunda:class");
+        assertThat(xml).as("camunda:реализаций в хранимой модели нет")
+                .doesNotContain("camunda:delegateExpression")
+                .doesNotContain(DELEGATE_CLASS);
+        assertThat(xml).as("serviceTask в хранимой модели отсутствует")
+                .doesNotContain("<serviceTask");
+        // userTask-атрибуты — без изменений (нормализация не трогает userTask)
         assertThat(xml).as("camunda:assignee userTask в XML последней версии")
                 .contains("camunda:assignee=\"jane\"");
         assertThat(xml).as("camunda:candidateUsers userTask в XML последней версии")
@@ -193,13 +223,18 @@ class ProcessTaskAttributesIT {
     // ---------- AC-02: serviceTask с реализацией — деплой успешен, движок применяет ----------
 
     /**
-     * AC-02: serviceTask с {@code camunda:delegateExpression} — депloy 201,
-     * определение регистрируется (видно в {@code GET /api/v1/processes}); запуск
-     * (202) → движок применяет реализацию: no-op-делегат автозавершает шаг,
-     * инстанс синхронно доходит до end, активных инстансов/задач нет.
+     * AC-02 (TASK-011) + <b>новая семантика TASK-012 (DEC-001/DEC-008, не
+     * регрессия)</b>: serviceTask с {@code camunda:delegateExpression} — деплой
+     * 201, определение регистрируется (видно в {@code GET /api/v1/processes});
+     * запуск (202) → движок <b>не применяет</b> ручную реализацию (нормализация
+     * REST-деплоя: serviceTask → userTask): инстанс <b>ожидает</b> на userTask
+     * {@code autoService}; шаг завершается <b>стандартным механизмом</b>
+     * (REST {@code POST .../steps/complete}) → процесс доходит до end
+     * (PROCESS_COMPLETED), активных инстансов/задач нет.
      */
     @Test
-    void deployServiceTaskWithDelegateExpressionSucceedsAndEngineExecutesIt() throws Exception {
+    void deployServiceTaskWithDelegateExpressionNormalizedWaitsAndCompletesViaStandardMechanism()
+            throws Exception {
         String key = uniqueKey("stDelegate");
         HttpResponse<String> deploy = postMultipart("/api/v1/processes", key + ".bpmn",
                 bpmn(key, "Service task delegate (AC-02)",
@@ -207,7 +242,7 @@ class ProcessTaskAttributesIT {
                         diLine("startEvent", "autoService", null, "endEvent"))
                         .getBytes(StandardCharsets.UTF_8),
                 null);
-        assertThat(deploy.statusCode()).as("реализованный serviceTask должен деплоиться")
+        assertThat(deploy.statusCode()).as("реализованный serviceTask должен деплоиться (201)")
                 .isEqualTo(HttpStatus.CREATED.value());
         JsonNode created = objectMapper.readTree(deploy.body());
         assertThat(created.get("processKey").asText()).isEqualTo(key);
@@ -220,23 +255,45 @@ class ProcessTaskAttributesIT {
         assertThat(inList.get("deploymentId").asText())
                 .isEqualTo(created.get("deploymentId").asText());
 
-        // Движок применяет реализацию: запуск → 202, инстанс синхронно завершается
+        // Новая семантика (TASK-012): запуск → 202, инстанс ОЖИДАЕТ на userTask
+        // (нормализация: serviceTask → userTask; ручная реализация не используется)
         HttpResponse<String> start = post("/api/v1/processes/" + key + "/start");
         assertThat(start.statusCode()).isEqualTo(HttpStatus.ACCEPTED.value());
         String processInstanceId =
                 objectMapper.readTree(start.body()).get("processInstanceId").asText();
         assertThat(processInstanceId).isNotBlank();
 
+        org.camunda.bpm.engine.task.Task waiting = taskService.createTaskQuery()
+                .processInstanceId(processInstanceId).singleResult();
+        assertThat(waiting)
+                .as("инстанс должен ожидать на userTask (нормализованный serviceTask)")
+                .isNotNull();
+        assertThat(waiting.getTaskDefinitionKey()).isEqualTo("autoService");
+        assertThat(waiting.getName()).isEqualTo("Auto service");
         assertThat(runtimeService.createProcessInstanceQuery()
                         .processInstanceId(processInstanceId).count())
-                .as("инстанс с auto-завершающимся serviceTask должен завершиться синхронно")
+                .as("инстанс активен (ожидает «закончить шаг»)")
+                .isEqualTo(1);
+
+        // Завершение стандартным механизмом: REST «закончить шаг» (контракт §5.1)
+        HttpResponse<String> complete = post(
+                "/api/v1/processes/" + processInstanceId + "/steps/complete",
+                "{\"step\":{\"id\":\"autoService\",\"name\":\"Auto service\"}}");
+        assertThat(complete.statusCode())
+                .as("завершение шага через REST должно быть успешным (204)")
+                .isEqualTo(HttpStatus.NO_CONTENT.value());
+
+        // Процесс дошёл до end: активных инстансов/задач нет, история есть
+        assertThat(runtimeService.createProcessInstanceQuery()
+                        .processInstanceId(processInstanceId).count())
+                .as("после завершения стандартным механизмом процесс должен дойти до end")
                 .isZero();
         assertThat(taskService.createTaskQuery()
                         .processInstanceId(processInstanceId).count())
-                .as("serviceTask не создаёт user-задач").isZero();
+                .as("активных задач не осталось").isZero();
         assertThat(historyService.createHistoricProcessInstanceQuery()
                         .processInstanceId(processInstanceId).singleResult())
-                .as("в истории должен остаться завершённый инстанс")
+                .as("в истории должен остаться завершённый инстанс (PROCESS_COMPLETED)")
                 .isNotNull();
     }
 
@@ -395,20 +452,22 @@ class ProcessTaskAttributesIT {
                 .doesNotContain("assignee-v2");
     }
 
-    // ---------- AC-05: защита — serviceTask без реализации отклоняется движком ----------
+    // ---------- AC-05 (TASK-011) → новая семантика TASK-012: serviceTask без
+    // реализации деплоится (нормализация), а не отклоняется ----------
 
     /**
-     * AC-05 (защита DEC-014, на уровне движка): serviceTask <b>без</b>
+     * <b>Ожидаемое следствие DEC-001/FR-01 (TASK-012, не регрессия):</b>
+     * engine-защита TASK-011 (DEC-014: serviceTask без реализации → 400
+     * ENGINE-09005) отменена — теперь serviceTask <b>без</b>
      * {@code class}/{@code delegateExpression}/{@code type}/{@code expression}/
-     * {@code connector} → движок не может назначить behavior активити
-     * (Camunda 7.24: parse-ошибка ENGINE-09005) → {@code ParseException} →
-     * {@code InvalidBpmnException} → 400 «Некорректный BPMN-файл»
-     * (ADR-002/DEC-007 TASK-007), определение НЕ регистрируется. Клиентская
-     * часть защиты (понятное сообщение в UI до отправки) — unit
-     * {@code findUnimplementedServiceTasks} (self-check 12/12) + DELIVERY-чек-лист.
+     * {@code connector} <b>успешно деплоится</b> (201): при REST-деплое схема
+     * нормализуется (serviceTask → userTask, {@code StepNormalizationService}),
+     * определение регистрируется, а хранимая модель не содержит serviceTask.
+     * (Клиентская блокировка {@code findUnimplementedServiceTasks} в UI — тоже
+     * отменена, T-06; «единая стандартная реализация» — дизайн §7, ADR-002.)
      */
     @Test
-    void deployServiceTaskWithoutImplementationRejectedWith400() throws Exception {
+    void deployServiceTaskWithoutImplementationSucceedsAndIsNormalized() throws Exception {
         String key = uniqueKey("stBare");
         HttpResponse<String> deploy = postMultipart("/api/v1/processes", key + ".bpmn",
                 bpmn(key, "Bare service task (AC-05)",
@@ -421,17 +480,23 @@ class ProcessTaskAttributesIT {
                         .getBytes(StandardCharsets.UTF_8),
                 null);
         assertThat(deploy.statusCode())
-                .as("serviceTask без реализации должен отклоняться движком (не 201/500)")
-                .isEqualTo(HttpStatus.BAD_REQUEST.value());
-        JsonNode body = objectMapper.readTree(deploy.body());
-        assertThat(body.get("status").asInt()).isEqualTo(400);
-        assertThat(body.get("message").asText()).isEqualTo("Некорректный BPMN-файл");
+                .as("serviceTask без реализации должен деплоиться (201, DEC-001)")
+                .isEqualTo(HttpStatus.CREATED.value());
+        JsonNode created = objectMapper.readTree(deploy.body());
+        assertThat(created.get("processKey").asText()).isEqualTo(key);
 
-        // Определение не зарегистрировано (деплой откачен)
+        // Определение зарегистрировано; хранимая модель нормализована
+        String xml = objectMapper.readTree(get("/api/v1/processes/" + key + "/bpmn").body())
+                .get("bpmnXml").asText();
+        assertThat(xml).as("serviceTask нормализован в userTask (id/name сохранены)")
+                .contains("<userTask id=\"bareTask\"")
+                .contains("name=\"Bare service task\"");
+        assertThat(xml).as("serviceTask в хранимой модели отсутствует")
+                .doesNotContain("<serviceTask");
         assertThat(repositoryService.createProcessDefinitionQuery()
                         .processDefinitionKey(key).count())
-                .as("определение после отклонённого деплоя не должно быть создано")
-                .isZero();
+                .as("определение должно быть зарегистрировано")
+                .isEqualTo(1);
     }
 
     // ---------- DEC-008 (round-02): движок enforceTTL — модель без TTL отклоняется ----------
@@ -483,6 +548,15 @@ class ProcessTaskAttributesIT {
     private HttpResponse<String> post(String path) throws Exception {
         return httpClient.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .POST(HttpRequest.BodyPublishers.noBody())
+                .header("Accept", "application/json")
+                .build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** POST с JSON-телом (TASK-012: «закончить шаг»). */
+    private HttpResponse<String> post(String path, String body) throws Exception {
+        return httpClient.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .build(), HttpResponse.BodyHandlers.ofString());
     }

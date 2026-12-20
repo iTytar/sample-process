@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -42,11 +43,17 @@ import tools.jackson.databind.ObjectMapper;
  * round-03 — DEC-015/ADR-014).
  *
  * <p>Сценарий: {@code POST /api/v1/processes/sampleProcess/start} → 202 +
- * {@code processInstanceId}. Демо-процесс построен на **автоматически
- * завершающемся {@code serviceTask}** (DEC-016, ADR-010) — поэтому он **сам доходит
- * до {@code PROCESS_COMPLETED}** без ручного завершения user-task. Узел
- * {@code setTaskStatus} и processVariable {@code taskStatus} **удалены**
- * (DEC-015/ADR-014): демо — единственный шаг {@code sampleTask}. Публикуется
+ * {@code processInstanceId}. Узел {@code setTaskStatus} и processVariable
+ * {@code taskStatus} **удалены** (DEC-015/ADR-014): демо — единственный шаг
+ * {@code sampleTask}.
+ *
+ * <p><b>Ожидаемое следствие DEC-008 (TASK-012, не регрессия):</b> демо-шаг
+ * больше не само-завершается — демо нормализуется ({@code serviceTask} →
+ * {@code userTask}) и ждёт «закончить шаг». Здесь {@code sampleTask}
+ * завершается внутри IT через новый механизм — REST
+ * {@code POST /api/v1/processes/{pi}/steps/complete} (контракт:
+ * {@code step.id = "sampleTask"}), после чего процесс доходит до
+ * {@code PROCESS_COMPLETED}. Публикуется
  * **ровно три** события данного {@code processInstanceId} в фиксированном
  * порядке (DEC-010/ADR-013 — глобальная публикация node-событий):
  * <ol>
@@ -73,10 +80,11 @@ import tools.jackson.databind.ObjectMapper;
  * запущен <b>без</b> {@code taskId} (обратная совместимость),
  * {@code data.businessKey} во всех событиях — {@code null} (ADR-002).
  *
- * <p>**Деградация DEC-016:** у демо-процесса **нет** активного user-task
- * (только автоматически завершающиеся serviceTask) — это проверяется явно
- * ({@code taskService.createTaskQuery()...singleResult() == null}). Требование
- * дизайна ревизии 3: демо сам доходит до {@code PROCESS_COMPLETED}.
+ * <p>**Семантика ожидания после DEC-008 (TASK-012):** у демо-процесса после
+ * старта **есть** активная user-задача {@code sampleTask} (нормализованный
+ * serviceTask, wait-state) — это проверяется явно
+ * ({@code taskService.createTaskQuery()...singleResult() != null}); затем шаг
+ * завершается через REST и процесс доходит до {@code PROCESS_COMPLETED}.
  *
  * <p>Механизмы: {@code @SpringBootTest(webEnvironment=RANDOM_PORT)} +
  * {@code @EmbeddedKafka(partitions=1, topics={"task-events", "task-events-non-assert"})}
@@ -149,12 +157,14 @@ class ProcessLifecycleEventsIT {
 
     /**
      * AC-03/AC-04/AC-05 (+ часть AC-06), TASK-008 (ревизия 3 по DEC-012..DEC-017;
-     * ревизия round-03 — DEC-015/ADR-014): старт процесса без задачи → 202 + pi;
-     * демо-процесс **сам доходит до {@code PROCESS_COMPLETED}** (автоматически
-     * завершающийся {@code serviceTask}, DEC-016), активного user-task у процесса
-     * **нет**; в {@code task-events} публикуются **3 события** (DEC-015: только
-     * {@code sampleTask} — узел {@code setTaskStatus} и поле {@code taskStatus}
-     * удалены) в порядке STARTED → COMPLETED → PROCESS_COMPLETED; у каждого
+     * ревизия round-03 — DEC-015/ADR-014; обновление под DEC-008, TASK-012):
+     * старт процесса без задачи → 202 + pi; после старта процесс <b>ожидает</b>
+     * на {@code sampleTask} (userTask после нормализации, DEC-008 — активного
+     * user-task теперь есть, само-завершения нет); шаг завершается через REST
+     * «закончить шаг» (204); в {@code task-events} публикуются **3 события**
+     * (DEC-015: только {@code sampleTask} — узел {@code setTaskStatus} и поле
+     * {@code taskStatus} удалены) в порядке STARTED → COMPLETED →
+     * PROCESS_COMPLETED; у каждого
      * CloudEvents-контракт v1.0.1, неизменный {@code processInstanceId}, корректная
      * двухуровневая семантика {@code data.taskId}, {@code data.businessKey} ==
      * {@code null} (запуск без задачи), {@code data.taskName} == имя шага
@@ -171,12 +181,26 @@ class ProcessLifecycleEventsIT {
         String processInstanceId = startBody.get("processInstanceId").asText();
         assertThat(processInstanceId).isNotBlank();
 
-        // DEC-016/ADR-010: у демо НЕТ активного user-task (only serviceTask)
-        assertThat(taskService.createTaskQuery()
+        // Ожидаемое следствие DEC-008 (TASK-012, не регрессия): демо-шаг
+        // нормализован в userTask и ЖДЁТ «закончить шаг» (само-завершения нет) —
+        // у процесса есть активная user-задача sampleTask.
+        org.camunda.bpm.engine.task.Task waitingTask = taskService.createTaskQuery()
                 .processInstanceId(processInstanceId)
-                .singleResult())
-                .as("демо-процесс полностью автоматический (serviceTask) — активного user-task нет")
-                .isNull();
+                .singleResult();
+        assertThat(waitingTask)
+                .as("демо-процесс после DEC-008 останавливается на sampleTask (userTask после нормализации)")
+                .isNotNull();
+        assertThat(waitingTask.getTaskDefinitionKey()).isEqualTo(TASK_DEFINITION_KEY);
+
+        // Завершаем демо-шаг через новый механизм (REST «закончить шаг») —
+        // контракт §5.1 design рев. 2: {"step":{"id":"sampleTask","name":...}}
+        HttpResponse<String> completeResponse = post("/api/v1/processes/"
+                + processInstanceId + "/steps/complete",
+                "{\"step\":{\"id\":\"" + TASK_DEFINITION_KEY + "\",\"name\":\""
+                        + SAMPLE_TASK_NAME + "\"}}");
+        assertThat(completeResponse.statusCode())
+                .as("завершение демо-шага через REST должно быть успешным (204)")
+                .isEqualTo(HttpStatus.NO_CONTENT.value());
 
         // Потребляем три события данного processInstanceId (sampleTask STARTED/COMPLETED + PROCESS_COMPLETED)
         List<JsonNode> events = readEventsFor(processInstanceId);
@@ -334,6 +358,17 @@ class ProcessLifecycleEventsIT {
         HttpRequest request = HttpRequest.newBuilder(
                         URI.create("http://localhost:" + port + path))
                 .POST(HttpRequest.BodyPublishers.noBody())
+                .header("Accept", "application/json")
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** POST с JSON-телом (TASK-012: «закончить шаг»). */
+    private HttpResponse<String> post(String path, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + path))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());

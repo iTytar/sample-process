@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-012 (T-07, AC-04): в ожидании шаг активен как user-задача — и для
+       нормализованного serviceTask (normStep), и для родного userTask
+       (nativeStep). Деплой только через REST (нормализация применяется). -->
+  <process id="itWaitingStepProcess" name="IT Waiting Step Process" isExecutable="true"
+           camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="normStep"/>
+
+    <!-- serviceTask: при REST-деплое нормализуется в userTask (id normStep) -->
+    <serviceTask id="normStep" name="Normalized step"/>
+    <sequenceFlow id="flow2" sourceRef="normStep" targetRef="nativeStep"/>
+
+    <!-- родной userTask (без нормализации) -->
+    <userTask id="nativeStep" name="Native step"/>
+    <sequenceFlow id="flow3" sourceRef="nativeStep" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

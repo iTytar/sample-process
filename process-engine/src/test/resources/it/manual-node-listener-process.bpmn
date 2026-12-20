@@ -25,7 +25,7 @@
          узел должен публиковать node STARTED/COMPLETED РОВНО один раз (без дубля),
          т.к. глобальный parse-listener распознаёт ручного публикующего слушателя. -->
     <serviceTask id="manualStepA" name="Manual step A"
-                 camunda:delegateExpression="${sampleAutoCompleteDelegate}">
+                 camunda:delegateExpression="${noOpTestDelegate}">
       <extensionElements>
         <camunda:executionListener event="start" delegateExpression="${taskEventPublishingListener}"/>
         <camunda:executionListener event="end" delegateExpression="${taskEventPublishingListener}"/>
@@ -36,7 +36,7 @@
     <!-- БЕЗ ручного node-listener: глобальный parse-listener автопроставляет сам,
          ровно один раз (DEC-010). -->
     <serviceTask id="globalStepB" name="Global step B"
-                 camunda:delegateExpression="${sampleAutoCompleteDelegate}"/>
+                 camunda:delegateExpression="${noOpTestDelegate}"/>
     <sequenceFlow id="flow3" sourceRef="globalStepB" targetRef="endEvent"/>
 
     <endEvent id="endEvent" name="End"/>

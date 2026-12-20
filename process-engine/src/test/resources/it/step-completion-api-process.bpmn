@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-012 (T-07, AC-07): процесс с одним serviceTask (id apiStep) для
+       проверки REST-эндпоинта «закончить шаг»
+       POST /api/v1/processes/{pi}/steps/complete (контракт §5.1 design рев. 2:
+       {"step":{"id","name"},"comment"?}). Деплой только через REST
+       (нормализация: serviceTask → userTask). -->
+  <process id="itStepCompletionApiProcess" name="IT Step Completion API Process"
+           isExecutable="true" camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="apiStep"/>
+
+    <serviceTask id="apiStep" name="API step"/>
+    <sequenceFlow id="flow2" sourceRef="apiStep" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

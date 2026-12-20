@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +56,10 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Демо-процесс {@code sampleProcess} (после удаления узла {@code setTaskStatus}
  * — DEC-015) публикует STARTED/COMPLETED (node, {@code taskId=null}) и
  * PROCESS_COMPLETED (process) — задача T-07 покрывается сквозным запуском.
+ * <b>Ожидаемое следствие DEC-008 (TASK-012, не регрессия):</b> демо-шаг больше не
+ * само-завершается (нормализован в userTask, ждёт «закончить шаг») — в демо-тесте
+ * {@code sampleTask} завершается внутри IT через новый механизм (REST
+ * {@code POST .../steps/complete}, контракт {@code step.id = "sampleTask"}).
  * Task-уровневые события ({@code TASK_*}) не публикуются
  * автоматически на service-task, поэтому для их проверки деплоится отдельный
  * {@code userTask}-процесс (ресурс {@code it/task-user-process.bpmn}) и
@@ -128,6 +133,15 @@ class TaskNameInCloudEventIT {
      * {@code data.taskName} == имя узла {@code sampleTask} ("Sample auto task
      * (demo)"), process-level {@code PROCESS_COMPLETED} — {@code taskName == null}
      * (DEC-003/DEC-005, ADR-011).
+     *
+     * <p><b>Ожидаемое следствие DEC-008 (TASK-012, не регрессия):</b> демо-шаг
+     * ждёт «закончить шаг» (userTask после нормализации); здесь {@code sampleTask}
+     * завершается внутри IT через новый механизм — REST
+     * {@code POST .../steps/complete} (контракт: {@code step.id = "sampleTask"}).
+     * Ассерты {@code taskDefinitionKey}/{@code taskName} — без изменений (заодно
+     * фиксирует симметрию контрактов §5.4 design: STARTED несёт
+     * {@code taskDefinitionKey}/{@code taskName}, «закончить шаг» —
+     * {@code step.id}/{@code step.name} с теми же значениями).
      */
     @Test
     void nodeLevelEventsCarryTaskNameAndProcessCompletedIsNull() throws Exception {
@@ -136,6 +150,13 @@ class TaskNameInCloudEventIT {
         String processInstanceId = objectMapper.readTree(start.body())
                 .get("processInstanceId").asText();
         assertThat(processInstanceId).isNotBlank();
+
+        // DEC-008: демо-шаг ждёт «закончить шаг» — завершаем через новый механизм (REST)
+        HttpResponse<String> complete = completeStep(processInstanceId,
+                TASK_DEFINITION_KEY, SAMPLE_TASK_NAME);
+        assertThat(complete.statusCode())
+                .as("завершение демо-шага через REST должно быть успешным (204)")
+                .isEqualTo(HttpStatus.NO_CONTENT.value());
 
         List<JsonNode> events = readEventsFor(processInstanceId);
         assertThat(events).hasSize(EXPECTED_NODE_EVENT_COUNT);
@@ -253,6 +274,24 @@ class TaskNameInCloudEventIT {
                         URI.create("http://localhost:" + port + "/api/v1/processes/"
                                 + processKey + "/start"))
                 .POST(HttpRequest.BodyPublishers.noBody())
+                .header("Accept", "application/json")
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * «Закончить шаг» через REST (TASK-012, контракт §5.1 design рев. 2):
+     * {@code POST /api/v1/processes/{pi}/steps/complete} с телом
+     * {@code {"step":{"id","name"}}} → 204.
+     */
+    private HttpResponse<String> completeStep(String processInstanceId, String stepId,
+                                              String stepName) throws Exception {
+        String body = "{\"step\":{\"id\":\"" + stepId + "\",\"name\":\"" + stepName + "\"}}";
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/api/v1/processes/"
+                                + processInstanceId + "/steps/complete"))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());

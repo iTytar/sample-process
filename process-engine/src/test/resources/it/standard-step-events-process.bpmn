@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-012 (T-07, AC-02/AC-03): start → serviceTask «А» (id stepA) →
+       userTask «Б» (id stepB) → end. serviceTask нормализуется при REST-деплое
+       в userTask; оба шага публикуют node-level STARTED (taskDefinitionKey == id,
+       taskName == имя) и завершаются стандартным механизмом («закончить шаг» —
+       REST / топик step-completions, корреляция по id, DEC-008 п.2). -->
+  <process id="itStandardStepEventsProcess" name="IT Standard Step Events Process"
+           isExecutable="true" camunda:historyTimeToLive="30">
+    <extensionElements>
+      <!-- process-level: завершение процесса → PROCESS_COMPLETED (ADR-003, TASK-008) -->
+      <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
+    </extensionElements>
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="stepA"/>
+
+    <!-- «чужой» serviceTask: при REST-деплое нормализуется в userTask (id stepA) -->
+    <serviceTask id="stepA" name="Шаг А"/>
+    <sequenceFlow id="flow2" sourceRef="stepA" targetRef="stepB"/>
+
+    <!-- родной userTask: работает по той же стандартной реализации -->
+    <userTask id="stepB" name="Шаг Б"/>
+    <sequenceFlow id="flow3" sourceRef="stepB" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

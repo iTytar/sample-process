@@ -1,0 +1,20 @@
+=== T-08: ./mvnw -B verify (все модули) — итог, /tmp/opencode/full-verify2.log ===
+Завершён: 2026-12-20T11:18:28+07:00, Total time: 02:17 min, EXIT=0
+
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 80, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 60, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 136, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 56, Failures: 0, Errors: 0, Skipped: 0
+
+[INFO] process-parent                                                     [pom]
+[INFO] process-ui                                                         [jar]
+[INFO] process-gateway                                                    [jar]
+[INFO] process-model                                                      [jar]
+[INFO] process-engine                                                     [jar]
+[INFO] Reactor Summary for process-parent 0.0.1-SNAPSHOT:
+[INFO] process-parent ..................................... SUCCESS [  0.148 s]
+[INFO] process-ui ......................................... SUCCESS [  9.297 s]
+[INFO] process-gateway .................................... SUCCESS [ 19.662 s]
+[INFO] process-model ...................................... SUCCESS [ 29.614 s]

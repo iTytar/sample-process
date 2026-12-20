@@ -55,8 +55,14 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>**DEC-015/ADR-014:** демо-процесс публикует **3 события** (после удаления узла
  * {@code setTaskStatus} — единственный шаг {@code sampleTask}: STARTED → COMPLETED →
- * PROCESS_COMPLETED), активного user-task у процесса **нет** (только автоматически
- * завершающиеся serviceTask) — проверяется явно.
+ * PROCESS_COMPLETED).
+ *
+ * <p>**Ожидаемое следствие DEC-008 (TASK-012, не регрессия):** демо-шаг больше не
+ * само-завершается — у процесса после старта активна user-задача {@code sampleTask}
+ * (нормализованный serviceTask); шаг завершается внутри IT через новый механизм —
+ * REST {@code POST .../steps/complete} (контракт: {@code step.id = "sampleTask"});
+ * ожидаемый набор событий (3) и ассерты {@code businessKey}/{@code taskId} — без
+ * изменений.
  *
  * <p>Механизм: {@code @SpringBootTest(webEnvironment=RANDOM_PORT)} +
  * {@code @EmbeddedKafka(partitions=1, topics={"task-events", "task-events-non-assert"})}
@@ -123,6 +129,12 @@ class ProcessStartWithTaskIdIT {
      * всех 3 событиях (в т.ч. {@code PROCESS_COMPLETED}) — ADR-001/002/DEC-002;
      * {@code data.taskName} == имя шага (node-уровень), {@code data.taskStatus} —
      * отсутствует (ADR-014, DEC-015).
+     *
+     * <p><b>Ожидаемое следствие DEC-008 (TASK-012, не регрессия):</b> демо-шаг
+     * ждёт «закончить шаг» (userTask после нормализации); здесь {@code sampleTask}
+     * завершается через новый механизм — REST {@code POST .../steps/complete}
+     * (контракт: {@code step.id = "sampleTask"}). Ассерты {@code businessKey}/
+     * {@code taskId} — без изменений.
      */
     @Test
     void startWithTaskIdSendsBusinessKeyEqualToTaskIdInAllEvents() throws Exception {
@@ -136,12 +148,24 @@ class ProcessStartWithTaskIdIT {
                 .get("processInstanceId").asText();
         assertThat(processInstanceId).isNotBlank();
 
-        // DEC-016/ADR-010: демо полностью автоматическое — активного user-task нет.
-        assertThat(taskService.createTaskQuery()
+        // DEC-008 (TASK-012): демо-шаг ждёт «закончить шаг» — у процесса активна
+        // user-задача sampleTask (нормализованный serviceTask).
+        org.camunda.bpm.engine.task.Task waitingTask = taskService.createTaskQuery()
                 .processInstanceId(processInstanceId)
-                .singleResult())
-                .as("демо-процесс на serviceTask — активного user-task нет (DEC-016)")
-                .isNull();
+                .singleResult();
+        assertThat(waitingTask)
+                .as("демо-процесс после DEC-008 останавливается на sampleTask")
+                .isNotNull();
+        assertThat(waitingTask.getTaskDefinitionKey()).isEqualTo(TASK_DEFINITION_KEY);
+
+        // Завершение демо-шага через новый механизм (REST «закончить шаг»)
+        HttpResponse<String> completeResponse =
+                post("/api/v1/processes/" + processInstanceId + "/steps/complete",
+                        "{\"step\":{\"id\":\"" + TASK_DEFINITION_KEY + "\",\"name\":\""
+                                + SAMPLE_TASK_NAME + "\"}}");
+        assertThat(completeResponse.statusCode())
+                .as("завершение демо-шага через REST должно быть успешным (204)")
+                .isEqualTo(HttpStatus.NO_CONTENT.value());
 
         List<JsonNode> events = readEventsFor(processInstanceId);
         assertThat(events).hasSize(EXPECTED_EVENT_COUNT);

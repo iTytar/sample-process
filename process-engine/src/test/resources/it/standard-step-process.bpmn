@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-012 (T-07, AC-01): процесс с serviceTask — без реализации (bareStep)
+       и с «чужой» реализацией (customStep, camunda:class). Деплой ТОЛЬКО через
+       REST (нормализация StepNormalizationService применяется): оба serviceTask
+       должны стать userTask с тем же id/name, без camunda-реализаций. -->
+  <process id="itStandardStepProcess" name="IT Standard Step Process" isExecutable="true"
+           camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="bareStep"/>
+
+    <!-- serviceTask без какой-либо реализации (DEC-001: деплой не блокируется) -->
+    <serviceTask id="bareStep" name="Bare step"/>
+    <sequenceFlow id="flow2" sourceRef="bareStep" targetRef="customStep"/>
+
+    <!-- serviceTask с «чужой» ручной реализацией (DEC-001: не используется,
+         нормализация сбрасывает camunda-атрибуты) -->
+    <serviceTask id="customStep" name="Custom step"
+                 camunda:class="net.tyt.process.engine.delegate.NoOpTestDelegate"/>
+    <sequenceFlow id="flow3" sourceRef="customStep" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

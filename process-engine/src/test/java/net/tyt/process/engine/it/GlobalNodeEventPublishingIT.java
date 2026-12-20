@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -224,6 +225,13 @@ class GlobalNodeEventPublishingIT {
      * нет (глобальный parse-listener — единственный источник node-событий).
      * Демо-цепочка после удаления узла {@code setTaskStatus} (DEC-015) — 3 события:
      * STARTED → COMPLETED → PROCESS_COMPLETED.
+     *
+     * <p><b>Ожидаемое следствие DEC-008 (TASK-012, не регрессия):</b> демо-шаг
+     * больше не само-завершается — демо нормализуется (serviceTask → userTask)
+     * и ждёт «закончить шаг». Здесь {@code sampleTask} завершается внутри IT
+     * через новый механизм — REST {@code POST .../steps/complete} (контракт:
+     * {@code step.id = "sampleTask"}, {@code step.name = "Sample auto task
+     * (demo)"}); ожидаемый набор событий (3) и их содержание — без изменений.
      */
     @Test
     void sampleTaskPublishesNodeEventsExactlyOnce() throws Exception {
@@ -231,6 +239,12 @@ class GlobalNodeEventPublishingIT {
         assertThat(start.statusCode()).isEqualTo(HttpStatus.ACCEPTED.value());
         String pi = objectMapper.readTree(start.body()).get("processInstanceId").asText();
         assertThat(pi).isNotBlank();
+
+        // DEC-008: демо-шаг ждёт «закончить шаг» — завершаем его через новый механизм (REST)
+        HttpResponse<String> complete = completeStep(pi, SAMPLE_TASK_KEY, SAMPLE_TASK_NAME);
+        assertThat(complete.statusCode())
+                .as("завершение демо-шага через REST должно быть успешным (204)")
+                .isEqualTo(HttpStatus.NO_CONTENT.value());
 
         List<JsonNode> events = readEventsUpToProcessCompleted(pi);
         // Демо (DEC-015/ADR-014): sampleTask(2) + PROCESS_COMPLETED = 3 (узел setTaskStatus удалён)
@@ -302,6 +316,24 @@ class GlobalNodeEventPublishingIT {
                         URI.create("http://localhost:" + port + "/api/v1/processes/"
                                 + processKey + "/start"))
                 .POST(HttpRequest.BodyPublishers.noBody())
+                .header("Accept", "application/json")
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * «Закончить шаг» через REST (TASK-012, контракт §5.1 design рев. 2):
+     * {@code POST /api/v1/processes/{pi}/steps/complete} с телом
+     * {@code {"step":{"id","name"}}} → 204.
+     */
+    private HttpResponse<String> completeStep(String processInstanceId, String stepId,
+                                              String stepName) throws Exception {
+        String body = "{\"step\":{\"id\":\"" + stepId + "\",\"name\":\"" + stepName + "\"}}";
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/api/v1/processes/"
+                                + processInstanceId + "/steps/complete"))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());

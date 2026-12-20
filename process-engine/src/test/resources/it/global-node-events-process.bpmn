@@ -21,9 +21,13 @@
     <startEvent id="startEvent" name="Start"/>
     <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="autoStepA"/>
 
-    <!-- моделлер-добавленный serviceTask БЕЗ ручного node-listener (глобальный parse-listener) -->
+    <!-- моделлер-добавленный serviceTask БЕЗ ручного node-listener (глобальный
+         parse-listener); no-op-делегат test-scope (TASK-012, R11: main-делегат
+         SampleAutoCompleteDelegate удалён, замена на noOpTestDelegate — поведение
+         авто-завершения сохраняется, деплой напрямую через RepositoryService
+         обходит нормализацию) -->
     <serviceTask id="autoStepA" name="Auto step A"
-                 camunda:delegateExpression="${sampleAutoCompleteDelegate}"/>
+                 camunda:delegateExpression="${noOpTestDelegate}"/>
     <sequenceFlow id="flow2" sourceRef="autoStepA" targetRef="userStep3"/>
 
     <!-- моделлер-добавленный userTask с name="Шаг 3"; только task-level listener -->
@@ -35,9 +39,10 @@
     </userTask>
     <sequenceFlow id="flow3" sourceRef="userStep3" targetRef="autoStepB"/>
 
-    <!-- моделлер-добавленный serviceTask БЕЗ ручного node-listener -->
+    <!-- моделлер-добавленный serviceTask БЕЗ ручного node-listener
+         (noOpTestDelegate — TASK-012, R11, см. autoStepA) -->
     <serviceTask id="autoStepB" name="Auto step B"
-                 camunda:delegateExpression="${sampleAutoCompleteDelegate}"/>
+                 camunda:delegateExpression="${noOpTestDelegate}"/>
     <sequenceFlow id="flow4" sourceRef="autoStepB" targetRef="endEvent"/>
 
     <endEvent id="endEvent" name="End"/>

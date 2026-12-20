@@ -158,8 +158,14 @@ class ProcessesApiIT {
     // ---------- AC-05: ошибки деплоя → 400 ----------
 
     /**
-     * AC-05: файл-не-XML (мусорная строка с расширением .bpmn) → 400 + сообщение
-     * (DEC-007, вариант B; ENGINE-09003 / SAXParseException → InvalidBpmnException).
+     * AC-05: файл-не-XML (мусорная строка с расширением .bpmn) → 400 + сообщение.
+     *
+     * <p><b>Ожидаемое следствие TASK-012 (не регрессия):</b> parse-ошибка теперь
+     * возникает на этапе <b>нормализации</b> (до {@code createDeployment} —
+     * ADR-002 рев. 2, точка нормализации design §7), поэтому сообщение —
+     * «Не удалось разобрать BPMN-модель для нормализации»
+     * ({@code StepNormalizationService}), а не «Некорректный BPMN-файл».
+     * Контракт 400/ApiError и «определение не регистрируется» — без изменений.
      */
     @Test
     void deployNonXmlFileReturns400() throws Exception {
@@ -169,12 +175,20 @@ class ProcessesApiIT {
         assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         JsonNode body = objectMapper.readTree(response.body());
         assertThat(body.get("status").asInt()).isEqualTo(400);
-        assertThat(body.get("message").asText()).contains("Некорректный BPMN-файл");
+        assertThat(body.get("message").asText())
+                .as("parse-ошибка на этапе нормализации (TASK-012)")
+                .contains("Не удалось разобрать BPMN-модель для нормализации");
     }
 
     /**
      * AC-05: невалидная BPMN-модель (корректный XML, нарушенная структура) → 400
-     * + сообщение (ParseException, ENGINE-09005 → InvalidBpmnException).
+     * + сообщение.
+     *
+     * <p><b>Ожидаемое следствие TASK-012 (не регрессия):</b> как в
+     * {@link #deployNonXmlFileReturns400} — parse-ошибка всплывает на этапе
+     * нормализации (до Camunda-деплоя), сообщение —
+     * «Не удалось разобрать BPMN-модель для нормализации»; 400/ApiError и
+     * «определение не регистрируется» — без изменений.
      */
     @Test
     void deployInvalidModelBpmnReturns400() throws Exception {
@@ -184,7 +198,9 @@ class ProcessesApiIT {
         assertThat(response.statusCode()).isEqualTo(HttpStatus.BAD_REQUEST.value());
         JsonNode body = objectMapper.readTree(response.body());
         assertThat(body.get("status").asInt()).isEqualTo(400);
-        assertThat(body.get("message").asText()).contains("Некорректный BPMN-файл");
+        assertThat(body.get("message").asText())
+                .as("parse-ошибка на этапе нормализации (TASK-012)")
+                .contains("Не удалось разобрать BPMN-модель для нормализации");
     }
 
     /**
