@@ -1,0 +1,56 @@
+{
+  "task": "TASK-012",
+  "step": "ARCHITECTURE_REVIEW",
+  "round": 1,
+  "role": "architect",
+  "date": "2026-12-20",
+  "basis": "design.md рев. 2 (DEC-008/DEC-009) + ADR-001..005 (рев. 2) + tasks.md T-01..T-06",
+  "reviewed_artifacts": [
+    "02-development/round-01/{plan,changes,self-check,step}.md",
+    "02-frontend/round-01/{plan,changes,self-check,step}.md"
+  ],
+  "status": "DONE",
+  "verdict": "APPROVED",
+  "defects": [],
+  "deviations": [
+    {
+      "id": "D-01",
+      "description": "@JsonIgnoreProperties(ignoreUnknown=true) не поставлен на DTO: в Jackson 3 (Boot 4.0.x) аннотация удалена; поведение «ignore unknown» — дефолтный StreamReadFeature.IGNORE_UNDEFINED",
+      "basis": "DEC-010 (закрыт менеджером, вариант A)",
+      "test_coverage": "StepCompletionConsumerTest.unknownJsonFieldsAreIgnored, ProcessControllerTest.completeStepReturns204WhenNameAbsentAndUnknownFieldsIgnored",
+      "accepted": true
+    },
+    {
+      "id": "D-02",
+      "description": "Наблюдение (не отклонение): MethodArgumentNotValidException импортируется из org.springframework.web.bind (Spring 7 / Boot 4) — корректно для актуального стека",
+      "basis": "self-check разработчика п.2",
+      "accepted": true
+    }
+  ],
+  "checks": {
+    "T-01_normalization_service": "OK: serviceTask→userTask (id/name/documentation, in/out flows, boundary), camunda-атрибуты/extension не переносятся, идемпотентность (без serviceTask — исходные байты), InvalidBpmnException; 9 unit-тестов",
+    "T-02_deploy_paths": "OK: ProcessService.deployProcess (normalize после validateFile до createDeployment) + EngineDeployer (classpath → normalize → addInputStream, имя ресурса/деплоя, enableDuplicateFiltering); SampleAutoCompleteDelegate удалён (grep main = 0); sample-process.bpmn очищен (delegateExpression удалён, process-level listener сохранён); NoOpTestDelegate создан (test scope)",
+    "T-03_completion_service": "OK: корреляция по taskDefinitionKey=step.id, orderByTaskId().asc() → первый, мягкая сверка name (WARN, не блокирует), валидация, 11 unit-тестов",
+    "T-04_rest_endpoint": "OK: POST /{pi}/steps/complete → 204; таблица §5.1 (204/400×3/404×2, рус. сообщения verbatim); 7 контроллер-тестов",
+    "T-05_kafka_consumer": "OK: топик step-completions, group-id env/default, manual_immediate; ack-семантика ADR-003 рев. 2 (успех→ack; not-found→WARN+ack; невалидное→WARN+не ack); 11 unit-тестов; контекст стартует без брокера (EngineApplicationTests 1/1)",
+    "T-06_frontend": "OK: findUnimplementedServiceTasks удалён (grep process-ui = 0), конвейер saveXML→ensureExecutable→ensureHistoryTtl→File→uploadProcess, панель/TTL/ensureExecutable без изменений, tsc 0 ошибок, build OK, unit 8/8",
+    "NFR-02": "OK: process-engine/pom.xml 0 новых зависимостей; package.json/lock 0 изменений",
+    "NFR-03": "OK: process-model/**, process-gateway/** 0 изменений (grep step-completions = только process-engine+артефакты; маршрут /api/v1/processes/** покрывает новый путь)",
+    "NFR-04": "OK: логи без PII/секретов, comment — DEBUG",
+    "NFR-05": "OK: зоны записи соблюдены (dev: process-engine + 02-development; fe: 3 файла + 02-frontend; IT/it-ресурсы не тронуты)",
+    "unit_tests": "136/136 (backend) + 8/8 (frontend) — списки T-01..T-05/T-06 соответствуют tasks.md"
+  },
+  "observations_for_manager": [
+    "verify (failsafe) будет красным до T-07: 4 демо-IT (R3) + IT-ресурсы со ссылкой на удалённый ${sampleAutoCompleteDelegate} (R11) — ожидаемое следствие DEC-008, зона тестировщика; в TESTING потребовать чек-лист T-07 ①..⑦",
+    "Демо sampleProcess больше не само-завершается (intended, DEC-008 п.1) — зафиксировать в delivery-report (R9)",
+    "Pre-existing uncommitted-изменения TASK-008/009/010 попали в коммит раунда (git-механика, зафиксировано разработчиком) — для контекста аудита",
+    "Runtime-ошибка движка в completeStep (вне трёх задокументированных случаев) → не ack → retry-контейнера: fail-safe, не дефект",
+    "git-diff-подтверждение зон (NFR-02/03) — в TESTING (T-08): в окружении архитектора git-команды недоступны, использованы чтение кода + grep + git-log"
+  ],
+  "open_questions": [],
+  "artifacts": [
+    "review.md",
+    "round-01/step.json"
+  ],
+  "notes": "Реализация соответствует design.md рев. 2 и ADR-001..005 (рев. 2); дефектов нет; единственное отклонение (D-01) согласовано DEC-010 и покрыто тестами. Переход к TESTING (T-07/T-08)."
+}
