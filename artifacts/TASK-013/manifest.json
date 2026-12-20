@@ -1,12 +1,12 @@
 {
   "id": "TASK-013",
   "title": "Кликабельное состояние задачи: завершение текущего шага процесса по клику",
-  "status": "DELIVERY",
+  "status": "DONE",
   "round": 3,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "delivery",
-  "updated_at": "2026-12-20T23:50:00Z",
+  "current_step": "done",
+  "updated_at": "2026-12-21T00:05:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed_rev5",
@@ -16,16 +16,7 @@
     "frontend_development": "passed",
     "architecture_review": "passed_round03",
     "testing": "passed_round03",
-    "delivery": "awaiting_user_round03"
-  },
-  "rework": {
-    "reason": "DELIVERY_REWORK",
-    "iteration": 2,
-    "decision": "DEC-011"
-  },
-  "commit_fde48b5": {
-    "note": "состав по self-check/changes round-03 (git show недоступен shell-правами менеджера)",
-    "files": "7: StepNormalizationService.java + StepNormalizationServiceTest.java + 5 артефактов 02-development/round-03",
-    "diff": "797+/45-"
+    "delivery": "passed_round03",
+    "acceptance": "passed"
   }
 }
