@@ -1,0 +1,59 @@
+{
+  "task_id": "TASK-013",
+  "step": "ARCHITECTURE_REVIEW",
+  "round": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "APPROVED",
+  "basis": [
+    "01-architecture/design.md (рев. 3)",
+    "01-architecture/tasks.md (T-01..T-08, рев. 3)",
+    "ADR-001 (р.1), ADR-002 (р.2), ADR-003 (р.2), ADR-004 (superseded), ADR-005 (р.2), ADR-006 (р.2 по DEC-006)",
+    "00-intake/requirements.md (FR-01..05, NFR-01..06, AC-01..06)",
+    "00-intake/decisions.md (DEC-001..007)"
+  ],
+  "reviewed": {
+    "backend": [
+      "T-01: domain/ProcessStep (process_step, UNIQUE(pi, step_id), индекс), ProcessStepRepository (atomic JPQL, findFirst...AscIdAsc)",
+      "T-02: ProcessStepService (recordStarted/recordCompleted/clearProcess/removeStep/firstActiveStep, guards, aтомарность), state-машина TaskEventService (ADR-006 §3, дедуп early-return до записей, guards blank pi), TaskState + state_id, системные id-константы TaskProperties",
+      "T-03: ProcessEngineClient (RestClient, тело {\"step\":{\"id\",\"name\"}}, исходы OK/INSTANCE_NOT_FOUND/STEP_NOT_FOUND/ENGINE_ERROR/UNAVAILABLE, нераспознанный 404 → STEP_NOT_FOUND (R10), таймауты 5s/10s, контекст без движка), TaskProperties.Engine + application.yml (env PROCESS_MODEL_ENGINE_BASE_URL)",
+      "T-04: CompleteStepService (404 → guard pi 409 → firstActiveStep 409 → клиент → маппинг; self-healing delete; HTTP вне БД-транзакции; append-only), POST /{id}/complete-step (без тела, 200 Task), PUT /state новое тело, 4 exception + 4 обработчика (409/409/502/503, ApiError), launchable → acknoledged (DEC-006: чистое переименование, логика stateId==\"initial\" && pi==null без изменений, boxed Boolean)"
+    ],
+    "frontend": [
+      "T-06: types/task.ts (ProcessStep, SYSTEM_STATE_IDS, Task.acknoledged), tasksApi.ts (completeStep без тела), LaunchControl.tsx (условие кликабельности ровно pi!==null && state.id!==null && !SYSTEM_STATE_IDS; completing → disabled), TaskListView.tsx (провайдинг), App.tsx (опрос ≤10×1 s по id и name, error-баннер, finally busy), styles.css (.state-action)"
+    ],
+    "devops": [
+      "T-05: docker-compose.yml — ровно 1 строка env PROCESS_MODEL_ENGINE_BASE_URL у process-model (+ предшествующие незакоммиченные строки TASK-010, зафиксировано R-1 devops)"
+    ],
+    "nfr": [
+      "git diff 869dbaa..eb02dbc: process-engine/** — пусто, process-gateway/** — пусто, pom.xml*/package.json — пусто (NFR-02..04)"
+    ],
+    "tests": [
+      "Unit по классам соответствуют спискам tasks.md T-01..T-04; self-check: 143/143 (working tree), 139/139 (коммит-снапшот); frontend tsc 0 / build SUCCESS. Повторный прогон в роли архитектора не выполнялся (зона T-08)"
+    ]
+  },
+  "violations": [],
+  "deviations_accepted": [
+    "(а) EngineOutcome (Kind + Integer httpStatus) — носитель http-кода для сообщения 502 «…(код N)» (design §5.1): совместимо с дизайном, наружу контракт не меняется",
+    "(б) «Мостовая» TaskEventConsumerTest в коммите (HEAD + 5 shape-правок) vs working tree (taskName TASK-010): git-механика, не дефект; проверено: diff коммита = ровно 5/5 строк shape",
+    "(в) 4 файла с неотделимыми TASK-010 hunk'ами (TaskProperties javadoc, application.yml logging, TaskEventService taskName-параметр, TaskEventServiceTest стабы) + аналог в docker-compose.yml (T-05, R-1): git-механика, не дефект"
+  ],
+  "observations_to_manager": [
+    "Семантический сдвиг в коммит-снапшоте (Kafka-путь): committed TaskEventService 6-арг. (…, pi, taskDefinitionKey, taskName) vs committed TaskEventConsumer 869dbaa (…, pi, taskStatus, taskDefinitionKey) — runtime-семантика чистого коммит-снапшота в изоляции неверна; working tree — консистентен; при докоммите TASK-010 consumer/payload (model+engine) должны уйти одним коммитом; не деплоить из чистого eb02dbc до этого (review.md §7.1)",
+    "IT не прогонялись (T-07/T-08 — тестировщик); коммит-снапшот несёт устаревшие *IT.java (приведение — T-07, R13)",
+    "Ручной UI-сценарий на стенде не выполнялся (T-06, разрешено вызовом) — тестировщику/T-08",
+    "Окружение: роли отчитались — процессы/контейнеры/временные файлы не оставлялись",
+    "manifest.json/history.md — за менеджером (зона менеджера)"
+  ],
+  "tester_readiness": {
+    "T-07": "готово: форма state: ProcessStep{id, name} во всех GET-ответах; Task.acknoledged; endpoint POST /{id}/complete-step; process-model.engine.base-url для фейкового движка; ProcessStepRepository/Service публичные"
+  },
+  "open_questions": [],
+  "artifacts": [
+    "01-architecture/review.md",
+    "01-architecture/round-01/step.json",
+    "01-architecture/questions-to-manager.md"
+  ],
+  "next_step": "TESTING (T-07/T-08)",
+  "created_at": "2026-12-20"
+}
