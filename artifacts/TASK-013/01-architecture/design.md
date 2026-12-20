@@ -2,12 +2,14 @@
 
 - Роль: architect
 - Раунд: 01
-- Ревизия: **2** (2026-12-20)
+- Ревизия: **3** (2026-12-20)
 - Входы: `00-intake/requirements.md` (FR-01..05, NFR-01..06, AC-01..06),
   `00-intake/decisions.md` (DEC-001..003 — обязательны; **DEC-004** —
   Q-ARCH-01 закрыт: строка env — devops-шаг; **DEC-005** — правки
-  пользователя при согласовании, итерация 1/3),
-  `01-architecture/approval.md` (CHANGES_REQUESTED, итерация 1),
+  пользователя при согласовании, итерация 1/3; **DEC-006** — правка
+  пользователя при согласовании, итерация 2/3: переименование флага
+  задачи `launchable` → `acknoledged`),
+  `01-architecture/approval.md` (CHANGES_REQUESTED, итерации 1 и 2),
   `01-architecture/design.md` рев. 1 + ADR-001..005, контекст TASK-012
   (`artifacts/TASK-012/01-architecture/design.md` рев. 2:
   `POST /api/v1/processes/{pi}/steps/complete` → 204/400/404, топик
@@ -25,7 +27,8 @@
   `App.tsx`), `process-gateway` (`gateway-routes.yml`),
   `docker-compose.yml`, `references/stacks/java-spring.md`,
   `references/stacks/frontend-react.md`, `project-rules`
-- Статус: **READY_FOR_APPROVAL** (повторное согласование — итерация 2/3)
+- Статус: **READY_FOR_APPROVAL** (повторное согласование — итерация 3/3,
+  последняя)
 
 ## История ревизий
 
@@ -58,6 +61,23 @@
      под новый формат `state`).
   Без изменений: ADR-001 (канал REST модель→движок), процесс-engine и
   process-gateway — 0 изменений (NFR-03/04).
+- **Ревизия 3** (2026-12-20, основание **DEC-006**):
+  1. Флаг задачи **`launchable` → `acknoledged`** — **чистое
+     переименование** (уточнение пользователя: логика вычисления БЕЗ
+     изменений — начальное состояние + процесс не запущен, т.е. по
+     рев. 2: `state.id == "initial" && processInstanceId == null`;
+     UI-кнопка «Запуск» и её поведение — БЕЗ изменений).
+  2. Затронуто: process-model (DTO `Task` — JSON-поле `acknoledged`,
+     `TaskService.isAcknoledged`, `Task.toDto(acknoledged)`, unit-тесты),
+     frontend (`types/task.ts` — `Task.acknoledged`;
+     `components/LaunchControl.tsx` — проп `acknoledged`;
+     `components/TaskListView.tsx` — передача пропа; `App.tsx` —
+     использования флага нет — проверено по коду), IT process-model —
+     ассерты по полю флага (`TaskApiIT`, `TaskListIT`,
+     `TaskProcessLinkIT`, `TaskEventConsumerIT`; PersistenceIT — без
+     флага — проверено).
+  Всё остальное — без изменений относительно рев. 2 (состояние =
+  `ProcessStep`, ADR-001..006, API `complete-step`, канал REST).
 
 ---
 
@@ -71,12 +91,13 @@
   шага, `COMPLETED` → «НЕ ОПРЕДЕЛЕНО» (DEC-020), `PROCESS_COMPLETED` →
   «ЗАВЕРШЕНО», прочие → «! <key>»; начальное состояние — конфиг
   `process-model.task.initial-state` («СОЗДАНА»);
-  `launchable = state==initial && pi==null`; UI рендерит строку.
+  `acknoledged = state==initial && pi==null (флаг переименован из
+   `launchable` в рамках этой задачи, DEC-006 — чистое переименование)`; UI рендерит строку.
 - **DEC-005** требует: (1) трекер — `ProcessStep`; (2) состояние задачи
   — `ProcessStep{id, name}` (шаг, а не произвольная строка); (3)
   кликабельность — из состояния.
 
-Цели (FR-01..05, DEC-001..003, DEC-005):
+Цели (FR-01..05, DEC-001..003, DEC-005, DEC-006):
 
 1. Ячейка «Состояние» кликабельна **только** у задач с
    `processInstanceId != null` **и** состоянием = текущий ожидающий шаг
@@ -108,7 +129,7 @@
   - `dto/ProcessStep` (новый record `{id, name}`), `dto/TaskState`
     (`state: ProcessStep`), `dto/Task` — **без изменений** (поле
     `hasActiveStep` из рев. 1 **снято**);
-  - `service/TaskService` — `launchable` по `stateId == "initial"`
+  - `service/TaskService` — `acknoledged` по `stateId == "initial"`
     (ADR-006 §4), `createTask` → `{initial, <config>}`, `changeState`
     (новое тело), маппинг `toDto`;
   - `service/CompleteStepService` (новый) + `client/ProcessEngineClient`
@@ -123,8 +144,9 @@
   T-06 — см. tasks.md).
 - `process-ui/frontend` (зона frontend): `types/task.ts`
   (`ProcessStep`, `TaskState.state: ProcessStep`, `StateChangeRequest`,
-  `SYSTEM_STATE_IDS`), `api/tasksApi.ts` (`completeStep`, тип
-  `changeState`), `components/LaunchControl.tsx` (+`TaskListView.tsx`) —
+  `SYSTEM_STATE_IDS`, **`Task.acknoledged`** — переименование из
+  `Task.launchable`, DEC-006), `api/tasksApi.ts` (`completeStep`, тип
+  `changeState`), `components/LaunchControl.tsx` (+`TaskListView.tsx` —
   кликабельная ячейка по `state.id`, рендер `state.name`, `App.tsx`
   (busy/ошибки/ожидание/обновление), `styles.css`.
 - Зона тестировщика: **новые** IT process-model + **обязательное
@@ -187,8 +209,8 @@
 | `domain/TaskState` | `+ String stateId` (колонка `state_id` VARCHAR(255), nullable) — **id** состояния; `state` (существующая колонка VARCHAR(100)) — **name** состояния (ProcessStep.name, тримминг 100 — как сейчас); `toDto`/`fromDto` — под `ProcessStep` | правка (T-04) |
 | `dto/ProcessStep` (новый) | `record(String id, String name)` — в унисон с DTO движка (DEC-005 п.1): `id` — nullable (на входе `PUT /state` опционален, 1..255), `name` — `@NotBlank @Size(max=100)` на входе | **новый** (T-04) |
 | `dto/TaskState` | `state: ProcessStep` (было `String`); JSON: `{"id","taskId","state":{"id","name"},"startedAt","seq"}` | правка (T-04) |
-| `dto/Task` | **без изменений** (поле `hasActiveStep` из рев. 1 не вводится — ADR-004 superseded) | 0 |
-| `service/TaskService` | `isLaunchable` — **`stateId == "initial" && pi == null`** (ADR-006 §4); `createTask` → состояние `{initial, <initial-state>}`; `changeState` — новое тело `{id?, name}` (append, `seq=max+1`, трекер не трогает); `Task.toDto(launchable)` — сигнатура рев. 1 **не меняется** (без `hasActiveStep`) | правка (T-04) |
+| `dto/Task` | **переименование** поля `launchable` → **`acknoledged`** (DEC-006: чистое переименование, логика без изменений, ADR-006 §4; JSON-поле `acknoledged`, boxed `Boolean` по конвенции DEC-009); поле `hasActiveStep` из рев. 1 не вводится (ADR-004 superseded) | переименование (T-04) |
+| `service/TaskService` | `isAcknoledged` — **`stateId == "initial" && pi == null`** (ADR-006 §4); `createTask` → состояние `{initial, <initial-state>}`; `changeState` — новое тело `{id?, name}` (append, `seq=max+1`, трекер не трогает); `Task.toDto(acknoledged)` — параметр переименован (DEC-006), `hasActiveStep` не вводится | правка (T-04) |
 | `service/CompleteStepService` (новый) | Оркестрация клика (ADR-003): задача → guard `pi` → первый активный шаг (ADR-005, трекер `ProcessStep`) → `ProcessEngineClient` → маппинг исходов + самоисцеление трекера по 404 (состояние самоисцелением **не** правится — append-only; актуализируется событиями) | **новый** (T-04) |
 | `client/ProcessEngineClient` (новый) | REST-вызов движку `POST {base}/api/v1/processes/{pi}/steps/complete` (тело `{"step":{"id","name"}}`); исход: `OK`/`INSTANCE_NOT_FOUND`/`STEP_NOT_FOUND`/`ENGINE_ERROR`/`UNAVAILABLE` (ADR-001, без изменений) | **новый** (T-03) |
 | `TaskProperties` | подгруппа `Engine` (base-url/таймауты — рев. 1, без изменений); **системные id состояний** — константы: `"initial"`, `"undefined"`, `"completed"`, `"unknown"` (ADR-006 §1; не конфигурируются) | +константы (T-02) |
@@ -200,9 +222,9 @@
 
 | Компонент | Изменения |
 |---|---|
-| `types/task.ts` | `+ interface ProcessStep { id: string | null; name: string }`; `TaskState.state: ProcessStep` (было `string`); `StateChangeRequest.state: ProcessStep`; `+ const SYSTEM_STATE_IDS: readonly string[] = ['initial','undefined','completed','unknown']` (зафиксировано ADR-006 §5); `Task` — без изменений | (T-06) |
+| `types/task.ts` | `+ interface ProcessStep { id: string | null; name: string }`; `TaskState.state: ProcessStep` (было `string`); `StateChangeRequest.state: ProcessStep`; `+ const SYSTEM_STATE_IDS: readonly string[] = ['initial','undefined','completed','unknown']` (зафиксировано ADR-006 §5); `Task.launchable` → **`Task.acknoledged`** (чистое переименование, DEC-006) | (T-06) |
 | `api/tasksApi.ts` | `+ completeStep(id): Promise<Task>` (без тела, рев. 1); `changeState` — тип тела `StateChangeRequest` с `state: ProcessStep` (функция в UI не вызывается — проверено) | (T-06) |
-| `components/LaunchControl.tsx` (+`TaskListView.tsx`) | Ячейка «Состояние»: текст — **`currentState.state.name`**; кликабельна (`<button class="state-action">`, курсор/hover, `title="Закончить текущий шаг процесса"`) при **`task.processInstanceId !== null && state.id !== null && !SYSTEM_STATE_IDS.includes(state.id)`** && не busy; иначе — `<span>` (как сейчас). Busy — `disabled` + приглушение. Иконка «Запуск» — без изменений (взаимно исключается: `launchable` требует `pi == null`) | (T-06) |
+| `components/LaunchControl.tsx` (+`TaskListView.tsx`) | Ячейка «Состояние»: текст — **`currentState.state.name`**; кликабельна (`<button class="state-action">`, курсор/hover, `title="Закончить текущий шаг процесса"`) при **`task.processInstanceId !== null && state.id !== null && !SYSTEM_STATE_IDS.includes(state.id)`** && не busy; иначе — `<span>` (как сейчас). Busy — `disabled` + приглушение. Иконка «Запуск» — без изменений (взаимно исключается: `acknoledged` требует `pi == null`; проп `launchable` → `acknoledged` (чистое переименование, DEC-006), аналогично передача в `TaskListView.tsx` (`acknoledged={entry.task.acknoledged}`); поведение кнопки без изменений) | (T-06) |
 | `App.tsx` | `completingTaskId` (busy); `onCompleteStep`: запомнить `prevState` (`state.id`+`state.name`) строки → `completeStep(id)` → при успехе — ожидание смены состояния (≤10 × 1 s по `listTasks`: `currentState.state.id`/`.name` отличаются от запомненных) → refresh; при ошибке — `setError(msg)` (существующий error-блок), refresh **не** сбрасывать; `finally` — сброс busy | (T-06) |
 | `styles.css` | `+ .state-action` (курсор/hover-аффорданс) + `:disabled` | (T-06) |
 
@@ -252,7 +274,7 @@
   `unknown`); **`null`** — legacy-записи (старые строки `task_state`
   без колонки `state_id`) и ручная смена `PUT /state` без `id`.
 - `state.name` — текст отображения (1..100).
-- `Task` (DTO) — **без изменений** (id/name шага наружу **только** через
+- `Task` (DTO) — **переименование поля** `launchable` → `acknoledged` (DEC-006, чистое переименование, логика — ADR-006 §4); id/name шага наружу **только** через
   состояние; отдельного `hasActiveStep` нет — ADR-004 superseded).
 
 ### 5.3 State-машина (ADR-006 §3) — **изменено в рев. 2**
@@ -305,7 +327,7 @@ DEC-001 рев. 1: процесс ждал, а «НЕ ОПРЕДЕЛЕНО» б�
   `ddl-auto=update` создаёт `process_step` и добавляет `state_id` при
   старте (в т.ч. на существующей файловой H2 из `.data/`). Legacy-
   строки: `state_id = null` → JSON `"id": null` → не кликабельны, не
-  launchable (R12).
+  acknoledged (R12).
 - **Транзакционные границы**: `applyProcessEvent` — одна транзакция
   (задача + dedup + операции трекера + append состояния + резервная
   запись `pi`); `CompleteStepService` — readOnly-чтение → HTTP вне
@@ -387,7 +409,7 @@ WARN-лог.
 
 | Состояние | Рендер | Переходы |
 |---|---|---|
-| Не кликабельно (`pi == null` или `state.id == null` или `state.id` системный) | `<span class="state-text">{state.name}</span>` + иконка «Запуск» по `launchable` | — |
+| Не кликабельно (`pi == null` или `state.id == null` или `state.id` системный) | `<span class="state-text">{state.name}</span>` + иконка «Запуск» по `acknoledged` | — |
 | Кликабельно (`pi != null && state.id != null && !SYSTEM_STATE_IDS.includes(state.id)`) | `<button class="state-action">{state.name}</button>` (курсор/hover, `title="Закончить текущий шаг процесса"`) | клик → «В полёте» |
 | **В полёте** (`completingTaskId === task.id`) | та же кнопка `disabled` + приглушение (только эта строка) | 200 → «Ожидание»; 4xx/5xx → «Ошибка» |
 | **Ожидание событий** (после 200) | busy: опрос текущей страницы (`listTasks`) ≤10 × 1 s, пока `currentState.state.id` **и** `.name` совпадают с записанными до клика | смена → refresh → «Обновлено»; тайм-аут → refresh как есть |
@@ -462,7 +484,7 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | AC-03 (после клика не кликабельно: в полёте и в обновлённом; конец — нет; следующий шаг — да, следующий клик — следующий шаг) | UI: busy + polling (T-06); IT: после `PROCESS_COMPLETED` — `state = {completed,…}` (текст); `COMPLETED(A)` при ветке B — `state = {B,…}` (кликабельно); следующий клик — `step.id == B` |
 | AC-04 (ошибки — видимы; бездействие молча отсутствует) | IT: 409×3 / 404 / 400 / 503 / 502 + `ApiError.message`; UI: error-блок (T-06) |
 | AC-05 (сборка) | TESTING (T-08) |
-| AC-06 (нерегрессия: запуск из UI, task-events, завершение TASK-012) | git diff `process-engine/**`, `process-gateway/**` — пустой; существующие IT process-model **обновлены под новый формат `state`** (T-07, список) и зелёные; IT process-engine (TASK-012) — без изменений, зелёные; `Task` (DTO) — без изменений |
+| AC-06 (нерегрессия: запуск из UI, task-events, завершение TASK-012) | git diff `process-engine/**`, `process-gateway/**` — пустой; существующие IT process-model **обновлены под новый формат `state`** (T-07, список) и зелёные; IT process-engine (TASK-012) — без изменений, зелёные; `Task` (DTO) — без изменений, кроме переименования флага `launchable` → `acknoledged` (DEC-006) |
 
 ---
 
@@ -481,7 +503,7 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | R9 | Синхронный HTTP-вызов в рамках клика | Задержка клика ≤ 10 s | Таймауты 5 s/10 s; 503 — видимая ошибка |
 | R10 | Разбор 404 движка по тексту `ApiError.message` | Нераспознанный 404 | Robust: любой 404 → `STEP_NOT_FOUND`-обработка (безопасно) |
 | **R11** (рев. 2) | Параллельные ветки: отображаемый шаг (последний `STARTED`) ≠ цель клика (первый по `startedAt ASC`, ADR-005 неизменен по DEC-005) — краткое UX-расхождение | Пользователь видит «B», клик завершает «A» (A начался раньше) | После `COMPLETED(A)` состояние = первый остаточный (B) → отображение и цель сходятся (ADR-005 рев. 2); документировано; правило выбора зафиксировано пользователем |
-| **R12** (рев. 2) | (а) Legacy-строки `task_state` (`.data/`): `state_id = null` → не кликабельны/не launchable; (б) activity id может совпасть с системным (`"initial"`/`"completed"`/…) → шаг отображается как системное состояние | (а) старые dev-задачи теряют launchable/кликабельность; (б) такой шаг не кликабелен через UI | (а) dev-контур — допустимо (`.data/` чистится по необходимости); (б) зафиксировано; при жалобе — префиксирование системных id (новая ревизия) |
+| **R12** (рев. 2) | (а) Legacy-строки `task_state` (`.data/`): `state_id = null` → не кликабельны/не acknoledged; (б) activity id может совпасть с системным (`"initial"`/`"completed"`/…) → шаг отображается как системное состояние | (а) старые dev-задачи теряют acknoledged/кликабельность; (б) такой шаг не кликабелен через UI | (а) dev-контур — допустимо (`.data/` чистится по необходимости); (б) зафиксировано; при жалобе — префиксирование системных id (новая ревизия) |
 | **R13** (рев. 2) | **Каскад обновления существующих IT** process-model (5 классов) под `state: {id, name}` + новые кейсы machine | `mvn verify` упадёт без обновлений | **Ожидаемое следствие DEC-005, не регрессия** (аналог R3 TASK-012); полный список — tasks.md T-07; фиксация в testing-репорте |
 
 ---
@@ -501,6 +523,7 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | **DEC-005 п.1** (`ProcessStep`) | ADR-002 рев. 2; §4.1 | T-01, T-02 |
 | **DEC-005 п.2** (состояние = `ProcessStep`) | ADR-006; §5.2/§5.3/§6 | T-02, T-04, T-06, T-07 |
 | **DEC-005 п.3** (кликабельность из состояния) | ADR-006 §5 (ADR-004 superseded); §10 | T-04, T-06, T-07 |
+| **DEC-006** (флаг `launchable` → `acknoledged`) | §4.1/§4.2/§10, ADR-006 §4 (рев. 3) | T-04, T-06, T-07 |
 | NFR-01..06 | §13 | T-01..T-08 |
 | AC-01..06 | §14 | T-01..T-08 |
 

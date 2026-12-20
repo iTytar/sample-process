@@ -1,9 +1,14 @@
-# ADR-006 (TASK-013): состояние задачи — единый тип `ProcessStep{id, name}` (не `String`): шаг процесса для in-process-состояний, системные id для не-шаговых; `launchable` — по `state.id`; кликабельность выводится из состояния (supersedes ADR-004)
+# ADR-006 (TASK-013): состояние задачи — единый тип `ProcessStep{id, name}` (не `String`): шаг процесса для in-process-состояний, системные id для не-шаговых; `acknoledged` — по `state.id`; кликабельность выводится из состояния (supersedes ADR-004)
 
 - Статус: принято (2026-12-20, основание DEC-005 п.2/п.3 — правки
-  пользователя при ARCHITECTURE_APPROVAL, итерация 1/3)
-- Ревизии: 1 — 2026-12-20 (действующая)
-- Связь: FR-01, FR-04, DEC-001, DEC-003, **DEC-005**, ADR-002/003/005,
+  пользователя при ARCHITECTURE_APPROVAL, итерация 1/3; **рев. 2 — DEC-006**,
+  итерация 2/3)
+- Ревизии: 1 — 2026-12-20; **2 — 2026-12-20 (действующая)**: основание
+  **DEC-006** (design рев. 3): флаг `launchable` → **`acknoledged`** —
+  чистое переименование (уточнение пользователя: логика вычисления без
+  изменений — `state.id == "initial" && pi == null`; UI-кнопка «Запуск»
+  и её поведение без изменений)
+- Связь: FR-01, FR-04, DEC-001, DEC-003, **DEC-005**, **DEC-006**, ADR-002/003/005,
   design.md §5, §10; supersedes: ADR-004 (поле `hasActiveStep`);
   суперседирует правило «COMPLETED → всегда «НЕ ОПРЕДЕЛЕНО»» (DEC-020
   TASK-008) для in-process-состояний
@@ -28,7 +33,9 @@ DEC-005 п.2: «у задачи есть состояние; вместо стр
 - маппинг событий: `STARTED`(+имя) → имя; `PROCESS_COMPLETED` →
   «ЗАВЕРШЕНО»; `COMPLETED` → «НЕ ОПРЕДЕЛЕНО» (DEC-020); прочие →
   «! <taskDefinitionKey>»;
-- `launchable = (state == initial-state) && processInstanceId == null`
+- `acknoledged = (state == initial-state) && processInstanceId == null (флаг
+   переименован из `launchable` в рамках этой задачи, DEC-006, чистое
+   переименование)`
   (DEC-008/ADR-007 TASK-008);
 - `PUT /api/v1/tasks/{id}/state` — ручная смена (тело `{"state": "…"}`);
 - UI: `TaskEntry.currentState.state` (строка) рендерится в ячейке.
@@ -58,8 +65,9 @@ BPMN-activity id. Решение: единый тип + **системные id*
   - Кликабельность = `pi != null && state.id != null &&
     state.id ∉ {initial, undefined, completed, unknown}` — ровно
     DEC-001/DEC-005 п.3 («состояние = текущий ожидающий шаг»);
-  - `launchable = (state.id == "initial") && pi == null` — эквивалентно
-    старому правилу (см. «launchable» ниже);
+  - `acknoledged = (state.id == "initial") && pi == null` — эквивалентно
+    старому правилу (см. «acknoledged» ниже; переименование из
+    `launchable` — DEC-006, логика без изменений);
   - UI рендерит `state.name` — **отображение без изменений** во всех
     существующих случаях (таблица маппинга ниже).
 - **B — `ProcessStep | null` + отдельный `status: string`** для
@@ -69,7 +77,7 @@ BPMN-activity id. Решение: единый тип + **системные id*
   усложняется.
 - **C — `ProcessStep` только в процессе, `String` до/после**.
   Отклонено: смешанный тип (`state: string | {id,name}`) — хрупкий
-  контракт, UI-ветвление; `launchable`/маппинг — по двум схемам.
+  контракт, UI-ветвление; `acknoledged`/маппинг — по двум схемам.
 - **D — расширить `ProcessStep` флагом `system`**. Отклонено:
   отходит от DTO движка `ProcessStep{id, name}` (DEC-005 п.1 «в
   унисон»); лишний член, который UI всё равно должен проверять.
@@ -118,7 +126,7 @@ BPMN-activity id. Решение: единый тип + **системные id*
 - Миграций нет: Hibernate `ddl-auto=update` добавляет колонку
   (конвенция ADR-007/DEC-014). Legacy-строки (существующая `.data/`
   H2): `state_id = null` → JSON `"id": null` → не кликабельны и не
-  launchable (безопасно; dev-данные, R12).
+  acknoledged (безопасно; dev-данные, R12).
 
 ### 3. State-машина (маппинг событий → `ProcessStep`)
 
@@ -145,15 +153,22 @@ append состояния; путь дедупликации — без изме
 - Порядок операций при `COMPLETED`: сначала `recordCompleted`, затем
   чтение остаточного (та же транзакция) → append.
 
-### 4. `launchable`
+### 4. `acknoledged` (переименование из `launchable`, DEC-006 — чистое
+переименование)
 
-- Старое: `state == <initial-state> && pi == null` (сравнение строк).
+- Старое: `state == <initial-state> && pi == null` (сравнение строк,
+  флаг `launchable`).
 - Новое: **`state.id == "initial" && pi == null`** (системная
-  константа; имя из конфига на расчёт не влияет).
+  константа; имя из конфига на расчёт не влияет). **DEC-006 (рев. 2
+  ADR): имя флага `launchable` → `acknoledged` — чистое переименование
+  (DTO `Task.acknoledged`, JSON-поле `acknoledged`,
+  `TaskService.isAcknoledged`, `Task.toDto(acknoledged)`,
+  frontend-тип `Task.acknoledged`, проп `LaunchControl`); логика
+  вычисления и поведение UI-кнопки «Запуск» — без изменений.**
 - Эквивалентность: новое/изменённое состояние с id ≠ "initial" →
-  `launchable=false` (как и старое при ином тексте); начальная запись
-  создания → `launchable=true` (как сейчас). Ручная смена
-  `PUT /state` с `id="initial"` → `launchable=true` (крайний случай,
+  `acknoledged=false` (как и старое при ином тексте); начальная запись
+  создания → `acknoledged=true` (как сейчас). Ручная смена
+  `PUT /state` с `id="initial"` → `acknoledged=true` (крайний случай,
   допустим: dev-функция).
 
 ### 5. Кликабельность (supersedes ADR-004)
@@ -184,11 +199,16 @@ append состояния; путь дедупликации — без изме
 - `types/task.ts`: `interface ProcessStep { id: string | null; name:
   string }`; `TaskState.state: ProcessStep` (было `string`);
   `StateChangeRequest.state: ProcessStep`; константа
-  `SYSTEM_STATE_IDS`.
+  `SYSTEM_STATE_IDS`; `Task.launchable` → **`Task.acknoledged`**
+  (чистое переименование, DEC-006); использования флага в `App.tsx`
+  нет (проверено по коду) — рендер «Запуска» — `LaunchControl`
+  (проп `acknoledged`) и передача из `TaskListView`
+  (`acknoledged={entry.task.acknoledged}`).
 - Отображение: ячейка рендерит **`currentState.state.name`** (как
   сейчас — строка состояния); аффорданс/клик — по п.5.
 - `Task` (DTO) — **без новых полей** (план `hasActiveStep` из рев. 1
-  снят); `TaskEntry` — без изменений.
+  снят); поле `launchable` → `acknoledged` (чистое переименование,
+  DEC-006); `TaskEntry` — без изменений.
 - Нерегрессия process-ui: единственные потребители `state` —
   `TaskListView`/`LaunchControl` (ячейка) и `types/task.ts`
   (проверено grep'ом: `changeState` определён, но не вызывается;
@@ -199,13 +219,16 @@ append состояния; путь дедупликации — без изме
 - Каскад (обязательные обновления, зоны ролей):
   - **developer** (unit, T-02/T-04): `TaskStateDtoTest`,
     `TaskEventServiceTest` (новая state-машина + COMPLETED-остаточный),
-    `TaskServiceTest` (launchable по id, createTask {initial}),
+    `TaskServiceTest` (acknoledged по id, createTask {initial},
+     переименование полей/методов по DEC-006),
     `GlobalExceptionHandlerTest`, `TaskControllerTest` (PUT /state).
   - **tester** (IT, T-07/T-08): **обновление существующих IT** —
     `TaskApiIT`, `TaskListIT`, `PersistenceIT`, `TaskProcessLinkIT`,
     `TaskEventConsumerIT`: JSON-ассерты `state.asText()` →
     `state.name.asText()` + новые кейсы (COMPLETED → остаточный шаг,
-    PUT /state новая форма, launchable). Это **ожидаемое следствие
+    PUT /state новая форма, acknoledged + ассерты по полю флага
+    `launchable` → `acknoledged` в `TaskApiIT`/`TaskListIT`/
+    `TaskProcessLinkIT`/`TaskEventConsumerIT` — DEC-006). Это **ожидаемое следствие
     DEC-005, не регрессия** (аналогично R3 TASK-012).
   - **frontend** (T-06): типы + рендер + кликабельность (п.5, п.7).
 - Контракты `task-events` и движка — без изменений (NFR-04).

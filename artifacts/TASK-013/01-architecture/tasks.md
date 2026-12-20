@@ -1,13 +1,17 @@
-# Tasks: TASK-013 (round-01, **рев. 2** по DEC-005)
+# Tasks: TASK-013 (round-01, **рев. 3** по DEC-005/DEC-006)
 
-Декомпозиция для реализации. Основание — `design.md` (рев. 2) и
+Декомпозиция для реализации. Основание — `design.md` (рев. 3) и
 ADR-001..006 (ADR-002/003/005 — рев. 2; ADR-004 — superseded; ADR-006 —
-новый). Изменения рев. 2: сущность/сервисы трекера → `ProcessStep` /
-`ProcessStepService`; **состояние задачи — `ProcessStep{id, name}`**
-(новая state-машина, `task_state + state_id`, `launchable` по id,
-`PUT /state` новое тело); кликабельность — из состояния (поле
-`hasActiveStep` **снято**); **обязательное обновление 5 существующих IT**
-process-model (T-07).
+новый, рев. 2 по DEC-006). Изменения рев. 2: сущность/сервисы трекера →
+`ProcessStep` / `ProcessStepService`; **состояние задачи —
+`ProcessStep{id, name}`** (новая state-машина, `task_state + state_id`,
+флаг `acknoledged` по id, `PUT /state` новое тело); кликабельность — из
+состояния (поле `hasActiveStep` **снято**); **обязательное обновление
+5 существующих IT** process-model (T-07). Изменения рев. 3 (DEC-006):
+**флаг задачи `launchable` → `acknoledged` — чистое переименование**
+(логика без изменений: `state.id == "initial" && pi == null`;
+UI-кнопка «Запуск» без изменений) — затронуты T-04 (DTO/сервис/
+unit-тесты), T-06 (frontend-тип/проп), T-07 (ассерты IT по полю флага).
 
 Роли: **dev** — разработчик (process-model; process-engine — **не
 требуется**, design §2), **fe** — frontend-разработчик (process-ui/
@@ -108,20 +112,24 @@ T-07 ──► T-08                    (IT → финальная регресс
 unit-тесты (`ProcessEngineClientTest`, JDK `HttpServer`).
 **DoD**: unit-тесты зелёные; контекст стартует без доступного движка.
 
-### T-04. `CompleteStepService` + endpoint + DTO `ProcessStep`/`TaskState` + `launchable` + exceptions (ADR-003/006)
+### T-04. `CompleteStepService` + endpoint + DTO `ProcessStep`/`TaskState` + `acknoledged` + exceptions (ADR-003/006)
 
 - Новый `dto/ProcessStep` (record): `String id` (nullable; на входе
   `PUT /state` — опц., `@Size(max=255)`), `String name`
   (`@NotBlank @Size(max=100)` на входе).
 - `dto/TaskState`: `state: ProcessStep` (было `String`);
   `TaskState.toDto`/`fromDto` — финальный маппинг (синхронизация с T-02).
-- `dto/Task` — **без изменений** (`hasActiveStep` не вводится —
-  ADR-004 superseded).
-- `service/TaskService`: `isLaunchable` — **`stateId == "initial" &&
-  pi == null`** (ADR-006 §4); `createTask` → запись состояния
-  `{initial, <process-model.task.initial-state>}`; `changeState` —
-  новое тело `{id?, name}` (append, `seq=max+1`, тримминг name до 100,
-  трекер не трогает); `Task.toDto(launchable)` — без изменений.
+- `dto/Task` — **переименование** поля `launchable` → **`acknoledged`**
+  (DEC-006: чистое переименование, логика без изменений; JSON-поле
+  `acknoledged`, boxed `Boolean` по конвенции DEC-009);
+  `hasActiveStep` не вводится (ADR-004 superseded).
+- `service/TaskService`: `isAcknoledged` (переименовано из
+  `isLaunchable`, DEC-006) — **`stateId == "initial" &&
+  pi == null`** (ADR-006 §4, логика без изменений); `createTask` →
+  запись состояния `{initial, <process-model.task.initial-state>}`;
+  `changeState` — новое тело `{id?, name}` (append, `seq=max+1`,
+  тримминг name до 100, трекер не трогает); `Task.toDto(acknoledged)`
+  (параметр переименован, DEC-006).
 - Новый `service/CompleteStepService` (T-04): задача (404) → guard
   `pi` (409 `TaskNotInProcessException`) → первый активный
   `ProcessStep` (`startedAt ASC`, ADR-005) (пусто → 409
@@ -141,11 +149,13 @@ unit-тесты (`ProcessEngineClientTest`, JDK `HttpServer`).
 - **Unit-тесты**: `CompleteStepServiceTest` (200/404/409×3/502/503,
   выбор цели по `startedAt ASC`, self-healing-вызовы);
   `GlobalExceptionHandlerTest` (+4); `TaskControllerTest` (complete-step
-  + `PUT /state` новое тело); `TaskServiceTest` (launchable по
+  + `PUT /state` новое тело); `TaskServiceTest` (acknoledged по
   `stateId`: `{initial,…}`+pi=null → true; `{undefined,…}`/
   `{stepA,…}` → false; `createTask` → `{initial, config}`; `changeState`
-  новое тело); `TaskStateDtoTest`/`TaskDtoTest` (маппинг `ProcessStep`,
-  `Task` без изменений).
+  новое тело); `TaskStateDtoTest`/`TaskDtoTest` (маппинг `ProcessStep`; `Task` —
+   переименование `acknoledged` по DEC-006, включая кейс DEC-009
+   boxed-`Boolean` (null при создании));
+  ``TaskEntry` без изменений).
 - **DoD**: unit-тесты зелёные; контракт §5 design (таблица кодов,
   форма `TaskState`) выполнен; git diff `process-engine/**` — пустой.
 
@@ -171,7 +181,8 @@ unit-тесты (`ProcessEngineClientTest`, JDK `HttpServer`).
   `StateChangeRequest.state: ProcessStep`;
   `+ const SYSTEM_STATE_IDS: readonly string[] = ['initial',
   'undefined', 'completed', 'unknown']` (со ссылкой на design §5/ADR-006
-  §5); `Task` — без изменений.
+  §5); `Task.launchable` → **`Task.acknoledged`** (чистое переименование,
+   DEC-006).
 - `api/tasksApi.ts`: `+ completeStep(id): Promise<Task>` — `POST
   ${TASKS_URL}/{id}/complete-step`, **без тела**, `parseResponse<Task>`;
   `changeState` — тип `StateChangeRequest` с `state: ProcessStep`
@@ -186,7 +197,7 @@ unit-тесты (`ProcessEngineClientTest`, JDK `HttpServer`).
     title="Закончить текущий шаг процесса" aria-label=…>`;
   - `completing` → кнопка `disabled` (приглушение);
   - иначе → `<span className="state-text">` (как сейчас).
-  Иконка «Запуск» — без изменений.
+  Иконка «Запуск» (поведение — без изменений; проп `launchable` → `acknoledged` — чистое переименование, DEC-006, аналогично передача в `TaskListView.tsx`: `acknoledged={entry.task.acknoledged}`; `App.tsx` — использования флага нет — проверено по коду) — без изменений.
 - `App.tsx`: `completingTaskId: string | null`; `onCompleteStep(taskId)`:
   запомнить `prevStateId`/`prevStateName` строки → `setError(null)` →
   busy → `completeStep(taskId)` → при успехе — ожидание смены
@@ -248,15 +259,17 @@ unit-тесты (`ProcessEngineClientTest`, JDK `HttpServer`).
 **Обновление существующих IT (ожидаемое следствие DEC-005, НЕ регрессия
 AC-06; R13)** — JSON `state` теперь объект; ассерты
 `get("state").asText()` → `get("state").get("name").asText()`, где
-нужен id — `get("state").get("id")`:
+нужен id — `get("state").get("id")`; (рев. 3, DEC-006) JSON-поле
+флага задачи `launchable` → `acknoledged` (ассерты ①②④⑤;
+PersistenceIT флага не использует — проверено):
 
 | # | IT | Что менять |
 |---|---|---|
-| ① | `TaskApiIT` | все `state.asText()` → `state.name`; `PUT /state` — новое тело `{"state":{"name":"В РАБОТЕ"}}` (и кейс с `id`); 400-кейс валидации — под новое DTO |
-| ② | `TaskListIT` | `currentState.state` → `state.name` (ассерты полей записи: `state` — объект с `id`/`name`) |
-| ③ | `PersistenceIT` | то же: `state.name` |
-| ④ | `TaskProcessLinkIT` | то же (ассерты «СОЗДАНА» → `state.name`) |
-| ⑤ | `TaskEventConsumerIT` | хелперы `awaitState`/`assertState`/`assertHistoryState` → `state.name`; все ожидаемые тексты — без изменений (маппинг display-совместим, ADR-006 §3); **+ новые кейсы**: `COMPLETED` при остаточной ветке → `state.id` остаточного шага (новое поведение DEC-005); `STARTED` → `state.id == taskDefinitionKey` |
+| ① | `TaskApiIT` | все `state.asText()` → `state.name`; `PUT /state` — новое тело `{"state":{"name":"В РАБОТЕ"}}` (и кейс с `id`); 400-кейс валидации — под новое DTO; флаг `launchable` → `acknoledged` (ассерты, DisplayName, кейс «не участвует на входе») |
+| ② | `TaskListIT` | `currentState.state` → `state.name` (ассерты полей записи: `state` — объект с `id`/`name`); `get("launchable")`/`hasNonNull("launchable")` → `acknoledged` |
+| ③ | `PersistenceIT` | то же: `state.name` (флаг не используется — проверено, изменений по нему нет) |
+| ④ | `TaskProcessLinkIT` | то же (ассерты «СОЗДАНА» → `state.name`); флаг `launchable` → `acknoledged` (ассерты + имена методов/DisplayName) |
+| ⑤ | `TaskEventConsumerIT` | хелперы `awaitState`/`assertState`/`assertHistoryState` → `state.name`; все ожидаемые тексты — без изменений (маппинг display-совместим, ADR-006 §3); **+ новые кейсы**: `COMPLETED` при остаточной ветке → `state.id` остаточного шага (новое поведение DEC-005); `STARTED` → `state.id == taskDefinitionKey`; флаг `launchable` → `acknoledged` |
 
 Бodies тестов, не зависящие от формы `state`, — без изменений.
 
@@ -288,7 +301,9 @@ verify`); покрытие AC-01..AC-05 зафиксировано в репор
 - `docker-compose.yml` — 1 строка (T-05);
 - сущность/таблица трекера — `ProcessStep` / `process_step` (DEC-005
   п.1); состояние задачи — `ProcessStep{id, name}` во всех DTO
-  (DEC-005 п.2); кликабельность — из состояния (DEC-005 п.3);
+  (DEC-005 п.2); кликабельность — из состояния (DEC-005 п.3); флаг `acknoledged` (переименован из `launchable`,
+  DEC-006 — чистое переименование, логика и кнопка «Запуск» без
+  изменений);
 - клик UI → движок получает конкретный `step.id`/`step.name` для `pi`
   (AC-02); после успешного клика — не кликабельно (DEC-003);
 - артефакты раундов development/frontend/testing заполнены.

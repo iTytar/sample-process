@@ -3,32 +3,29 @@
   "step": "01-architecture",
   "round": 1,
   "role": "architect",
-  "revision": 2,
-  "revision_basis": "DEC-005 (правки пользователя при ARCHITECTURE_APPROVAL, итерация 1/3; Q-ARCH-01 закрыт DEC-004)",
+  "revision": 3,
+  "revision_basis": "DEC-006 (правка пользователя при ARCHITECTURE_APPROVAL, итерация 2/3: чистое переименование флага launchable → acknoledged); ранее DEC-005 (рев. 2)",
   "status": "DONE",
   "verdict": "READY_FOR_APPROVAL",
   "inputs": [
-    "artifacts/TASK-013/00-intake/decisions.md (DEC-001..005)",
-    "artifacts/TASK-013/01-architecture/approval.md (CHANGES_REQUESTED, итерация 1/3)",
-    "artifacts/TASK-013/01-architecture/design.md (рев. 1) + adr/ADR-001..005 + tasks.md (рев. 1)",
-    "process-model/src/main/java/net/tyt/process/model/{domain/TaskState.java, dto/TaskState.java, service/TaskEventService.java, service/TaskService.java, controller/TaskController.java}",
-    "process-model/src/test/java/net/tyt/process/model/{TaskApiIT, TaskListIT, PersistenceIT, TaskProcessLinkIT, TaskEventConsumerIT}.java (ассерты state.asText() — обновление под рев. 2)",
-    "process-engine/src/main/java/net/tyt/process/engine/dto/ProcessStep.java (имя/форма для унисона, DEC-005 п.1)",
-    "process-ui/frontend/src/{types/task.ts, components/TaskListView.tsx, components/LaunchControl.tsx, api/tasksApi.ts, App.tsx} (потребители state; changeState не вызывается — проверено)"
+    "artifacts/TASK-013/00-intake/decisions.md (DEC-001..006)",
+    "artifacts/TASK-013/01-architecture/approval.md (CHANGES_REQUESTED, итерация 2/3)",
+    "artifacts/TASK-013/01-architecture/design.md (рев. 2) + adr/ADR-001..006 (ADR-006 рев. 1) + tasks.md (рев. 2)",
+    "process-model/src/main/java/net/tyt/process/model/{dto/Task.java (поле Boolean launchable), domain/Task.java (toDto(boolean launchable)), service/TaskService.java (isLaunchable)}",
+    "process-model/src/test/java/net/tyt/process/model/{TaskApiIT, TaskListIT, TaskProcessLinkIT, TaskEventConsumerIT}.java (ассерты launchable — обновить; PersistenceIT флага не использует — проверено)",
+    "process-ui/frontend/src/{types/task.ts (Task.launchable), components/LaunchControl.tsx (проп launchable), components/TaskListView.tsx (передача пропа)} (App.tsx — без использования флага — проверено)"
   ],
   "outputs": [
-    "01-architecture/design.md (рев. 2: §1..§17, история ревизий, READY_FOR_APPROVAL — итерация 2/3)",
-    "01-architecture/adr/ADR-002-…active-step.md (рев. 2: сущность ProcessStep / таблица process_step, взаимодействие с состоянием)",
-    "01-architecture/adr/ADR-003-….md (рев. 2: контракт без изменений, имена/сообщения, hasActiveStep снято)",
-    "01-architecture/adr/ADR-004-….md (рев. 2: SUPERSEDED by ADR-006)",
-    "01-architecture/adr/ADR-005-….md (рев. 2: имена, проверка совместимости со «состояние = ProcessStep»)",
-    "01-architecture/adr/ADR-006-состояние-задачи-processstep-….md (НОВЫЙ: единый тип ProcessStep, системные id, state-машина, launchable, кликабельность из состояния, PUT /state, UI-контракт)",
-    "01-architecture/tasks.md (рев. 2: T-01..T-08; обновление 5 существующих IT ①..⑤)",
-    "01-architecture/questions-to-manager.md (Q-ARCH-01 закрыт DEC-004; новых нет)"
+    "01-architecture/design.md (рев. 3: история ревизий +3, статус READY_FOR_APPROVAL — итерация 3/3 (последняя); §1/§2/§4.1/§4.2/§5.2/§6/§10/§14/§15 R12/§16 — переименование, логика и контракты без изменений)",
+    "01-architecture/adr/ADR-006-…-sid.md (рев. 2 ADR: заголовок, §4 acknoledged (чистое переименование), §7 UI-контракт — Task.acknoledged, последствия — ассерты IT)",
+    "01-architecture/adr/ADR-004-….md (пометка рев. 3 в шапке: упоминания launchable в сохранившемся тексте рев. 1 читать как acknoledged; тело superseded-истории не меняется)",
+    "01-architecture/tasks.md (рев. 3: шапка; T-04 — dto/Task переименование, isAcknoledged, toDto(acknoledged), TaskDtoTest; T-06 — Task.acknoledged, проп LaunchControl, TaskListView; T-07 — ①②④⑤ ассерты флага, ③ без флага; сводные критерии)",
+    "01-architecture/questions-to-manager.md (рев. 3 вопросов не породила; Q-ARCH-01 закрыт DEC-004)"
   ],
   "coverage": {
+    "DEC-006 (launchable → acknoledged, чистое переименование)": "design.md §1/§2/§4.1/§4.2/§5.2/§10 + история рев. 3; ADR-006 (заголовок, §4, §7); tasks.md T-04/T-06/T-07; логика без изменений: state.id == \"initial\" && pi == null (ADR-006 §4)",
     "DEC-005 п.1 (сущность ProcessStep, таблица по конвенциям)": "ADR-002 рев. 2; design.md §2/§4.1/§6; tasks T-01, T-02",
-    "DEC-005 п.2 (состояние задачи = ProcessStep{id,name})": "ADR-006; design.md §5.2/§5.3/§6 (таблица state-машины, task_state + state_id, без SQL-миграций); tasks T-02, T-04, T-06, T-07",
+    "DEC-005 п.2 (состояние задачи = ProcessStep{id,name})": "ADR-006; design.md §5.2/§5.3/§6; tasks T-02, T-04, T-06, T-07",
     "DEC-005 п.3 (кликабельность из состояния; hasActiveStep снято)": "ADR-006 §5 (ADR-004 superseded); design.md §10; tasks T-04, T-06, T-07",
     "DEC-004 (docker-compose — devops)": "design.md §4.3/§11.2/§15 R5; tasks T-05",
     "FR-01": "design.md §5.2/§10, ADR-006 §5; tasks T-02, T-04, T-06, T-07",
@@ -42,24 +39,31 @@
     "AC-03": "design.md §14; tasks T-06, T-07 (COMPLETED → остаточный шаг; PROCESS_COMPLETED → completed)",
     "AC-04": "design.md §14; tasks T-07 (409/502/503/400/404) + T-06 (error-блок)",
     "AC-05": "design.md §14; tasks T-08",
-    "AC-06": "design.md §14/§15 R13; tasks T-07 ①..⑤ (обновление существующих IT — следствие DEC-005), T-08 (git diff engine/gateway пустой)"
+    "AC-06": "design.md §14/§15 R13; tasks T-07 ①..⑤ (обновление существующих IT — следствие DEC-005 + переименование флага DEC-006), T-08 (git diff engine/gateway пустой; Task DTO — только переименование флага)"
   },
+  "rename_map_DEC-006": {
+    "process-model (main)": "dto/Task: поле Boolean launchable → acknoledged (JSON-поле acknoledged); domain/Task.toDto(boolean launchable) → toDto(boolean acknoledged); service/TaskService.isLaunchable → isAcknoledged (логика без изменений: stateId == \"initial\" && pi == null)",
+    "process-model (unit)": "TaskDtoTest, TaskServiceTest — ассерты launchable() → acknoledged() (включая кейс DEC-009 boxed-Boolean)",
+    "process-model (IT, зона тестировщика)": "TaskApiIT, TaskListIT, TaskProcessLinkIT, TaskEventConsumerIT — JSON-ассерты get(\"launchable\") → get(\"acknoledged\"), имена методов/DisplayName; PersistenceIT — без флага (проверено)",
+    "process-ui/frontend": "types/task.ts: Task.launchable → Task.acknoledged; LaunchControl.tsx: проп launchable → acknoledged (кнопка «Запуск» и поведение без изменений); TaskListView.tsx: acknoledged={entry.task.acknoledged}; App.tsx — без использования флага (проверено)"
+  },
+  "logic_unchanged_confirmation": "Логика вычисления без изменений (state.id == \"initial\" && processInstanceId == null); UI-кнопка «Запуск» и её поведение без изменений — по DEC-006 (чистое переименование). Канал REST (ADR-001), ADR-005 (первый по startedAt ASC), состояние = ProcessStep (ADR-006 §1-3, §5-7), API complete-step (ADR-003) — без изменений относительно рев. 2. process-engine и process-gateway — 0 изменений.",
   "affected_existing_its": [
-    "TaskApiIT (①: state.name; PUT /state новое тело; 400-валидация)",
-    "TaskListIT (②: state.name)",
-    "PersistenceIT (③: state.name)",
-    "TaskProcessLinkIT (④: state.name)",
-    "TaskEventConsumerIT (⑤: хелперы → state.name; новые кейсы остаточного шага и state.id)"
+    "TaskApiIT (①: state.name; PUT /state новое тело; 400-валидация; флаг → acknoledged)",
+    "TaskListIT (②: state.name; флаг → acknoledged)",
+    "PersistenceIT (③: state.name; флаг не используется)",
+    "TaskProcessLinkIT (④: state.name; флаг → acknoledged, имена методов/DisplayName)",
+    "TaskEventConsumerIT (⑤: хелперы → state.name; новые кейсы остаточного шага и state.id; флаг → acknoledged)"
   ],
   "superseded_adrs": {
-    "ADR-004": "superseded by ADR-006 (поле hasActiveStep не вводится; кликабельность — из состояния)"
+    "ADR-004": "superseded by ADR-006 (поле hasActiveStep не вводится; кликабельность — из состояния); пометка рев. 3: упоминания launchable читать как acknoledged"
   },
   "open_questions": 0,
   "resolved_questions": {
     "Q-ARCH-01": "DEC-004 (devops-шаг T-05)"
   },
-  "next_step": "architecture_approval (итерация 2/3)",
-  "notes": "Рев. 2 по DEC-005: (1) трекер — сущность ProcessStep / таблица process_step (ADR-002 рев. 2); (2) состояние задачи — единый тип ProcessStep{id, name} (ADR-006): не-шаговые состояния — системные id initial/undefined/completed/unknown с текущими именами (display UI без изменений); новая state-машина (COMPLETED → остаточный активный шаг, иначе «НЕ ОПРЕДЕЛЕНО» — суперседирует DEC-020 для in-process, одиночная цепочка — без изменений); task_state + колонка state_id (Hibernate ddl-auto=update, миграций нет); launchable = stateId==\"initial\" && pi==null; PUT /state — тело {state:{id?,name}}; (3) кликабельность = pi!=null && state.id!=null && state.id не системный (ADR-004 superseded, hasActiveStep снято, Task DTO без новых полей). Без изменений: ADR-001 (REST модель→движок), ADR-005 правило выбора (первый по startedAt ASC), process-engine/gateway — 0 изменений. Ключевые риски: R11 (отображаемый шаг ≠ цель клика при параллельных ветках — сходятся после каждого события), R12 (legacy state_id=null; коллизия activity id с системным), R13 (обновление 5 IT — ожидаемое следствие DEC-005, не регрессия). Косметика: имя файла ADR-006 содержит опечатку «sid» вместо «id» (переименование недоступно без shell; git mv при коммите по усмотрению менеджера).",
-  "started_at": "2026-12-20T09:30:00Z",
-  "finished_at": "2026-12-20T11:00:00Z"
+  "next_step": "architecture_approval (итерация 3/3 — последняя)",
+  "notes": "Рев. 3 по DEC-006: чистое переименование флага задачи launchable → acknoledged. Логика (state.id == \"initial\" && pi == null), UI-кнопка «Запуск» и её поведение — без изменений. Каскад: process-model DTO/сервис/unit/IT (4 IT-класса), frontend types/task.ts + LaunchControl + TaskListView (App.tsx — без флага). Без изменений: состояние = ProcessStep, ADR-001 (REST модель→движок), ADR-003 (API complete-step), ADR-005 (первый по startedAt ASC), process-engine/gateway — 0 изменений. Косметика: имя файла ADR-006 содержит опечатку «sid» (git mv при коммите по усмотрению менеджера).",
+  "started_at": "2026-12-20T11:10:00Z",
+  "finished_at": "2026-12-20T12:00:00Z"
 }
