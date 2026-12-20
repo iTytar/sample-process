@@ -1,0 +1,64 @@
+{
+  "task_id": "TASK-011",
+  "step": "01-architecture",
+  "round": 2,
+  "role": "architect",
+  "step_name": "ARCHITECTURE_REVIEW",
+  "rework_reason": "TESTING_REWORK — DEC-008 (Q-TEST-02: дефолтный camunda:historyTimeToLive у новых процессов)",
+  "status": "DONE",
+  "verdict": "APPROVED",
+  "reviewed_round": "02-frontend/round-02 (FRONTEND_DEVELOPMENT, verdict READY_FOR_REVIEW)",
+  "inputs": [
+    "skill:project-rules",
+    "references/stacks/frontend-react.md",
+    "artifacts/TASK-011/00-intake/decisions.md (DEC-007, DEC-008)",
+    "artifacts/TASK-011/03-testing/round-01/questions-to-manager.md (Q-TEST-02)",
+    "artifacts/TASK-011/02-frontend/round-02/{plan,changes,self-check,questions-to-manager}.md, step.json",
+    "artifacts/TASK-011/01-architecture/{design.md, review.md (round-01), tasks.md, adr/ADR-001..004}",
+    "process-ui/frontend/src/utils/bpmnDiagram.ts (ensureHistoryTtl, DEFAULT_HISTORY_TIME_TO_LIVE)",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx (handleDeploy)",
+    "process-ui/frontend/tests/bpmnDiagram.unit.mjs (4 новых сценария)",
+    "process-ui/frontend/package.json (контроль: без изменений)",
+    "backend (только чтение): process-engine/src/main/resources/bpmn/sample-process.bpmn, src/test/resources/it/*.bpmn, src/test/java/**/it/ProcessTaskAttributesIT.java, ProcessBpmnAndDeleteApiIT.java",
+    "node_modules/camunda-bpmn-moddle/resources/camunda.json (дескриптор camunda:Process)",
+    "node_modules/bpmn-moddle/dist/bpmn-moddle.umd.cjs (сериализатор: default-атрибуты не пишутся)",
+    ".git/logs/HEAD (коммиты шага 2e2cf4c6, ce2c21be)"
+  ],
+  "outputs": [
+    "01-architecture/round-02/review.md",
+    "01-architecture/round-02/questions-to-manager.md",
+    "01-architecture/round-02/step.json"
+  ],
+  "rework_item_closed": "DEC-008 (Q-TEST-02: create-поток без camunda:historyTimeToLive → деплой 400 enforceTTL/ENGINE-12018) — реализован и подтверждён: 5/5 контрольных пунктов",
+  "checks": {
+    "dec008_default_only_if_missing": "PASS — ensureHistoryTtl (bpmnDiagram.ts:224-248): ставит TTL только при undefined/''; при отсутствии изменений возвращает исходный XML без ре-сериализации; unit idempotency (tests:252-258)",
+    "dec008_edit_flow_byte_for_byte": "PASS — unit edit (tests:220-233) assert.equal(out, withTtl), TTL=\"45\" сохранён; смешанный документ (tests:235-250): 45 не затёрт, дефолт только у второго процесса",
+    "dec008_value_30_server_convention": "PASS — DEFAULT_HISTORY_TIME_TO_LIVE='30' (bpmnDiagram.ts:206); grep-подтверждено: все 5 it/*.bpmn, sample-process.bpmn:7, ProcessTaskAttributesIT.java:506, ProcessBpmnAndDeleteApiIT.java:410 — \"30\"; ISO P30D в проекте не используется",
+    "dec008_single_pipeline_point": "PASS — ProcessEditorModal.tsx:173 (ensureExecutable) → :179 (ensureHistoryTtl) → :187 (findUnimplementedServiceTasks) → :195-198 (File/uploadProcess); единая точка handleDeploy покрывает create/edit/импорт .bpmn",
+    "unit_tests_create_edit_idempotency": "PASS — 4 новых сценария (tests:203-258): create (дефолт 30, camunda:* целы), edit (byte-в-byte), смешанный документ, idempotency; 16/16 EXIT 0 (self-check)",
+    "round_trip_camunda_not_broken": "PASS — дескриптор camunda:Process (camunda.json:301-334): historyTimeToLive — String-аттрибут, $type остаётся bpmn:Process; сериализатор moddle не дописывает default-атрибуты (bpmn-moddle.umd.cjs:3437-3447); ensureDiagram/ensureExecutable/findUnimplementedServiceTasks не изменялись; unit round-trip (tests:146-216)",
+    "zones_nfr03_nfr05": "PASS (с оговоркой метода: shell в сессии недоступен) — ровно 3 файла зоны frontend (self-check +133/−2); package.json без изменений (NFR-02); ensureHistoryTtl в backend не упоминается (grep 0); BPMN-ресурсы/IT не изменены; коммиты шага 2e2cf4c6/ce2c21be (.git/logs/HEAD); независимый git diff — на усмотрение менеджера (D-1)",
+    "no_regression_deployed_processes": "PASS — задеплоенные процессы всегда несут TTL (enforceTTL) → edit-поток в ветке byte-в-byte возврата; импорт через ensureDiagram без изменений; moddle-расширение сохраняет TTL в saveXML (DEC-012)",
+    "dec007_def001": "вне review — зона тестировщика, фикс и ./mvnw -B verify в TESTING round-02"
+  },
+  "limitations": [
+    "git-команды в сессии недоступны (shell запрещён, как в review round-01): независимый git diff --stat не выполнялся; проверка зон — по .git/logs/HEAD, прямому чтению файлов, files_touched/untouched, self-check, grep-отсутствию кросс-зонных ссылок",
+    "unit-тесты не пере-запускались (нет shell): доказательство выполнения — self-check.md (EXIT 0, 16/16); логика сценариев проверена чтением тест-файла (бандлит реальный src/utils/bpmnDiagram.ts через esbuild)"
+  ],
+  "deviation_from_design": "1 легитимная: ADR-004/design §9.3 фиксировали конвейер без ensureHistoryTtl; добавление шага — непосредственное исполнение DEC-008 (решение пользователя, позднее дизайн-рев. 1, дискреция по месту/значению делегирована frontend). Намерение ADR-004 сохранено; остальные шаги конвейера, API, защиты — без изменений. Рекомендация по формализации (ADR-005/рев. 2) — D-1",
+  "observations": [
+    "D-1 — формализовать изменение конвейера ревизией дизайна (ADR-005, основание DEC-008) или зафиксировать в history.md; при приёмке — git show --stat 2e2cf4c6 ce2c21be",
+    "D-2 — 3 parse/serialize-прохода XML в create-потоке: принято, вне скоупа",
+    "D-3 — браузерное подтверждение create→deploy→201: за TESTING round-02"
+  ],
+  "open_questions": [],
+  "risks": [
+    "Браузерный сценарий «создать процесс → деплой → 201» подтверждается только в TESTING round-02 (IT/живой стенд) — headless-среда суб-агентов",
+    "DEF-001 (DEC-007) остаётся открытым до TESTING round-02 — полный ./mvnw -B verify (AC-06) подтверждается там же"
+  ],
+  "cleanup": {
+    "started_by_me": [],
+    "left_running": []
+  },
+  "next_step": "TESTING round-02 (фикс DEF-001 (DEC-007), IT-подтверждение DEC-008, ./mvnw -B verify) — на усмотрение менеджера"
+}
