@@ -1,0 +1,59 @@
+{
+  "task": "TASK-010",
+  "step": "TESTING",
+  "round": "01",
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "tasks_closed": ["T-07", "T-08"],
+  "tasks_remaining": [],
+  "build": {
+    "command": "./mvnw -B verify",
+    "result": "BUILD SUCCESS",
+    "modules": {
+      "engine": { "unit": 70, "it": 28 },
+      "model": { "unit": 81, "it": 58 },
+      "gateway": { "unit": 1, "it": 2 }
+    }
+  },
+  "integration_tests": {
+    "process-engine": {
+      "file": "src/test/java/net/tyt/process/engine/it/TaskNameInCloudEventIT.java",
+      "tests": 2,
+      "result": "PASS",
+      "coverage": "T-07: taskName в data для node-level STARTED/COMPLETED (имя узла), null для TASK_*/PROCESS_COMPLETED (AC-02)"
+    },
+    "process-model": {
+      "file": "src/test/java/net/tyt/process/model/TaskEventConsumerIT.java",
+      "tests": 12,
+      "result": "PASS",
+      "added": 4,
+      "coverage": "T-08: variant B (DEC-006): STARTED+taskName -> state=taskName (AC-03); COMPLETED -> НЕ ОПРЕДЕЛЕНО; blank/старое событие -> fallback (AC-05)"
+    }
+  },
+  "acceptance_criteria": {
+    "AC-01": "confirmed",
+    "AC-02": "confirmed",
+    "AC-03": "confirmed",
+    "AC-04": "confirmed",
+    "AC-05": "confirmed"
+  },
+  "nfr_zones": {
+    "main_changed": false,
+    "pom_changed": false,
+    "gateway_changed": false,
+    "ui_changed": false,
+    "changed_files": [
+      "process-engine/src/test/java/net/tyt/process/engine/it/TaskNameInCloudEventIT.java",
+      "process-engine/src/test/resources/it/task-user-process.bpmn",
+      "process-model/src/test/java/net/tyt/process/model/TaskEventConsumerIT.java"
+    ]
+  },
+  "defects": [],
+  "open_questions": [],
+  "notes": [
+    "Полная сборка ./mvnw -B verify — BUILD SUCCESS (unit+IT, без регресса).",
+    "Зоны NFR-05 соблюдены: только test-зоны process-engine/process-model + artifacts/TASK-010; src/main, pom.xml, process-gateway, process-ui не изменены.",
+    "Имя шага для node-level COMPLETED в state не отображается (вариант B DEC-006) — осознанный компромисс, не дефект."
+  ]
+}

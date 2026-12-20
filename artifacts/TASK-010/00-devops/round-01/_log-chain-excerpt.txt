@@ -1,0 +1,23 @@
+# Фактическая цепочка «Шаг процесса» (лог движка, файловый вывод в-контейнере /app/logs/process-engine.log)
+
+Источники лога:
+ - in-container file: docker compose exec process-engine cat /app/logs/process-engine.log
+ - host console:      docker compose logs -f process-engine (собран в /tmp/opencode/task010-engine.log)
+
+## Цепочка шагов для запуска 1801 (businessKey=5a1c1e8a-...)
+```
+2026-12-06T11:13:13.427Z  INFO 1 --- [process-engine] [nio-8082-exec-1] n.t.p.e.l.TaskEventPublishingListener    : Шаг процесса [STARTED]: key=sampleTask, name=шаг 2, processInstanceId=1801, businessKey=5a1c1e8a-29ba-45a8-a7e5-9c48befdc6a3
+2026-12-06T11:13:13.431Z DEBUG 1 --- [process-engine] [nio-8082-exec-1] n.t.p.e.kafka.KafkaTaskEventPublisher    : Отправка CloudEvent в Kafka: topic=task-events, type=net.tyt.process.task.started, subject=1801:sampleTask, key=1801
+2026-12-06T11:13:13.650Z DEBUG 1 --- [process-engine] [nio-8082-exec-1] n.t.p.e.d.SampleAutoCompleteDelegate     : Авто-завершение demo-узла: node=sampleTask, processInstanceId=1801
+2026-12-06T11:13:13.650Z  INFO 1 --- [process-engine] [nio-8082-exec-1] n.t.p.e.l.TaskEventPublishingListener    : Шаг процесса [COMPLETED]: key=sampleTask, name=шаг 2, processInstanceId=1801, businessKey=5a1c1e8a-29ba-45a8-a7e5-9c48befdc6a3, status=На согласовании
+2026-12-06T11:13:13.651Z DEBUG 1 --- [process-engine] [nio-8082-exec-1] n.t.p.e.kafka.KafkaTaskEventPublisher    : Отправка CloudEvent в Kafka: topic=task-events, type=net.tyt.process.task.completed, subject=1801:sampleTask, key=1801
+```
+
+## Цепочка шагов для запуска 1809 (без businessKey)
+```
+2026-12-06T11:13:13.679Z  INFO 1 --- [process-engine] [nio-8082-exec-3] n.t.p.e.l.TaskEventPublishingListener    : Шаг процесса [STARTED]: key=sampleTask, name=шаг 2, processInstanceId=1809, businessKey=null
+2026-12-06T11:13:13.679Z DEBUG 1 --- [process-engine] [nio-8082-exec-3] n.t.p.e.kafka.KafkaTaskEventPublisher    : Отправка CloudEvent в Kafka: topic=task-events, type=net.tyt.process.task.started, subject=1809:sampleTask, key=1809
+2026-12-06T11:13:13.679Z DEBUG 1 --- [process-engine] [nio-8082-exec-3] n.t.p.e.d.SampleAutoCompleteDelegate     : Авто-завершение demo-узла: node=sampleTask, processInstanceId=1809
+2026-12-06T11:13:13.679Z  INFO 1 --- [process-engine] [nio-8082-exec-3] n.t.p.e.l.TaskEventPublishingListener    : Шаг процесса [COMPLETED]: key=sampleTask, name=шаг 2, processInstanceId=1809, businessKey=null, status=На согласовании
+2026-12-06T11:13:13.680Z DEBUG 1 --- [process-engine] [nio-8082-exec-3] n.t.p.e.kafka.KafkaTaskEventPublisher    : Отправка CloudEvent в Kafka: topic=task-events, type=net.tyt.process.task.completed, subject=1809:sampleTask, key=1809
+```

@@ -1,0 +1,20 @@
+{
+  "id": "TASK-010",
+  "title": "Имя шага в событии движка (node-level) как значение состояния",
+  "status": "DONE",
+  "round": 3,
+  "max_rounds": 3,
+  "auto_commit": true,
+  "current_step": "acceptance",
+  "updated_at": "2026-12-12T00:00:00Z",
+  "gates": {
+    "intake": "passed",
+    "architecture": "passed",
+    "architecture_approval": "passed",
+    "development": "passed",
+    "review": "passed",
+    "testing": "passed",
+    "delivery": "passed",
+    "acceptance": "passed"
+  }
+}

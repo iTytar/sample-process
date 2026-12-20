@@ -7,6 +7,8 @@ import net.tyt.process.engine.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.camunda.bpm.engine.delegate.DelegateExecution;
 import org.camunda.bpm.engine.delegate.ExecutionListener;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,6 +31,8 @@ import org.springframework.stereotype.Component;
 @Component("processCompletionListener")
 public class ProcessCompletionListener implements ExecutionListener {
 
+    private static final Logger log = LoggerFactory.getLogger(ProcessCompletionListener.class);
+
     private final TaskEventPublisher publisher;
 
     public ProcessCompletionListener(TaskEventPublisher publisher) {
@@ -42,14 +46,19 @@ public class ProcessCompletionListener implements ExecutionListener {
         if (!ExecutionListener.EVENTNAME_END.equals(execution.getEventName())) {
             return;
         }
+        // TASK-010 (DEC-003, ADR-011): taskName = null всегда — событие уровня процесса
+        // (PROCESS_COMPLETED) имя шага не несёт (6-арг конструктор → null).
+        // DEC-015/ADR-014: processVariable "taskStatus" больше не читается и не
+        // переносится в событие.
         TaskEventPayload payload = new TaskEventPayload(
                 execution.getProcessInstanceId(),
                 null,
                 null,
                 TaskEvent.PROCESS_COMPLETED,
                 Instant.now(),
-                (String) execution.getVariable("taskId"),
-                (String) execution.getVariable("taskStatus"));
+                (String) execution.getVariable("taskId"));
+        log.info("Шаг процесса [PROCESS_COMPLETED]: processInstanceId={}, businessKey={}",
+                payload.processInstanceId(), payload.businessKey());
         publisher.publish(TaskEvent.PROCESS_COMPLETED, payload);
     }
 }

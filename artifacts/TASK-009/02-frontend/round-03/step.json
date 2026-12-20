@@ -1,0 +1,33 @@
+{
+  "task": "TASK-009",
+  "role": "frontend",
+  "step": "02-frontend",
+  "round": "round-03",
+  "reason": "DEC_012_REWORK",
+  "scope": "process-ui/frontend (T-05, T-07 — Camunda moddle-расширение для ядрового bpmn-js/lib/Modeler)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "build": {
+    "npmCi": "npm ci → success, 280 packages in 5s (no ETARGET/E401; из внутреннего Nexus ppod-npm-trusted)",
+    "build": "npm run build → SUCCESS (427 modules, vite 5.4.21)",
+    "tsc": "npx tsc --noEmit → 0 errors",
+    "mvnVerify": "./mvnw -B -pl process-ui verify → BUILD SUCCESS (npm-ci → npm run build)"
+  },
+  "closedTasks": ["T-05", "T-07"],
+  "dependenciesAdded": [
+    "camunda-bpmn-moddle@7.0.1"
+  ],
+  "moddleRegistered": {
+    "import": "import camundaModdle from 'camunda-bpmn-moddle/resources/camunda.json'",
+    "registration": "new BpmnModeler({ container, moddleExtensions: { camunda: camundaModdle } })"
+  },
+  "files": {
+    "main": [
+      "process-ui/frontend/package.json",
+      "process-ui/frontend/package-lock.json",
+      "process-ui/frontend/src/components/ProcessEditorModal.tsx"
+    ]
+  },
+  "openQuestions": [],
+  "notes": "DEC-012: добавлено лёгкое расширение camunda-bpmn-moddle@7.0.1 (descriptor-only resources/camunda.json, 4 kB, не тянет properties-panel/camunda-bpmn-js) и зарегистрировано через moddleExtensions. Путь модуля из брифа (lib/camunda-bpmn-moddle) для v7.0.1 не существует — использован корректный resources/camunda.json. importXML(initialBpmn) на 'Редактировать' теперь проходит (подтверждено smoke-парсингом sample-process.bpmn: camunda:historyTimeToLive=30, warnings=0); createDiagram/saveXML для create без изменений. npm ci/build/tsc и verify process-ui зелёные; свойства-панели и camunda-bpmn-js в lock нет (NFR-02, ADR-004)."
+}

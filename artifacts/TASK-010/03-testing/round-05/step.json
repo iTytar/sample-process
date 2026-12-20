@@ -1,0 +1,64 @@
+{
+  "task": "TASK-010",
+  "step": "TESTING",
+  "round": "05",
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "goal": "Проверка фикса двойной публикации node-событий (developer round-05, риск №6 ADR-013 / DEC-013): сквозное 'ровно одно node-событие на узел' для узла с ручным camunda:executionListener и узла без него; полная сборка; зоны NFR-05.",
+  "date": "2026-12-06",
+  "build": {
+    "command": "./mvnw -B verify",
+    "result": "BUILD SUCCESS",
+    "modules": {
+      "engine": { "unit": 95, "it": 31 },
+      "model": { "unit": 81, "it": 60 },
+      "gateway": { "unit": 1, "it": 2 }
+    },
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "integration_tests": {
+    "process-engine": {
+      "file": "src/test/java/net/tyt/process/engine/it/ManualNodeListenerNoDuplicateIT.java",
+      "tests": 1,
+      "result": "PASS",
+      "coverage": "Сквозное 'ровно один': узел manualStepA с РУЧНЫМ camunda:executionListener delegateExpression=${taskEventPublishingListener} и узел globalStepB БЕЗ ручного публикуют node STARTED/COMPLETED ровно один раз (счётчик == 1; 2 узла × 2 + PROCESS_COMPLETED == 5); data.taskName == имя узла, taskDefinitionKey == key, PROCESS_COMPLETED.taskName == null (DEC-003)."
+    }
+  },
+  "acceptance_criteria": {
+    "AC-01": "confirmed",
+    "AC-02": "confirmed",
+    "AC-03": "confirmed",
+    "AC-04": "confirmed",
+    "AC-05": "confirmed",
+    "NFR-01": "confirmed",
+    "NFR-05": "confirmed",
+    "ADR-013_risk6_round5_fix": "confirmed"
+  },
+  "nfr_zones": {
+    "main_changed": true,
+    "pom_changed": false,
+    "gateway_changed": false,
+    "model_changed": false,
+    "ui_changed": false,
+    "changed_files": [
+      "process-engine/src/main/java/net/tyt/process/engine/config/GlobalActivityNodeEventPublishingBpmnParseListener.java",
+      "process-engine/src/test/java/net/tyt/process/engine/config/GlobalActivityNodeEventPublishingBpmnParseListenerTest.java",
+      "process-engine/src/test/java/net/tyt/process/engine/it/ManualNodeListenerNoDuplicateIT.java",
+      "process-engine/src/test/resources/it/manual-node-listener-process.bpmn"
+    ],
+    "notes": "main_changed=true только вследствие фикса разработчика (helper-детекция в parse-listener, зона process-engine; согласовано review round-04 APPROVED). НОВЫЕ файлы тестировщика (round-05): *IT.java + тест-BPMN в src/test. process-gateway/pom.xml — без изменений (пустой git status). process-model — изменения от предыдущих раундов (не round-05). process-ui — внешние правки TASK-009 (не round-05). docker-compose.yml — лог-настройка devops (ранее, не round-05)."
+  },
+  "defects": [],
+  "open_questions": [],
+  "notes": [
+    "Сквозное 'ровно одно node-событие на узел' подтверждено: ManualNodeListenerNoDuplicateIT PASS — узел с ручным node-listener'ом (manualStepA) и узел без (globalStepB) публикуют STARTED/COMPLETED ровно один раз (счётчик == 1).",
+    "Фикс round-05 (риск №6 ADR-013) корректен: распознавание ручного публикующего слушателя по тождеству/delegate-выражению не даёт дубля; при постороннем слушателе автопростановка не блокируется (не-регресс).",
+    "Полная сборка ./mvnw -B verify — BUILD SUCCESS (unit+IT без Fail/Err/Skip); процесс-engine IT 30 -> 31 (+1 новый); регресса нет.",
+    "Зоны NFR-05 соблюдены: round-05 изменил только process-engine (main parse-listener + config тесты + *IT.java + тест-BPMN) и artifacts/TASK-010; process-gateway/pom.xml без изменений; process-ui правки — внешние TASK-009.",
+    "Benign Kafka shutdown-лог встроенного брокера (NoSuchFileException при остановке EmbeddedKafka) — все тесты зелёные, BUILD SUCCESS; зафиксирован в defects.md как инфраструктурная запись, не дефект.",
+    "Ограничение: для фактической ранее задеплоенной user-v5-process.bpmn без передеплоя/вычистки ручного node-listener'а дубль сохраняется — это ограничение окружения (рекомендация developer/devops), не дефект фикса; сквозной контроль 'ровно один' восстановлен через тест-BPMN с ручным node-listener'ом."
+  ]
+}

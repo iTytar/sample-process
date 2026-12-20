@@ -42,16 +42,22 @@ public class ProcessEngineConfig {
      * Spring-интеграция ядра Camunda: движок строится на переданных
      * {@link DataSource} и {@link PlatformTransactionManager}.
      *
-     * @param dataSource          стандартный бин {@code spring-boot-starter-jdbc} (H2)
-     * @param transactionManager  стандартный {@link PlatformTransactionManager} (H2/DataSource)
-     * @param applicationContext  контекст Spring-приложения — для резолва
-     *                            {@code delegateExpression} в Spring-бины (DEF-002)
+     * @param dataSource                    стандартный бин {@code spring-boot-starter-jdbc} (H2)
+     * @param transactionManager            стандартный {@link PlatformTransactionManager} (H2/DataSource)
+     * @param applicationContext            контекст Spring-приложения — для резолва
+     *                                      {@code delegateExpression} в Spring-бины (DEF-002)
+     * @param globalNodeEventBpmnParseListener глобальный parse-listener (TASK-010,
+     *                                      {@link GlobalActivityNodeEventPublishingBpmnParseListener},
+     *                                      ADR-013): автопростановка node-level
+     *                                      {@code start}/{@code end} слушателя на все
+     *                                      task-семантические activity-узлы (DEC-010)
      * @return настроенная конфигурация движка (ещё НЕ {@code buildProcessEngine})
      */
     @Bean
     public SpringProcessEngineConfiguration springProcessEngineConfiguration(
             DataSource dataSource, PlatformTransactionManager transactionManager,
-            ApplicationContext applicationContext) {
+            ApplicationContext applicationContext,
+            GlobalActivityNodeEventPublishingBpmnParseListener globalNodeEventBpmnParseListener) {
         SpringProcessEngineConfiguration cfg = new SpringProcessEngineConfiguration();
         cfg.setProcessEngineName("taskEngine");
         cfg.setDataSource(dataSource);
@@ -66,6 +72,14 @@ public class ProcessEngineConfig {
         // Подключаем SpringExpressionManager (camunda-engine-spring-6), резолвящий выражения
         // через ApplicationContext -> бин @Component("taskEventPublishingListener") находится.
         cfg.setExpressionManager(new SpringExpressionManager(applicationContext));
+        // TASK-010 (DEC-010, ADR-013 §2): глобальная публикация node-level STARTED/COMPLETED
+        // для всех task-семантических activity-узлов. Регистрируем parse-listener через
+        // setCustomPreBPMNParseListeners — pre-путь официального примера Camunda
+        // (добавление execution listener в parse* работает в pre). При standalone-ядре
+        // свойство camunda.bpm.* (Boot-стартер) не читается (Q-DEV-03), поэтому регистрируем
+        // в Java-конфиге. Бин создаётся как @Component и инжектится сюда до buildProcessEngine.
+        cfg.setCustomPreBPMNParseListeners(
+                java.util.List.of(globalNodeEventBpmnParseListener));
         // автодеплой bpmn здесь НЕ делаем — им занимается EngineDeployer (§4.3)
         return cfg;
     }

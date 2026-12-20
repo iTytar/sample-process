@@ -1,0 +1,41 @@
+{
+  "task": "TASK-009",
+  "role": "tester",
+  "step": "03-testing",
+  "round": "round-01",
+  "scope": "backend process-engine: GET /api/v1/processes/{key}/bpmn, DELETE /api/v1/processes/{key}, не-регресс (NFR-05)",
+  "status": "DONE",
+  "verdict": "PASS",
+  "commands": [
+    "./mvnw -B -pl process-engine -am verify",
+    "./mvnw -B verify"
+  ],
+  "build": {
+    "processEngineVerify": "BUILD SUCCESS (66 unit + 26 IT, в т.ч. 11 новых)",
+    "fullVerify": "BUILD SUCCESS (process-ui/gateway/model/engine)"
+  },
+  "acCoverage": {
+    "AC-03": "PASS (getBpmn... 200 + DTO последней версии)",
+    "AC-04": "PASS (delete... 204, каскад всех версий/инстансов/истории, повторный 404)",
+    "AC-05": "PASS (400/404 не маскируются в 500)",
+    "AC-06": "PASS (полный mvn verify BUILD SUCCESS; start/deploy не сломаны)",
+    "AC-07": "PASS (инспекция маршрута gateway + сборка; сквозного gateway-IT нет — см. Q-TEST-01)",
+    "AC-01/AC-02/AC-08": "not-in-scope (UI, шаг FRONTEND_DEVELOPMENT)"
+  },
+  "tests": {
+    "created": [
+      "process-engine/src/test/java/net/tyt/process/engine/it/ProcessBpmnAndDeleteApiIT.java"
+    ],
+    "newTestsRun": 11,
+    "allCounted": "66 unit + 26 IT (process-engine)"
+  },
+  "defects": {
+    "blocker": 0,
+    "major": 0,
+    "minor": 0
+  },
+  "openQuestions": ["Q-TEST-01", "Q-TEST-02"],
+  "notes": "Новые эндпоинты GET .../{key}/bpmn и DELETE .../{key} подтверждены интеграционными тестами (200/400/404, каскадное удаление всех версий + инстансов/истории, последняя версия после ре-деплоя). 'Не маскировать' соблюдено: 400/404 для клиентских ошибок, 500 — только сбой движка. Не-регресс NFR-05 (существующий POST .../start и POST /processes) подтверждён; process-gateway, корневой и process-engine pom.xml — без изменений (git diff пуст). UI-скоуп (AC-01/02/08, bpmn-io) — вне backend-раунда (FRONTEND_DEVELOPMENT). Открытых blocker/major дефектов нет.",
+  "started_at": "2026-12-06T12:00:00Z",
+  "finished_at": "2026-12-06T12:30:00Z"
+}

@@ -1,0 +1,39 @@
+{
+  "task": "TASK-010",
+  "step": "00-devops",
+  "round": 3,
+  "role": "devops",
+  "date": "2026-12-06",
+  "verdict": "READY",
+  "summary": "Диагностика дефекта DEC-009/DEC-014 («процесс остановился после шага 1» / «нет событий шагов 2/3»). По факту из логов+БД: события шага 2 И шага 3 ПРИХОДЯТ и применяются. Процесс дошёл до шага 3 (userTask Activity_1qy7frd) и стоит на wait-state: STARTED «шаг 3» опубликован движком и применён моделью (state='шаг 3', seq=8); COMPLETED/PROCESS_COMPLETED нет только потому, что userTask ожидает завершения человеком. ACT_RU_TASK: единственная активная задача «шаг 3» (assignee=null); ACT_HI_PROCINST: END_TIME_=NULL (RUNNING); ACT_HI_INCIDENT=0 (ошибок/инцидентов нет); ACT_RU_EXECUTION: ветка на Activity_1qy7frd. Глобальная публикация (ADR-013) работает — node-события для всех узлов. Диагноз: (а) wait-state на userTask; НЕ (б/в/г/д). Побочно: двойная публикация node-событий на sampleTask (шаг 2) из-за ручного camunda:executionListener во внешне задеплоенной user-v5-process.bpmn (риск №6 ADR-013, зона developer/architect). Инфраструктура исправна, изменений конфигурации не потребовалось."
+,
+  "files_changed": [],
+  "artifacts": [
+    "artifacts/TASK-010/00-devops/round-03/infra-report.md",
+    "artifacts/TASK-010/00-devops/round-03/diagnostics.md",
+    "artifacts/TASK-010/00-devops/round-03/runbook.md",
+    "artifacts/TASK-010/00-devops/round-03/changes.md",
+    "artifacts/TASK-010/00-devops/round-03/questions-to-manager.md",
+    "artifacts/TASK-010/00-devops/round-03/step.json"
+  ],
+  "checks": {
+    "stand_healthy": true,
+    "engine_event_chain_reaches_step3": true,
+    "model_applied_step3_taskName": "state='НЕ ОПРЕДЕЛЕНО'→'шаг 3', seq=8",
+    "active_task": "шаг 3 (Activity_1qy7frd), assignee=null",
+    "procinst_running_end_time_null": true,
+    "incidents": 0,
+    "global_publication_works": true,
+    "double_publication_step2": "признак ручного camunda:executionListener во внешней модели (developer/architect)"
+  },
+  "open_questions": [
+    "Q-DEVOPS-03 (эталонная модель: передеплой репо-модели vs сохранить внешнюю; устранение дублей)",
+    "Q-DEVOPS-01 (унаследован из round-01 — wait-state на userTask «Шаг 3»)",
+    "Q-DEVOPS-02 (унаследован из round-02 — уровень INFO/DEBUG для process-model)"
+  ],
+  "risks": [
+    "Двойная публикация node-событий на «шаг 2» из-за ручного слушателя во внешне задеплоенной user-v5-process.bpmn (риск №6 ADR-013) — зона developer/architect",
+    "Если эталонной останется userTask-модель — «Шаг 3» всегда будет wait-state (PROCESS_COMPLETED недостижим без ручного complete); для авто-демо нужен передеплой авто-завершаемой репо-модели"
+  ],
+  "status": "DONE"
+}

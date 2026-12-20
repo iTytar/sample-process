@@ -1,0 +1,84 @@
+{
+  "task": "TASK-010",
+  "step": "TESTING",
+  "round": "03",
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "tasks_closed": ["T-16"],
+  "tasks_remaining": [],
+  "build": {
+    "command": "./mvnw -B verify",
+    "result": "BUILD SUCCESS",
+    "modules": {
+      "engine": { "unit": 90, "it": 30 },
+      "model": { "unit": 81, "it": 58 },
+      "gateway": { "unit": 1, "it": 2 }
+    }
+  },
+  "integration_tests": {
+    "process-engine": {
+      "file": "src/test/java/net/tyt/process/engine/it/GlobalNodeEventPublishingIT.java",
+      "tests": 2,
+      "result": "PASS",
+      "coverage": "T-16 / DEC-010/DEC-011/ADR-013: глобальная публикация node-level STARTED/COMPLETED для всех task-узлов произвольного BPMN (userTask taskName, serviceTask без ручного listener); отсутствие двойной публикации на sampleTask (ровно 1 STARTED/COMPLETED)"
+    },
+    "process-engine": {
+      "file": "src/test/java/net/tyt/process/engine/it/ProcessLifecycleEventsIT.java",
+      "tests": 1,
+      "result": "PASS",
+      "coverage": "не-регресс: демо-контракт обновлён с 3 на 5 событий (setTaskStatus + sampleTask node + PROCESS_COMPLETED)"
+    },
+    "process-engine": {
+      "file": "src/test/java/net/tyt/process/engine/it/ProcessStartWithTaskIdIT.java",
+      "tests": 3,
+      "result": "PASS",
+      "coverage": "не-регресс: businessKey во всех 5 событиях; taskStatus=«На согласовании» кроме STARTED(setTaskStatus) (null)"
+    },
+    "process-engine": {
+      "file": "src/test/java/net/tyt/process/engine/it/TaskNameInCloudEventIT.java",
+      "tests": 2,
+      "result": "PASS",
+      "coverage": "не-регресс T-07: data.taskName для node-уровней (setTaskStatus + sampleTask), null для PROCESS_COMPLETED; task-уровень null"
+    },
+    "process-model": {
+      "file": "src/test/java/net/tyt/process/model/TaskEventConsumerIT.java",
+      "tests": 12,
+      "result": "PASS",
+      "coverage": "T-08 / вариант B DEC-006: STARTED+taskName -> state=taskName (AC-03); COMPLETED -> НЕ ОПРЕДЕЛЕНО; PROCESS_COMPLETED -> ЗАВЕРШЕНО; старое событие -> fallback (AC-05)"
+    }
+  },
+  "acceptance_criteria": {
+    "AC-01": "confirmed",
+    "AC-02": "confirmed",
+    "AC-03": "confirmed",
+    "AC-04": "confirmed",
+    "AC-05": "confirmed",
+    "DEC-010": "confirmed",
+    "DEC-011": "confirmed",
+    "NFR-01": "confirmed"
+  },
+  "nfr_zones": {
+    "main_changed": false,
+    "pom_changed": false,
+    "gateway_changed": false,
+    "ui_changed": false,
+    "changed_files": [
+      "process-engine/src/test/java/net/tyt/process/engine/it/GlobalNodeEventPublishingIT.java",
+      "process-engine/src/test/resources/it/global-node-events-process.bpmn",
+      "process-engine/src/test/java/net/tyt/process/engine/it/ProcessLifecycleEventsIT.java",
+      "process-engine/src/test/java/net/tyt/process/engine/it/ProcessStartWithTaskIdIT.java",
+      "process-engine/src/test/java/net/tyt/process/engine/it/TaskNameInCloudEventIT.java"
+    ]
+  },
+  "defects": [],
+  "open_questions": [],
+  "notes": [
+    "T-16 подтверждён: все task-узлы произвольного BPMN публикуют node-level STARTED/COMPLETED (userTask taskName == name, serviceTask без ручного listener — событие приходит); sampleTask публикует ровно 1 STARTED/COMPLETED (нет двойной публикации).",
+    "Сквозное применение в process-model (T-08, вариант B): STARTED -> state=taskName; COMPLETED -> НЕ ОПРЕДЕЛЕНО; PROCESS_COMPLETED -> ЗАВЕРШЕНО.",
+    "Полная сборка ./mvnw -B verify — BUILD SUCCESS (unit+IT, без регресса).",
+    "Демо-контракт изменился 3->5 событий (setTaskStatus теперь публикует node-события по DEC-010); это ожидаемое поведение по design.md §3.7/DEC-013, не дефект. Три ранее написанных IT обновлены тестировщиком под новый контракт (зона *IT.java).",
+    "Зоны NFR-05 соблюдены: изменения только в test-зоне process-engine + artifacts/TASK-010; src/main, pom.xml, process-gateway, process-ui не изменены в раунде.",
+    "Прочие изменения в рабочем дереве (process-ui, .opencode, devops) — из предыдущих раундов/других задач, не относятся к TASK-010."
+  ]
+}

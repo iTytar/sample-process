@@ -1,0 +1,62 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 5,
+  "role": "devops",
+  "purpose": "delivery final build: use user-created root .env creds (USER/PASSWORD) for Nexus, verify access and confirm full build",
+  "verdict": "BLOCKED",
+  "build_verdict": "FAIL",
+  "build_command": "./mvnw -B verify",
+  "build_result": "NOT RUN (deterministic) - npm ci (module process-ui) fails with E401 against internal registry",
+  "build_failure_reason": "npm ci in process-ui calls internal registry nexus.dev.ppod.cbr.ru/repository/ppod-npm-trusted/ and fails with E401. Access to Nexus not confirmed with new .env creds (401 on all bundles/search; npm ping E401), so full build would deterministically fail - not re-run.",
+  "credential_source": {
+    "source": "root project .env (created by user, mtime 2026-12-06 13:08)",
+    "env_file_used": true,
+    "env_file_modified": false,
+    "vars_present": ["USER", "PASSWORD"],
+    "process_ui_env_file_vars": "no process-ui/frontend/.env exists",
+    "env_vars_NEXUS_NPM_TOKEN_REGISTRY": "not present in .env"
+  },
+  "npmrc_backup": {
+    "created_in_this_round": false,
+    "existing_backup": "/home/region.cbr.ru/69tytaria/.npmrc.bak-2026-12-06",
+    "in_git": false,
+    "in_artifacts": false,
+    "~/.npmrc": "unchanged (auth tested via temp NPM_CONFIG_USERCONFIG in /tmp/opencode, removed)"
+  },
+  "nexus_access": {
+    "server_reachable": true,
+    "server_status": "HTTP 200 on /service/rest/v1/status",
+    "auth_with_env_basic": "401 on bpmn-js, bpmn-moddle, camunda-bpmn-js, diagram-js, search(trusted), search(virtual), ppod-npm-virtual/bpmn-js",
+    "auth_bearer_token": "401 on bpmn-js",
+    "anonymous_access": "401 on all bundles",
+    "bpmn_io_bundles_confirmable": false,
+    "npm_ping": "E401 Unable to authenticate, need: BASIC realm=\"Sonatype Nexus Repository Manager\""
+  },
+  "offline_build_possible": false,
+  "backend_modules": "not reached (process-gateway depends on process-ui jar; reactor fails at npm ci step)",
+  "tests_java": "unverified in this run (fails at npm ci first); previously green per 03-testing (66 unit + 26 *IT)",
+  "env_git_risk": "root .env with USER/PASSWORD is untracked and NOT matched by .gitignore (git check-ignore returns nothing) -> secrets could be committed on plain git add . (Q-DEVOPS-04)",
+  "environment_cleanup": {
+    "docker_compose_down": "no containers started in round-05; stand already removed in round-01",
+    "task_processes": "none from round-05 (only curl/npm diagnostics; temp npmrc removed)",
+    "temp_generated": "temp npmrc files in /tmp/opencode removed; ~/.npm/_logs only (outside repo)"
+  },
+  "ac_status": {
+    "AC-06": "NOT CONFIRMED",
+    "NFR-01": "NOT MET",
+    "AC-08": "NOT CONFIRMED"
+  },
+  "changed_project_configs": "none - no source/pom/.npmrc/registry changes; .env not modified; ~/.npmrc unchanged",
+  "questions": [
+    "Q-DEVOPS-03",
+    "Q-DEVOPS-04"
+  ],
+  "risks": [
+    "Full build (./mvnw -B verify -> BUILD SUCCESS) cannot be confirmed while Nexus credentials are invalid; AC-06/NFR-01/AC-08 formally open",
+    "Root cause is invalid/revoked Nexus credentials (401 everywhere, even from new root .env USER/PASSWORD) - cannot be fixed by devops without a valid token",
+    "Root .env with secrets is not git-ignored and is untracked -> leakage risk on plain git add . (Q-DEVOPS-04)",
+    "Switching to public registry forbidden without manager instruction"
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}

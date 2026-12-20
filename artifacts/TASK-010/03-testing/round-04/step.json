@@ -1,0 +1,64 @@
+{
+  "task": "TASK-010",
+  "step": "TESTING",
+  "round": "04",
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "tasks_closed": ["DEC-014.1", "DEC-014.2"],
+  "tasks_remaining": [],
+  "build": {
+    "command": "./mvnw -B verify",
+    "result": "BUILD SUCCESS",
+    "modules": {
+      "engine": { "unit": 90, "it": 30 },
+      "model": { "unit": 81, "it": 60 },
+      "gateway": { "unit": 1, "it": 2 }
+    }
+  },
+  "integration_tests": {
+    "process-model": {
+      "file": "src/test/java/net/tyt/process/model/TaskEventConsumerIT.java",
+      "tests": 14,
+      "result": "PASS",
+      "coverage": "DEC-014.1 (лог-фикс: INFO-строка «Применено событие движка» несёт taskName — проверка перехватом ListAppender, фрагмент лога taskName=Шаг 3) + DEC-014.2 (дошёл до шага 3: STARTED + taskName «Шаг 3» -> TaskState.state == «Шаг 3», а «НЕ ОПРЕДЕЛЕНО» — только после node-COMPLETED)"
+    },
+    "process-engine": {
+      "file": "src/test/java/net/tyt/process/engine/it/GlobalNodeEventPublishingIT.java",
+      "tests": 2,
+      "result": "PASS",
+      "coverage": "DEC-014.2 (не-регресс): процесс itGlobalNodeEventsProcess с userTask «Шаг 3» публикует node STARTED/COMPLETED с data.taskName == «Шаг 3» и корректным taskDefinitionKey (процесс дошёл до шага 3); отсутствие двойной публикации sampleTask"
+    }
+  },
+  "acceptance_criteria": {
+    "AC-01": "confirmed",
+    "AC-02": "confirmed",
+    "AC-03": "confirmed",
+    "AC-04": "confirmed",
+    "AC-05": "confirmed",
+    "DEC-014.1": "confirmed",
+    "DEC-014.2": "confirmed",
+    "NFR-01": "confirmed",
+    "NFR-05": "confirmed"
+  },
+  "nfr_zones": {
+    "main_changed": true,
+    "pom_changed": false,
+    "gateway_changed": false,
+    "ui_changed": false,
+    "changed_files": [
+      "process-model/src/main/java/net/tyt/process/model/kafka/TaskEventConsumer.java",
+      "process-model/src/test/java/net/tyt/process/model/TaskEventConsumerIT.java"
+    ],
+    "notes": "main_changed=true только вследствие лог-фикса разработчика (INFO-строка + taskName) в process-model; это в рамках NFR-05 (зона process-model). Изменения docker-compose.yml — лог-настройка devops (допускается NFR-05). process-gateway, process-ui, pom.xml — не изменены в round-04."
+  },
+  "defects": [],
+  "open_questions": [],
+  "notes": [
+    "DEC-014.1 подтверждён: INFO-строка «Применено событие движка» несёт taskName (фрагмент: taskName=Шаг 3 для node STARTED и COMPLETED).",
+    "DEC-014.2 подтверждён: движок публикует node STARTED с data.taskName == «Шаг 3» при входе в userTask (процесс дошёл до шага 3); модель строит TaskState.state == «Шаг 3» для node STARTED (вариант B; «НЕ ОПРЕДЕЛЕНО» — только после node COMPLETED).",
+    "Полная сборка ./mvnw -B verify — BUILD SUCCESS (unit+IT, без регресса; process-model IT 58 -> 60).",
+    "Зоны NFR-05 соблюдены: round-04 изменил только process-model (main-лог-фикс разработчика + *IT.java тестировщика) + artifacts/TASK-010; process-gateway/pom.xml без изменений; правки process-ui в рабочем дереве — внешние (TASK-009).",
+    "Прежний симптом «статус — не определено» объяснён вариантом B (DEC-006: после COMPLETED имя шага в state не подставляется), а не остановкой процесса — цепочка до шага 3 подтверждена фактически."
+  ]
+}

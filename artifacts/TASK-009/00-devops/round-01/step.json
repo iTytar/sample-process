@@ -1,0 +1,33 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 1,
+  "role": "devops",
+  "purpose": "predelivery: verify full build + cleanup environment",
+  "verdict": "BLOCKED",
+  "build_verdict": "FAIL",
+  "build_command": "./mvnw -B verify",
+  "build_result": "BUILD FAILURE",
+  "build_failure_reason": "npm ci E401 Unable to authenticate, need: BASIC realm=\"Sonatype Nexus Repository Manager\" (module process-ui, frontend-maven-plugin npm-ci) - infrastructure issue with internal npm registry ppod-npm-trusted (DEC-010)",
+  "backend_modules": "not reached (process-gateway depends on process-ui jar; reactor included process-ui which failed at npm ci)",
+  "tests_java": "unverified in this run (frontend npm ci fails first); previously green per 03-testing (66 unit + 26 *IT)",
+  "environment_cleanup": {
+    "docker_compose_down": "done - process-engine/model/gateway/kafka containers removed, network process-stack_process-net removed",
+    "task_processes": "none running (no java/npm/vite/node from task)",
+    "temp_generated": ".data/, node_modules/, dist/, target/ left in place and confirmed gitignored; no ad-hoc temp files created",
+    "unrelated_infra_untouched": "jira-mcp, ews-mcp, mcp-atlassian, qdrant containers and root java procs (8051/8054) not touched"
+  },
+  "ac_status": {
+    "AC-06": "NOT CONFIRMED",
+    "NFR-01": "NOT MET",
+    "AC-08": "NOT CONFIRMED"
+  },
+  "questions": [
+    "Q-DEVOPS-01"
+  ],
+  "risks": [
+    "Full build cannot be confirmed green due to E401 against internal Nexus npm registry (DEC-010); AC-06/NFR-01/AC-08 formally open",
+    "Backend modules are not independently buildable via -am because process-gateway depends on process-ui, so any reactor run fails at the npm ci step"
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}

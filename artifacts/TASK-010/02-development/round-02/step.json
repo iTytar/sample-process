@@ -1,0 +1,76 @@
+{
+  "task": "TASK-010",
+  "step": "DEVELOPMENT",
+  "round": "02",
+  "role": "developer",
+  "reason": "DELIVERY_REWORK",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "tasks_closed": ["T-09", "T-10", "T-11", "T-12"],
+  "tasks_remaining": ["T-07", "T-08"],
+  "changed_files": {
+    "process-engine/src/main": [
+      "listener/TaskEventPublishingListener.java",
+      "listener/TaskEventPublishingTaskListener.java",
+      "listener/ProcessCompletionListener.java",
+      "kafka/KafkaTaskEventPublisher.java",
+      "service/ProcessService.java",
+      "delegate/SetTaskStatusDelegate.java",
+      "delegate/SampleAutoCompleteDelegate.java"
+    ],
+    "process-engine/src/main/resources": [
+      "application.yml"
+    ],
+    "process-engine/src/test": [
+      "service/ProcessServiceTest.java"
+    ]
+  },
+  "build": {
+    "engine": {
+      "command": "./mvnw -B -pl process-engine -am test",
+      "result": "BUILD SUCCESS",
+      "tests": "73 tests, 0 failures, 0 errors"
+    },
+    "model": {
+      "command": "./mvnw -B -pl process-model -am test",
+      "result": "BUILD SUCCESS",
+      "tests": "81 tests, 0 failures, 0 errors"
+    }
+  },
+  "log_level": {
+    "package": "net.tyt.process.engine",
+    "default": "DEBUG",
+    "override_env": "LOGGING_LEVEL_NET_TYT_PROCESS_ENGINE",
+    "info_logs": [
+      "Деплой процесса: deploymentId=..., key=..., version=..., name=..., resource=...",
+      "Запуск процесса: processKey=..., processInstanceId=..., businessKey=...",
+      "Шаг процесса [STARTED]: key=..., name=..., processInstanceId=..., businessKey=...",
+      "Шаг процесса [COMPLETED]: key=..., name=..., processInstanceId=..., businessKey=..., status=...",
+      "Шаг процесса [PROCESS_COMPLETED]: processInstanceId=..., businessKey=..., status=..."
+    ],
+    "debug_logs": [
+      "Шаги (BPMN-узлы) процесса [key]: [Имя(id), ...]",
+      "Демо-делегат setTaskStatus: node=..., processInstanceId=..., status=...",
+      "Авто-завершение demo-узла: node=..., processInstanceId=...",
+      "Отправка CloudEvent в Kafka: topic=..., type=..., subject=..., key=...",
+      "Задача Camunda [TASK_CREATED]: taskId=..., ..."
+    ]
+  },
+  "stop_diagnosis": {
+    "summary": "Чаще всего это НЕ остановка, а отсутствие node-listener на добавленных узлах либо wait state/incident.",
+    "causes": [
+      "node-listener taskEventPublishingListener объявлен только на узле sampleTask; новые узлы событий не публикуют",
+      "userTask без назначения/авто-завершения -> wait state (нет COMPLETED/PROCESS_COMPLETED)",
+      "serviceTask с delegateExpression на несуществующий бин -> incident в рантайме (деплой валидацию не ловит)",
+      "разорванные потоки/шлюзы -> парс-ошибка (400) либо рантайм-стоп"
+    ],
+    "how_to_tell": "есть STARTED+COMPLETED шага 1, а далее ничего и нет PROCESS_COMPLETED -> процесс застрял; есть события только узла sampleTask и есть PROCESS_COMPLETED -> просто нет публикации на остальных узлах"
+  },
+  "open_questions": ["Q-DEV-03", "Q-DEV-04"],
+  "notes": [
+    "Раунд DELIVERY_REWORK: только логирование + анализ причины остановки; контракт события (taskName) не менялся.",
+    "Уровень логов net.tyt.process.engine = DEBUG по умолчанию, переключаемо через env.",
+    "process-model, process-ui, process-gateway, pom.xml, BPMN-файл — не изменялись.",
+    "Полный verify (failsafe *IT.java) — зона тестировщика (T-07/T-08); в раунде test-фаза обоих модулей."
+  ]
+}

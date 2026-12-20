@@ -30,7 +30,6 @@ class ProcessCompletionListenerTest {
 
     private static final String PI_ID = "01a2b3c4-d5e6-4f78-9a1b-cdef01234567";
     private static final String BUSINESS_KEY = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    private static final String TASK_STATUS = "На согласовании";
 
     @Mock
     private TaskEventPublisher publisher;
@@ -48,7 +47,6 @@ class ProcessCompletionListenerTest {
         when(execution.getEventName()).thenReturn(ExecutionListener.EVENTNAME_END);
         when(execution.getProcessInstanceId()).thenReturn(PI_ID);
         when(execution.getVariable("taskId")).thenReturn(BUSINESS_KEY);
-        lenient().when(execution.getVariable("taskStatus")).thenReturn(TASK_STATUS);
 
         listener.notify(execution);
 
@@ -64,8 +62,8 @@ class ProcessCompletionListenerTest {
         assertThat(payload.taskDefinitionKey()).isNull();
         assertThat(payload.eventType()).isEqualTo(TaskEvent.PROCESS_COMPLETED);
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
-        // ADR-009 (ревизия 3, DEC-012): taskStatus переносится и на process-событие
-        assertThat(payload.taskStatus()).isEqualTo(TASK_STATUS);
+        // TASK-010 (DEC-003): событие уровня процесса имя шага не несёт → taskName = null
+        assertThat(payload.taskName()).isNull();
         assertThat(payload.timestamp()).isNotNull();
     }
 

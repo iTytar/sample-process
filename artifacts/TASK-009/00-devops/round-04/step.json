@@ -1,0 +1,68 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 4,
+  "role": "devops",
+  "purpose": "delivery final build: user insisted Nexus creds live in .env (likely not at project root); locate them, test against Nexus, configure access, then confirm full build",
+  "verdict": "BLOCKED",
+  "build_verdict": "FAIL",
+  "build_command": "./mvnw -B verify",
+  "build_result": "NOT RUN (deterministic) - npm ci (module process-ui) fails with E401 against internal registry",
+  "build_failure_reason": "npm ci in process-ui calls internal registry nexus.dev.ppod.cbr.ru/repository/ppod-npm-trusted/ and fails with E401. No credential found gives non-401 on npm bundle (see nexus_access), so full build would deterministically fail - not re-run.",
+  "credential_locations": {
+    "project_root_env": "/home/region.cbr.ru/69tytaria/projects/github/sample-process/.env (created by user; vars USER, PASSWORD; git-ignored via .gitignore lines .env/.env.*)",
+    "live_npmrc": "/home/region.cbr.ru/69tytaria/.npmrc (registry, _auth, _password, username, always-auth, strict-ssl, @cbrf/@cbkit* scopes)",
+    "snapshot_npmrc": "/home/region.cbr.ru/69tytaria/ОРППОД/.env/2026-11-17 env/.npmrc (same as live plus _authToken=NpmToken.*)",
+    "manager_env": "/home/region.cbr.ru/69tytaria/ОРППОД/.env/2026-11-17 env/projects/agents/manager/.env (LOCAL_PASSWORD and others)",
+    "generator_scripts": "/home/region.cbr.ru/69tytaria/ОРППОД/.env/npm-dev.sh, npm-dev2.sh (build ~/.npmrc from username/password; no embedded secrets)",
+    "npmrc_old_backups": "/home/region.cbr.ru/69tytaria/.npmrc.backup-1785382995, -.backup-1785383100 (same account creds -> 401; second points registry at artifactory.dev.ppod.cbr.ru ppod-npm-trusted which returns 404)",
+    "npm_cache_logs": "/home/region.cbr.ru/69tytaria/.npm/_cacache/**, ~/.npm/_logs/** (npm metadata/urls, not credentials; no additional distinct token found across entire tree - exactly one NpmToken exists)",
+    "maven_settings_artifactory": "/home/region.cbr.ru/69tytaria/.m2/settings.xml (artifactory.dev.ppod.cbr.ru ppod-maven-*; NOT npm registry)",
+    "docker_config": "/home/region.cbr.ru/69tytaria/.docker/config.json (artifactory/nexus docker registries; NOT npm)"
+  },
+  "credential_source": {
+    "source": "same account 69tytaria@region.cbr.ru across root .env (~USER/PASSWORD), live ~/.npmrc, snapshot npmrc, manager/.env; all consistent (matching hashes)",
+    "env_file_used": true,
+    "env_file_modified": false,
+    "env_file_state": "root .env not modified (read-only), secrets not disclosed, already in .gitignore (.env/.env.*)",
+    "npmrc_modified": false,
+    "npmrc_backup": "/home/region.cbr.ru/69tytaria/.npmrc.bak-2026-12-06 (outside git/artifacts, from round-03)"
+  },
+  "nexus_access": {
+    "server_reachable": true,
+    "server_status": "HTTP 200 on /service/rest/v1/status",
+    "basic_auth_env": "401 on bpmn-js, bpmn-js-properties-panel, search(trusted), /repositories, ppod-npm-virtual/bpmn-js",
+    "basic_auth_live_npmrc": "401 on bpmn-js",
+    "bearer_token_snapshot": "401 on bpmn-js (bundle); BUT 200 on /service/rest/v1/repositories showing only 32 repos all apt/yum/raw with NO npm repos",
+    "anonymous_access": "401 on bpmn-js bundle",
+    "npm_repos_visible_to_token": false,
+    "bpmn_io_bundles_confirmable": false,
+    "npm_ping": "E401 Unable to authenticate, need: BASIC realm=\"Sonatype Nexus Repository Manager\""
+  },
+  "root_cause_refined": "Two distinct issues: (1) basic auth (password) is REJECTED (401 even on auth-required /repositories) = invalid/revoked password; (2) Bearer token (NpmToken from snapshot) authenticates ONLY at API level but the account has NO privileges for npm repositories (no npm repos in visible list; npm bundles 401). No credential pair yields non-401 on npm bundle.",
+  "no_working_credential": true,
+  "offline_build_possible": false,
+  "backend_modules": "not reached (process-gateway depends on process-ui jar; reactor fails at npm ci step)",
+  "tests_java": "unverified in this run (fails at npm ci first); previously green per 03-testing (66 unit + 26 *IT)",
+  "environment_cleanup": {
+    "docker_compose_down": "no containers started in round-04; stand already removed in round-01",
+    "task_processes": "none (read-only curl/python diagnostics; background greps stopped)",
+    "temp_generated": "diagnostic output only; temp npmrc files not created (access tested in-memory); none in repo"
+  },
+  "ac_status": {
+    "AC-06": "NOT CONFIRMED",
+    "NFR-01": "NOT MET",
+    "AC-08": "NOT CONFIRMED"
+  },
+  "changed_project_configs": "none - no source/pom/.npmrc/registry/Docker/env.example/workflow changes; root .env and ~/.npmrc not modified",
+  "secrets_disclosed": false,
+  "questions": [
+    "Q-DEVOPS-04"
+  ],
+  "risks": [
+    "Full build (./mvnw -B verify -> BUILD SUCCESS) cannot be confirmed; AC-06/NFR-01/AC-08 formally open",
+    "Root cause: account 69tytaria@region.cbr.ru has NO privileges for npm repos (token = API-only; password = rejected 401) - cannot be fixed by devops without owner action",
+    "Credentials exist in multiple places (.env, .npmrc, snapshots) but none work for npm; switching to public registry forbidden without manager instruction"
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}

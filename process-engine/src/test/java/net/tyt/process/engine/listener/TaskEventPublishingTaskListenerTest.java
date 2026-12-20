@@ -36,7 +36,6 @@ class TaskEventPublishingTaskListenerTest {
     private static final String TASK_KEY = "sampleTask";
     private static final String TASK_ID = "5c8e9f0a-b1c2-4d3e-a5f6-718293445566";
     private static final String BUSINESS_KEY = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    private static final String TASK_STATUS = "На согласовании";
 
     @Mock
     private TaskEventPublisher publisher;
@@ -58,8 +57,6 @@ class TaskEventPublishingTaskListenerTest {
         lenient().when(task.getId()).thenReturn(TASK_ID);
         // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id задачи)
         lenient().when(task.getVariable("taskId")).thenReturn(BUSINESS_KEY);
-        // TASK-008/ADR-009 (ревизия 3, DEC-012): taskStatus = processVariable "taskStatus"
-        lenient().when(task.getVariable("taskStatus")).thenReturn(TASK_STATUS);
         return task;
     }
 
@@ -83,7 +80,8 @@ class TaskEventPublishingTaskListenerTest {
         assertThat(payload.timestamp()).isNotNull();
         // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
-        assertThat(payload.taskStatus()).isEqualTo(TASK_STATUS);
+        // TASK-010 (DEC-003): task-уровневые события имя шага не несут → taskName = null
+        assertThat(payload.taskName()).isNull();
     }
 
     @Test
@@ -106,7 +104,8 @@ class TaskEventPublishingTaskListenerTest {
         assertThat(payload.timestamp()).isNotNull();
         // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
-        assertThat(payload.taskStatus()).isEqualTo(TASK_STATUS);
+        // TASK-010 (DEC-003): task-уровневые события имя шага не несут → taskName = null
+        assertThat(payload.taskName()).isNull();
     }
 
     @Test

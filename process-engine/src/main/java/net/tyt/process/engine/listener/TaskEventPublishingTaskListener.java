@@ -7,6 +7,8 @@ import net.tyt.process.engine.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.camunda.bpm.engine.delegate.DelegateTask;
 import org.camunda.bpm.engine.delegate.TaskListener;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,6 +35,8 @@ import org.springframework.stereotype.Component;
 @Component("taskEventPublishingTaskListener")
 public class TaskEventPublishingTaskListener implements TaskListener {
 
+    private static final Logger log = LoggerFactory.getLogger(TaskEventPublishingTaskListener.class);
+
     private final TaskEventPublisher publisher;
 
     public TaskEventPublishingTaskListener(TaskEventPublisher publisher) {
@@ -53,14 +57,23 @@ public class TaskEventPublishingTaskListener implements TaskListener {
         // (create/complete), поэтому идентификатор гарантированно не-null (DEC-018).
         // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id доменной задачи);
         // для процессов, запущенных без задачи, — null.
+        // TASK-010 (DEC-003, ADR-011): taskName = null всегда — task-уровневые события
+        // (TASK_CREATED/TASK_COMPLETED) имя шага не несут (6-арг конструктор → null).
+        // DEC-015/ADR-014: processVariable "taskStatus" больше не читается и не
+        // переносится в событие.
         TaskEventPayload payload = new TaskEventPayload(
                 delegateTask.getProcessInstanceId(),
                 delegateTask.getId(),
                 delegateTask.getTaskDefinitionKey(),
                 event,
                 Instant.now(),
-                (String) delegateTask.getVariable("taskId"),
-                (String) delegateTask.getVariable("taskStatus"));
+                (String) delegateTask.getVariable("taskId"));
+        // Тask-уровневое событие жизненного цикла ресурса Camunda Task (user/external).
+        // DEBUG-уровень: основной трекинг шагов дают node-уровневые STARTED/COMPLETED
+        // (INFO); здесь фиксируем факт создания/завершения ресурса (без PII, NFR-04).
+        log.debug("Задача Camunda [{}]: taskId={}, taskDefinitionKey={}, processInstanceId={}, businessKey={}",
+                event.name(), payload.taskId(), payload.taskDefinitionKey(),
+                payload.processInstanceId(), payload.businessKey());
         publisher.publish(event, payload);
     }
 }

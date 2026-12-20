@@ -1,0 +1,36 @@
+{
+  "task": "TASK-009",
+  "role": "frontend",
+  "step": "02-frontend",
+  "round": "round-02",
+  "reason": "DEC_011_REWORK",
+  "scope": "process-ui/frontend (T-05, T-06, T-07, T-08 — чистка зависимостей bpmn-io)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "build": {
+    "npmInstall": "npm install → success (added 138, removed 55)",
+    "npmCi": "npm ci → success, 279 packages in 5s (no ETARGET/E401)",
+    "build": "npm run build → SUCCESS (426 modules, vite 5.4.21)",
+    "tsc": "npx tsc --noEmit → 0 errors",
+    "mvnVerify": "./mvnw -B -pl process-ui verify → BUILD SUCCESS (npm ci → npm run build)"
+  },
+  "closedTasks": ["T-05"],
+  "dependenciesRemoved": [
+    "camunda-bpmn-js@3.1.0",
+    "bpmn-moddle@8.1.0",
+    "diagram-js@12.8.1"
+  ],
+  "dependenciesKept": [
+    "bpmn-js@13.2.2",
+    "react@^18.3.1",
+    "react-dom@^18.3.1"
+  ],
+  "files": {
+    "main": [
+      "process-ui/frontend/package.json",
+      "process-ui/frontend/package-lock.json"
+    ]
+  },
+  "openQuestions": [],
+  "notes": "DEC-009/DEC-011: удалён неиспользуемый camunda-bpmn-js (источник peer @bpmn-io/properties-panel@>=3.41.2, которого нет в ppod-npm-trusted → ETARGET на npm ci). Оставлен только импортируемый ядровой bpmn-js/lib/Modeler (ProcessEditorModal.tsx); bpmn-moddle/diagram-js не импортируются напрямую и остаются транзитивными от bpmn-js. npm ci из внутреннего Nexus проходит без ETARGET/E401; npm run build и tsc --noEmit без ошибок; verify process-ui зелёный. Свойств-панель в бандл не входит (NFR-02, ADR-004)."
+}

@@ -1,0 +1,32 @@
+{
+  "task_id": "TASK-009",
+  "role": "frontend",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": 4,
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "summary": "Диагностированы два runtime-дефекта моделлера bpmn-js: (A) 'Редактировать не загружает схему' — первопричина отсутствие DI-блока bpmndi:BPMNDiagram (importXML бросает 'no diagram to display'; расширение camunda-bpmn-moddle из DEC-012 на это не влияло); (B) 'Создать → Определение не найдено для деплоя N' — createDiagram даёт isExecutable=\"false\", Camunda не регистрирует определение. Внесено исправление на фронтенде: ensureDiagram (генерация DI для DI-less BPMN) и ensureExecutable (isExecutable=\"true\" на деплое), добавлен прямой dep bpmn-moddle@8.1.0 и декларация типов. Сборка: tsc EXIT 0, npm run build EXIT 0.",
+  "root_cause": {
+    "defect_create_deploy": "createDiagram() = importXML(initialDiagram) с <bpmn:process isExecutable=\"false\">; Camunda регистрирует определение только при isExecutable=\"true\", поэтому findDeployed по deploymentId возвращает пусто → ProcessEngineException 'Определение не найдено для деплоя N'.",
+    "defect_edit_load": "В BPMN не было bpmndi:BPMNDiagram (чистая модель sample-process.bpmn / загружаемый файл без диаграммы); bpmn-js importBpmnDiagram бросает Error('no diagram to display') при definitions.diagrams===undefined. Расширение camunda-bpmn-moddle тут ни при чём (парсинг camunda:-атрибутов и так проходит)."
+  },
+  "files_changed": [
+    "process-ui/frontend/src/utils/bpmnDiagram.ts (new)",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+    "process-ui/frontend/src/types/bpmn-moddle.d.ts (new)",
+    "process-ui/frontend/package.json",
+    "process-ui/frontend/package-lock.json"
+  ],
+  "verification": {
+    "tsc_noEmit": "EXIT 0",
+    "npm_run_build": "EXIT 0 (vite 5.4.21, 428 modules)",
+    "moddle_check_ensureDiagram": "DI generated (1 diagram, 1 plane, 4 shapes, 3 edges), camunda attrs preserved, reparse OK",
+    "moddle_check_ensureExecutable": "isExecutable false->true; already true unchanged; camunda attrs preserved"
+  },
+  "backend_changed": false,
+  "open_questions": [],
+  "risks": [
+    "Примитивная линейная раскладка при генерации DI (для сложных схем визуально неидеальна, но функциональна)",
+    "Полный importXML не проверялся под Node/jsdom (нет SVG-геометрии) — выводы по source + moddle-уровню"
+  ]
+}

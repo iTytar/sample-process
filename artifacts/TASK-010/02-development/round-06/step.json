@@ -1,0 +1,76 @@
+{
+  "task": "TASK-010",
+  "step": "02-development",
+  "round": 6,
+  "role": "developer",
+  "date": "2026-12-06",
+  "reason": "DELIVERY_REWORK — удаление taskStatus (DEC-015/DEC-016, ADR-014, T-17..T-26)",
+  "status": "BLOCKED",
+  "verdict": "BLOCKED",
+  "tasks_closed": ["T-17", "T-18", "T-19", "T-20", "T-21", "T-22", "T-23", "T-24", "T-25"],
+  "tasks_remaining": ["T-26 (зона тестировщика)"],
+  "changed_files": {
+    "process-engine/src/main": [
+      "event/TaskEventPayload.java",
+      "listener/TaskEventPublishingListener.java",
+      "listener/TaskEventPublishingTaskListener.java",
+      "listener/ProcessCompletionListener.java",
+      "delegate/SampleAutoCompleteDelegate.java",
+      "delegate/SetTaskStatusDelegate.java (удалён)",
+      "resources/bpmn/sample-process.bpmn"
+    ],
+    "process-engine/src/test": [
+      "event/TaskEventPayloadTest.java",
+      "delegate/SetTaskStatusDelegateTest.java (удалён)",
+      "listener/TaskEventPublishingListenerTest.java",
+      "listener/TaskEventPublishingTaskListenerTest.java",
+      "listener/ProcessCompletionListenerTest.java"
+    ],
+    "process-model/src/main": [
+      "event/TaskEventPayload.java",
+      "kafka/TaskEventConsumer.java",
+      "service/TaskEventService.java",
+      "TaskProperties.java",
+      "resources/application.yml"
+    ],
+    "process-model/src/test": [
+      "event/TaskEventPayloadTest.java",
+      "kafka/TaskEventConsumerTest.java",
+      "service/TaskEventServiceTest.java"
+    ]
+  },
+  "build": {
+    "engine": {
+      "command": "./mvnw -B -pl process-engine -am test",
+      "result": "BUILD SUCCESS",
+      "tests": "93 tests, 0 failures, 0 errors, 0 skipped"
+    },
+    "full_model": {
+      "command": "./mvnw -B -pl process-engine,process-model -am test",
+      "result": "BUILD FAILURE",
+      "reason": "testCompile process-model: TaskEventConsumerIT.java:509 uses removed 8-arg TaskEventPayload(..., businessKey, taskStatus, taskName) — tester zone (T-26)"
+    }
+  },
+  "open_questions": ["Q-DEV-01"],
+  "state_formula": "STARTED+taskName -> taskName; PROCESS_COMPLETED -> ЗАВЕРШЕНО; COMPLETED -> НЕ ОПРЕДЕЛЕНО; иначе -> '! '+taskDefinitionKey",
+  "risks": [
+    "Полный mvn test/verify по process-model заблокирован компиляцией tester-зонового *IT.java (T-26).",
+    "В *IT.java / src/test/resources/it/** могут оставаться ожидания data.taskStatus (цепочка из 5 событий с узлом setTaskStatus) — обновляются тестировщиком.",
+    "Breaking-change Kafka (поле taskStatus исчезает из новых событий) — согласован DEC-016 (внешних потребителей нет), read-compat сохранён."
+  ],
+  "zones": [
+    "process-engine/src/main/**",
+    "process-engine/src/test/** (кроме *IT.java)",
+    "process-model/src/main/**",
+    "process-model/src/test/** (кроме *IT.java)",
+    "artifacts/TASK-010/02-development/round-06/**"
+  ],
+  "untouched": [
+    "process-gateway",
+    "process-ui",
+    "pom.xml",
+    "process-engine/src/test/java/**/*IT.java",
+    "process-model/src/test/java/**/*IT.java",
+    "src/test/resources/it/**"
+  ]
+}

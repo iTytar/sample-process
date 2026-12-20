@@ -1,0 +1,80 @@
+{
+  "task_id": "TASK-009",
+  "step": "03-testing",
+  "round": "round-03",
+  "role": "tester",
+  "reason": "DELIVERY_REWORK round-2 (DEC-013) — повторное тестирование после фикса frontend round-04 (ensureDiagram/ensureExecutable, bpmn-moddle@8.1.0)",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md (DEC-009, DEC-011, DEC-012, DEC-013)",
+    "01-architecture/design.md (§11, §7.2)",
+    "01-architecture/review.md (round-04 APPROVED)",
+    "02-frontend/round-04/{diagnostics.md, changes.md, self-check.md, step.json}"
+  ],
+  "outputs": [
+    "03-testing/round-03/test-plan.md",
+    "03-testing/round-03/test-report.md",
+    "03-testing/round-03/defects.md",
+    "03-testing/round-03/questions-to-manager.md"
+  ],
+  "build": {
+    "command": "./mvnw -B verify",
+    "result": "BUILD SUCCESS",
+    "exit_code": 0,
+    "total_time": "02:01",
+    "modules": {
+      "process-parent": "SUCCESS",
+      "process-ui": "SUCCESS",
+      "process-gateway": "SUCCESS",
+      "process-model": "SUCCESS",
+      "process-engine": "SUCCESS"
+    },
+    "unit_total": 138,
+    "it_total": 82,
+    "unit_by_module": { "process-gateway": 1, "process-model": 71, "process-engine": 66 },
+    "it_by_module": { "process-gateway": 2, "process-model": 54, "process-engine": 26 },
+    "no_regression_vs_round02": true
+  },
+  "nfr05_zones": {
+    "process-gateway": "not_changed (0 files in git diff)",
+    "pom_xml": "not_changed (0 files in git diff)",
+    "process-model": "not_changed_by_task009 (TaskEventService.java — TASK-008, DEC-008)",
+    "process-engine": "git diff содержит накопленные изменения TASK-008 + backend-раунды TASK-009, НЕ round-04 (backend_changed=false, review APPROVED)",
+    "process-ui/frontend": "changed (round-04: package.json, package-lock.json, src/utils/bpmnDiagram.ts, src/types/bpmn-moddle.d.ts, src/components/ProcessEditorModal.tsx)"
+  },
+  "fix_verification": {
+    "ensureExecutable": {
+      "false_to_true": true,
+      "already_true_unchanged": true,
+      "camunda_attrs_preserved": true,
+      "reparse_valid": true
+    },
+    "ensureDiagram": {
+      "di_generated_on_sample": true,
+      "diagram_count": 1,
+      "plane_count": 1,
+      "shapes_count": 4,
+      "edges_count": 3,
+      "camunda_and_sequenceflow_preserved": true,
+      "reparse_valid": true,
+      "existing_di_left_unchanged": true
+    },
+    "instrumental_checks": "15/15 PASS (node v18.20.8, esbuild bundle of bpmnDiagram.ts, /tmp/opencode, вне репо)",
+    "bpmn_moddle_version": "8.1.0",
+    "properties_panel_or_camunda_bpmn_js": 0,
+    "npm_build": "SUCCESS (inside process-ui module)"
+  },
+  "defects_open": [],
+  "open_questions": 0,
+  "coverage": "AC-01..AC-08 — PASS (8/8); NFR-01, NFR-02, NFR-05 — PASS. UI-часть AC-01/02/03 — косвенно (сборка + инструментальная проверка utils + code review)",
+  "risks": [
+    "Ручной браузерный сценарий UI не выполняется интеграционно (React/Vite SPA вне MockMvc/HttpClient-IT) — ограничение метода, не дефект",
+    "Грязное рабочее дерево git (TASK-008/накопленный backend TASK-009) — покрыто DEC-008; process-gateway и pom.xml чистые",
+    "Документационный дрейф design.md §7.2 / ADR-004 (состав bpmn-io) — отмечено архитектором",
+    "npm ci зависит от доступа к внутреннему Nexus (DEC-010)"
+  ],
+  "started_at": "2026-12-06T15:45:00Z",
+  "finished_at": "2026-12-06T15:56:00Z"
+}

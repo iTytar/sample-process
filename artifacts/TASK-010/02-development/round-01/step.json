@@ -1,0 +1,47 @@
+{
+  "task": "TASK-010",
+  "step": "DEVELOPMENT",
+  "round": "01",
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "tasks_closed": ["T-01", "T-02", "T-03", "T-04", "T-05", "T-06"],
+  "tasks_remaining": ["T-07", "T-08"],
+  "changed_files": {
+    "process-engine/src/main": [
+      "event/TaskEventPayload.java",
+      "listener/TaskEventPublishingListener.java",
+      "listener/TaskEventPublishingTaskListener.java",
+      "listener/ProcessCompletionListener.java"
+    ],
+    "process-engine/src/test": [
+      "event/TaskEventPayloadTest.java",
+      "listener/TaskEventPublishingListenerTest.java",
+      "listener/TaskEventPublishingTaskListenerTest.java",
+      "listener/ProcessCompletionListenerTest.java"
+    ],
+    "process-model/src/main": [
+      "event/TaskEventPayload.java",
+      "kafka/TaskEventConsumer.java",
+      "service/TaskEventService.java"
+    ],
+    "process-model/src/test": [
+      "event/TaskEventPayloadTest.java",
+      "kafka/TaskEventConsumerTest.java",
+      "service/TaskEventServiceTest.java"
+    ]
+  },
+  "build": {
+    "command": "./mvnw -B -pl process-engine,process-model -am test",
+    "result": "BUILD SUCCESS",
+    "engine_tests": "70 tests, 0 failures, 0 errors",
+    "model_tests": "success"
+  },
+  "open_questions": [],
+  "notes": [
+    "Проект решения — вариант B (DEC-006): имя шага в state только для node-level STARTED.",
+    "Ограничение длины state (100) — защитная обрезка taskName в TaskEventService.",
+    "Интеграционные тесты (T-07/T-08) — зона тестировщика, в раунде не реализуются.",
+    "UI, process-gateway, pom.xml — не изменялись (NFR-02/05)."
+  ]
+}

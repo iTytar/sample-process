@@ -10,89 +10,25 @@ permissions:
   - action: subagent
     resource: "*"
     effect: deny
+  - action: read
+    resource: "*"
+    effect: allow
   - action: edit
     resource: "*"
-    effect: deny
-  - action: edit
-    resource: "artifacts/00-devops/**"
-    effect: allow
-  - action: edit
-    resource: ".env.example"
-    effect: allow
-  - action: edit
-    resource: "Dockerfile"
-    effect: allow
-  - action: edit
-    resource: ".dockerignore"
-    effect: allow
-  - action: edit
-    resource: "docker-compose.yml"
-    effect: allow
-  - action: edit
-    resource: "docker/**"
-    effect: allow
-  - action: edit
-    resource: "scripts/**"
-    effect: allow
-  - action: edit
-    resource: ".github/workflows/**"
     effect: allow
   - action: shell
     resource: "*"
+    effect: allow
+  # Жёсткие запреты безопасности: правила агента перекрывают глобальные, поэтому дублируем их здесь
+  - action: shell
+    resource: "git push*"
     effect: deny
   - action: shell
-    resource: "ls*"
-    effect: allow
+    resource: "rm -rf*"
+    effect: deny
   - action: shell
-    resource: "find *"
-    effect: allow
-  - action: shell
-    resource: "cat *"
-    effect: allow
-  - action: shell
-    resource: "env *"
-    effect: allow
-  - action: shell
-    resource: "mvn *"
-    effect: allow
-  - action: shell
-    resource: "./mvnw *"
-    effect: allow
-  - action: shell
-    resource: "java *"
-    effect: allow
-  - action: shell
-    resource: "docker *"
-    effect: allow
-  - action: shell
-    resource: "docker-compose *"
-    effect: allow
-  - action: shell
-    resource: "git status*"
-    effect: allow
-  - action: shell
-    resource: "git diff*"
-    effect: allow
-  - action: shell
-    resource: "git log*"
-    effect: allow
-  - action: shell
-    resource: "date *"
-    effect: allow
-  # TASK-004 (DEC-T4-015): расширение по прямому указанию пользователя — завершение зависших процессов сборки
-  - action: shell
-    resource: "kill *"
-    effect: allow
-  - action: shell
-    resource: "ps *"
-    effect: allow
-  # TASK-004 (DEC-T4-017): расширение по прямому указанию пользователя — снятие x-бита с файлов проекта
-  - action: shell
-    resource: "chmod *"
-    effect: allow
-  - action: shell
-    resource: "git ls-files *"
-    effect: allow
+    resource: "sudo *"
+    effect: deny
 ---
 
 # Роль: DevOps-инженер

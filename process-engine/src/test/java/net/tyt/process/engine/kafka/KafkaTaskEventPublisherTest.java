@@ -35,8 +35,6 @@ class KafkaTaskEventPublisherTest {
     private static final String TASK_KEY = "sampleTask";
     private static final String TASK_ID = "5c8e9f0a-b1c2-4d3e-a5f6-718293445566";
     private static final Instant NOW = Instant.parse("2026-12-02T10:15:30.123Z");
-    private static final String TASK_STATUS = "На согласовании";
-
     @Mock
     private KafkaTemplate<String, String> kafkaTemplate;
 
@@ -54,7 +52,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishSendsCloudEventsJsonToTopicWithProcessInstanceKey() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_KEY, TASK_KEY,
-                TaskEvent.STARTED, NOW, TASK_ID, TASK_STATUS);
+                TaskEvent.STARTED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.STARTED, payload);
 
@@ -77,14 +75,12 @@ class KafkaTaskEventPublisherTest {
         assertThat(parsed.data().processInstanceId()).isEqualTo(PI_ID);
         assertThat(parsed.data().taskDefinitionKey()).isEqualTo(TASK_KEY);
         assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.STARTED);
-        // ADR-009 (ревизия 3): taskStatus сериализуется в data и десериализуется обратно
-        assertThat(parsed.data().taskStatus()).isEqualTo(TASK_STATUS);
     }
 
     @Test
     void publishCompletedSendsCorrectType() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, null, TASK_KEY,
-                TaskEvent.COMPLETED, NOW, TASK_ID, TASK_STATUS);
+                TaskEvent.COMPLETED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.COMPLETED, payload);
 
@@ -100,7 +96,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishTaskCreatedSendsTaskCreatedTypeWithNonNullTaskId() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
-                TaskEvent.TASK_CREATED, NOW, TASK_ID, TASK_STATUS);
+                TaskEvent.TASK_CREATED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.TASK_CREATED, payload);
 
@@ -116,7 +112,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishTaskCompletedSendsTaskCompletedTypeWithNonNullTaskId() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
-                TaskEvent.TASK_COMPLETED, NOW, TASK_ID, TASK_STATUS);
+                TaskEvent.TASK_COMPLETED, NOW, TASK_ID);
 
         publisher.publish(TaskEvent.TASK_COMPLETED, payload);
 
@@ -139,7 +135,7 @@ class KafkaTaskEventPublisherTest {
                 kafkaTemplate, evil, props);
 
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_KEY, TASK_KEY,
-                TaskEvent.STARTED, NOW, TASK_ID, TASK_STATUS);
+                TaskEvent.STARTED, NOW, TASK_ID);
 
         assertThatThrownBy(() -> broken.publish(TaskEvent.STARTED, payload))
                 .isInstanceOf(IllegalStateException.class)

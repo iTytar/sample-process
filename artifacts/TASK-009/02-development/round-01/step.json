@@ -1,0 +1,28 @@
+{
+  "task": "TASK-009",
+  "role": "developer",
+  "step": "02-development",
+  "round": "round-01",
+  "scope": "backend process-engine (T-01..T-04)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "build": {
+    "test": "BUILD SUCCESS (66 unit)",
+    "verify": "BUILD SUCCESS (66 unit + 15 IT)"
+  },
+  "closedTasks": ["T-01", "T-02", "T-03", "T-04"],
+  "files": {
+    "main": [
+      "process-engine/src/main/java/net/tyt/process/engine/dto/ProcessBpmnDto.java",
+      "process-engine/src/main/java/net/tyt/process/engine/service/ProcessService.java",
+      "process-engine/src/main/java/net/tyt/process/engine/controller/ProcessController.java"
+    ],
+    "test": [
+      "process-engine/src/test/java/net/tyt/process/engine/service/ProcessServiceTest.java",
+      "process-engine/src/test/java/net/tyt/process/engine/controller/ProcessControllerTest.java"
+    ]
+  },
+  "changedExceptionHandler": false,
+  "openQuestions": [],
+  "notes": "GlobalExceptionHandler правок не требует (404/400/500 обрабатываются). Метод получения BPMN — RepositoryService.getProcessModel(processDefinitionId) (подтверждён javap). Удаление — все deploymentId по ключу, deleteDeployment(id, true). Контракт IT-тестов описан в changes.md. Зона записи соблюдена; *IT.java и src/test/resources/it/** не тронуты; process-gateway/process-model/корневой pom.xml не изменены."
+}

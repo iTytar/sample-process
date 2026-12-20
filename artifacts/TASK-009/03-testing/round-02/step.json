@@ -1,0 +1,60 @@
+{
+  "task_id": "TASK-009",
+  "step": "03-testing",
+  "round": "round-02",
+  "role": "tester",
+  "reason": "DELIVERY_REWORK (DEC-012) — повторное тестирование после фикса frontend (добавлен camunda-bpmn-moddle@7.0.1)",
+  "status": "DONE",
+  "verdict": "PASS",
+  "inputs": [
+    "00-intake/requirements.md",
+    "00-intake/decisions.md (DEC-009, DEC-010, DEC-011, DEC-012)",
+    "01-architecture/design.md (§11, §7.2)",
+    "01-architecture/review.md (round-03 APPROVED)",
+    "02-frontend/round-03/{changes.md, self-check.md, step.json}"
+  ],
+  "outputs": [
+    "03-testing/round-02/test-plan.md",
+    "03-testing/round-02/test-report.md",
+    "03-testing/round-02/defects.md",
+    "03-testing/round-02/questions-to-manager.md"
+  ],
+  "build": {
+    "command": "./mvnw -B verify",
+    "result": "BUILD SUCCESS",
+    "exit_code": 0,
+    "total_time": "02:15",
+    "modules": {
+      "process-parent": "SUCCESS",
+      "process-ui": "SUCCESS",
+      "process-gateway": "SUCCESS",
+      "process-model": "SUCCESS",
+      "process-engine": "SUCCESS"
+    },
+    "unit_total": 138,
+    "it_total": 82,
+    "unit_by_module": { "process-gateway": 1, "process-model": 71, "process-engine": 66 },
+    "it_by_module": { "process-gateway": 2, "process-model": 54, "process-engine": 26 }
+  },
+  "nfr05_zones": {
+    "process-gateway": "not_changed",
+    "process-model": "not_changed_by_task009 (TaskEventService.java — TASK-008, DEC-008)",
+    "pom_xml": "not_changed",
+    "process-engine": "changed (task009 backend)",
+    "process-ui/frontend": "changed (package.json, package-lock.json, ProcessEditorModal.tsx)"
+  },
+  "fix_verification": {
+    "camunda_bpmn_moddle_added": true,
+    "bpmn_js_version": "13.2.2",
+    "properties_panel_or_camunda_bpmn_js": 0,
+    "moddle_extensions_registered": true,
+    "npm_build": "SUCCESS (vite v5.4.21, 427 modules)",
+    "tsc_no_emit": "exit 0 (0 errors)",
+    "smoke_parse": "OK (process id=sampleProcess, warnings=0, historyTimeToLive=30)"
+  },
+  "defects_open": [],
+  "open_questions": 0,
+  "coverage": "AC-01..AC-08, NFR-01, NFR-02, NFR-05 — PASS (UI-часть косвенно: сборка + smoke + code review)",
+  "started_at": "2026-12-06T13:45:00Z",
+  "finished_at": "2026-12-06T13:50:00Z"
+}

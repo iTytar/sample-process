@@ -1,0 +1,39 @@
+{
+  "task": "TASK-009",
+  "role": "frontend",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": "round-05",
+  "reason": "DELIVERY_REWORK round-3 (DEC-014): ParseException ENGINE-09005 — serviceTask без реализации на деплое",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "root_cause": "ENGINE-09005 вызван serviceTask без атрибутов реализации (class/delegateExpression/type/expression/camunda:connector), а НЕ потерей camunda:* при round-trip (гипотеза (A) DEC-014 опровергнута — все camunda:* сохраняются и в ensureExecutable, и в моделлерном saveXML). Источник — отсутствие свойств-панели (DEC-009): новый serviceTask из палитры нельзя реализовать вручную.",
+  "changes": [
+    "process-ui/frontend/src/utils/bpmnDiagram.ts: добавлена findUnimplementedServiceTasks(xml) — детекция serviceTask без реализации",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx: handleDeploy() — проверка findUnimplementedServiceTasks перед uploadProcess, точное сообщение без отправки (не маскируем)"
+  ],
+  "confirmed_commands": {
+    "npm_ci_offline": "EXIT 0 (added 280 packages, audited 281, 0 vulnerabilities; офлайн из кэша — DEC-010: внутренний Nexus отдаёт 401)",
+    "npx_tsc_noEmit": "EXIT 0",
+    "npm_run_build": "EXIT 0 (428 modules transformed; предупреждение chunk > 500 kB — не ошибка)"
+  },
+  "package_diff": "package.json/package-lock.json НЕ изменены round-05; 0 совпадений по properties-panel/@bpmn-io/properties-panel/camunda-bpmn-js (NFR-02/ADR-004/DEC-009/011)",
+  "open_questions": [
+    "Q-FE-06 (рекомендательный): вариант A (клиентская валидация, текущий) vs B (мини-возможность задать delegateExpression в рамках bpmn-io) vs C (свойства-панель — отклонено DEC-009). Рекомендация: A"
+  ],
+  "risks": [
+    "Пользователь в UI не может задать реализацию новому serviceTask (нет свойств-панели, DEC-009) — получит точное сообщение, но должен решить судьбу узла вне редактора. Осознанное ограничение UX.",
+    "npm ci из сети к внутреннему Nexus отдаёт 401 (DEC-010) — инфраструктурное ограничение, вне кода; для CI нужен восстановленный auth к ppod-npm-trusted.",
+    "Полный браузерный importXML/saveXML в Node/jsdom не запускается (нет SVG-геометрии) — подтверждено на moddle-уровне и по источнику BaseViewer.js."
+  ],
+  "files_touched": [
+    "process-ui/frontend/src/utils/bpmnDiagram.ts",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx"
+  ],
+  "artifacts": [
+    "artifacts/TASK-009/02-frontend/round-05/diagnostics.md",
+    "artifacts/TASK-009/02-frontend/round-05/changes.md",
+    "artifacts/TASK-009/02-frontend/round-05/self-check.md",
+    "artifacts/TASK-009/02-frontend/round-05/questions-to-manager.md",
+    "artifacts/TASK-009/02-frontend/round-05/step.json"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-intake",
+  "round": 1,
+  "role": "manager",
+  "status": "DONE",
+  "verdict": "READY_FOR_ARCHITECTURE",
+  "inputs": [
+    "AGENTS.md",
+    "skill:project-rules",
+    "artifacts/TASK-007/00-intake/requirements.md",
+    "artifacts/TASK-007/01-architecture/design.md",
+    "process-ui/frontend/src/App.tsx",
+    "process-ui/frontend/src/components/ProcessListView.tsx",
+    "process-ui/frontend/src/components/ProcessCreateModal.tsx",
+    "process-ui/frontend/src/api/processesApi.ts",
+    "process-ui/frontend/src/types/process.ts",
+    "process-engine/src/main/java/net/tyt/process/engine/**",
+    "process-engine/src/main/resources/application.yml",
+    "process-gateway/src/main/resources/application.yml"
+  ],
+  "outputs": [
+    "00-intake/requirements.md",
+    "00-intake/questions.md",
+    "00-intake/decisions.md"
+  ],
+  "open_questions": 0,
+  "started_at": "2026-12-06T00:00:00Z",
+  "finished_at": "2026-12-06T00:30:00Z"
+}

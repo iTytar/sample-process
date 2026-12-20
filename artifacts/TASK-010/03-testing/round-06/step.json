@@ -1,0 +1,82 @@
+{
+  "task": "TASK-010",
+  "step": "03-testing",
+  "round": 6,
+  "role": "tester",
+  "date": "2026-12-06",
+  "reason": "удаление taskStatus (DEC-015/DEC-016, ADR-014, T-26); снятие межролевого блокера testCompile по process-model",
+  "status": "DONE",
+  "verdict": "PASS",
+  "ac_confirmed": [
+    "AC-01",
+    "AC-02",
+    "AC-03",
+    "AC-04",
+    "AC-05"
+  ],
+  "commands_run": [
+    "./mvnw -B verify"
+  ],
+  "build_result": {
+    "result": "BUILD SUCCESS",
+    "modules": {
+      "process-model": {
+        "unit": 80,
+        "it": 60
+      },
+      "process-engine": {
+        "unit": 95,
+        "it": 31
+      },
+      "process-gateway": {
+        "unit": 1,
+        "it": 2
+      }
+    },
+    "failures": 0,
+    "errors": 0
+  },
+  "changed_tester_files": [
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessLifecycleEventsIT.java",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessStartWithTaskIdIT.java",
+    "process-engine/src/test/java/net/tyt/process/engine/it/TaskNameInCloudEventIT.java",
+    "process-engine/src/test/java/net/tyt/process/engine/it/GlobalNodeEventPublishingIT.java",
+    "process-model/src/test/java/net/tyt/process/model/TaskEventConsumerIT.java"
+  ],
+  "taskstatus_removal": {
+    "data_taskstatus_absent": true,
+    "set_task_status_node_removed": true,
+    "demo_chain_events": 3,
+    "read_compat_legacy_taskstatus": "PASS"
+  },
+  "defects": [
+    "DEF-001 (major) — снят (fixed): testCompile по process-model падал из-за удалённого 8-арг конструктора TaskEventPayload в TaskEventConsumerIT.java:509; устранён обновлением *IT.java",
+    "DEF-002 (minor, инфраструктурный) — open: шум остановки встроенного embedded-Kafka (KafkaStorageException/NoSuchFileException) при закрытии брокера; тесты зелёные"
+  ],
+  "open_questions": [],
+  "nfr05": {
+    "zones_respected": true,
+    "process_gateway_untouched": true,
+    "process_ui_untouched": true,
+    "pom_xml_untouched": true
+  },
+  "risks": [
+    "Breaking-change Kafka записи новых событий (поле taskStatus удалено) — согласован DEC-016 (внешних потребителей нет); read-compat чтения старых событий сохранён (подтверждён IT).",
+    "DEF-002 (шум embedded-Kafka при завершении) — не влияет на вердикт.",
+    "Ключевые изменения в `git diff` включают накопленные изменения предыдущих раундов (рабочее дерево не коммищено); раунд-06 трогал только *IT.java + artifacts."
+  ],
+  "zones": [
+    "process-engine/src/test/java/**/it/*.java",
+    "process-model/src/test/java/**/*IT.java",
+    "process-model/src/test/java/**/TaskEventConsumerIT.java",
+    "artifacts/TASK-010/03-testing/round-06/**"
+  ],
+  "untouched": [
+    "process-gateway",
+    "process-ui",
+    "pom.xml",
+    "process-engine/src/main/**",
+    "process-model/src/main/**",
+    "*Test.java (unit, зона разработчика)"
+  ]
+}

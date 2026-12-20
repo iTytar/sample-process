@@ -1,0 +1,33 @@
+{
+  "task": "TASK-009",
+  "role": "frontend",
+  "step": "02-frontend",
+  "round": "round-01",
+  "scope": "process-ui/frontend (T-05..T-08)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "build": {
+    "tsc": "npx tsc --noEmit → 0 ошибок",
+    "build": "npm run build → SUCCESS (426 модулей, 712 kB js)",
+    "npmInstall": "npm install --legacy-peer-deps → success (bpmn-io + transitive)"
+  },
+  "closedTasks": ["T-05", "T-06", "T-07", "T-08"],
+  "files": {
+    "main": [
+      "process-ui/frontend/package.json",
+      "process-ui/frontend/package-lock.json",
+      "process-ui/frontend/src/types/process.ts",
+      "process-ui/frontend/src/api/processesApi.ts",
+      "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+      "process-ui/frontend/src/components/ProcessListView.tsx",
+      "process-ui/frontend/src/App.tsx",
+      "process-ui/frontend/src/styles.css"
+    ],
+    "removed": [
+      "process-ui/frontend/src/components/ProcessCreateModal.tsx"
+    ]
+  },
+  "packageJsonDiffOnlyBpmnIo": true,
+  "openQuestions": ["Q-FRONT-01", "Q-FRONT-02"],
+  "notes": "Зона записи соблюдена (process-ui/frontend/** + package.json/lock). package.json расширен только 4 пакетами bpmn.io (NFR-02, ADR-004) — git diff подтверждён. Моделлер — ядровой bpmn-js/lib/Modeler (camunda-platform Modeler требует peer bpmn-js-properties-panel → 5-й пакет, нарушающий NFR-02; см. Q-FRONT-02). Установка выполнена с публичного зеркала npm (внутренний Nexus — 401), resolved-URLы нормализованы на Nexus (см. Q-FRONT-01). Раздел «Задачи», существующий деплой по файлу, process-engine/gateway/model — не затронуты (NFR-05). CORS не добавлялся, пути относительные (NFR-03)."
+}

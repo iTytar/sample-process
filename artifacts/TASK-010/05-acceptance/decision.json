@@ -1,0 +1,10 @@
+{
+  "task_id": "TASK-010",
+  "round": 1,
+  "step": "acceptance",
+  "status": "completed",
+  "verdict": "ACCEPTED",
+  "dec": "DEC-008",
+  "notes": "Задача принята пользователем. Все AC-01..05 закрыты; сборка зелёная; дефектов нет.",
+  "updated_at": "2026-12-06T02:00:00Z"
+}

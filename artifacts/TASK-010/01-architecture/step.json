@@ -1,0 +1,52 @@
+{
+  "task_id": "TASK-010",
+  "round": 5,
+  "step": "architecture_review",
+  "status": "completed",
+  "verdict": "APPROVED",
+  "basis": "DEC-015 (убрать везде taskStatus; источник состояния — имя шага taskName; удалить SetTaskStatusDelegate) / DEC-016 (согласовано удаление: внешних потребителей нет, read-compat сохранён; ADR-014 вариант A) — ARCHITECTURE_REVIEW round-05 удаления taskStatus (DEVELOPMENT round-06 T-17..T-25 + TESTING round-06 T-26)",
+  "notes": "DESIGN_REVISION round-02. Спроектирована глобальная публикация node-level STARTED/COMPLETED для всех task-семантических activity-узлов через BpmnParseListener (ADR-013): новый GlobalActivityNodeEventPublishingBpmnParseListener extends AbstractBpmnParseListener, инжектит TaskEventPublishingListener, добавляет executionListener start/end на userTask/serviceTask/scriptTask/manualTask/businessRuleTask/receiveTask/sendTask/task/callActivity/subProcess/transaction; регистрируется в SpringProcessEngineConfiguration через setCustomPreBPMNParseListeners (pre-путь, официальный пример Camunda; ProcessEnginePlugin.preInit - альтернатива; camunda.bpm.* при standalone-ядре не читается, DEC/Q-DEV-03). taskName не меняется (getCurrentActivityName -> fallback, ADR-011). Дублирование: вычистить ручные node-listener'ы из sample-task.bpmn (оставить process-level processCompletionListener); защитная проверка activity.getExecutionListeners в helper. Не-регресс: task-level TASK_* / process-level PROCESS_COMPLETED / корреляция pi+taskDefinitionKey / дедупликация не изменены; разделение node/task/process уровней сохранено. Обновлены design.md (секция 3.7, покрытие, риски, вопросы), ADR-013, tasks.md (T-13..T-16), questions-to-manager.md. Q-ARCH-02 (охват 'всех узлов': только task-семантика vs включая start/end/gateway/flow) - открыт, рекомендация A, не блокирует. Q-ARCH-01 закрыт (DEC-006, вариант B, не пересматривался).",
+  "open_questions": [],
+  "review_round_05": {
+    "verdict": "APPROVED",
+    "scope": "ARCHITECTURE_REVIEW полного удаления taskStatus (DEVELOPMENT round-06 T-17..T-25 + TESTING round-06 T-26, ADR-014 вариант A, DEC-015/DEC-016)",
+    "tasks_closed": ["T-17", "T-18", "T-19", "T-20", "T-21", "T-22", "T-23", "T-24", "T-25", "T-26"],
+    "adr014_conformance": {
+      "payload_7_fields_both_zones": true,
+      "payload_6arg_compat_constructor_taskName_null": true,
+      "taskstatus_constructor_removed": true,
+      "listeners_no_getVariable_taskStatus": true,
+      "consumer_no_data_taskStatus": true,
+      "service_no_taskStatus_param_branch_formula_adr014": true,
+      "setTaskStatusDelegate_plus_test_removed": true,
+      "setTaskStatus_node_removed_flow_reconnected": true,
+      "sampleTask_processCompletionListener_preserved": true,
+      "read_compat_legacy_taskStatus": "PASS (consumerReadCompatibleWithLegacyTaskStatusField)",
+      "build_verify": "BUILD SUCCESS (model 80/60, engine 95/31, gateway 1/2, 0 fail)"
+    },
+    "residual_taskstatus": "none in operational code; all matches are removal comments or absence/read-compat assertions; 'На согласовании' in TaskEventServiceTest is mocked legacy persisted-state string (not taskStatus field)",
+    "non_regression": "global node publishing (ADR-013), taskName semantics (ADR-011/012), no duplicates (GlobalNodeEventPublishingIT exactly once), task/process levels, correlation, dedup — unchanged",
+    "zones_nfr05": "only process-engine/process-model (main+test) + artifacts; gateway/ui/pom.xml untouched",
+    "notes": "ADR-014 все 8 пунктов соблюдены; DEC-015/DEC-016 соблюдены; read-compat подтверждён IT; AC-01..05 PASS (TESTING round-06). Межролевой блокер DEF-001 (testCompile по process-model из-за удалённого 8-арг конструктора в TaskEventConsumerIT.java:509) корректно снят testировщиком T-26. Замечания не блокирующие: (1) процедурное — IT контракта обновлять в одном раунде с разработкой (developer step.json был BLOCKED до T-26); (2) расхождение числа unit движка (developer self-check 93 vs полный verify 95) — авторитетный полный verify; (3) строки 'На согласовании' в моках TaskEventServiceTest — легаси persisted-state, рекомендуется нейтральный текст (редакционное); (4) application.yml — только комментарий; (5) шум накопленного git-diff — закоммитить по шагам.",
+    "next_step": "delivery"
+  },
+  "review_round_04": {
+    "verdict": "APPROVED",
+    "scope": "ARCHITECTURE_REVIEW фикса двойной публикации node-событий (DEVELOPMENT round-05, доработка T-13, риск №6 ADR-013 / DEC-013)",
+    "tasks_closed": ["T-13 (защита от дублирования)"],
+    "root_cause": "Ручной camunda:executionListener delegateExpression=${taskEventPublishingListener} парсится Camunda 7.24.0 в DelegateExpressionExecutionListener/ExpressionExecutionListener — отдельный объект, оборачивающий выражение; класс не переопределяет equals(), поэтому List.contains(инжектируемый бин) (по тождеству) возвращал false, и глобальный parse-listener добавлял свой слушатель -> двойная публикация (подтверждено devops diagnostics round-03: дубли на sampleTask 468/470, 633/635, 650/655; модель seq=5/seq=7).",
+    "fix": "Предикат hasTaskEventPublishingListener(List<ExecutionListener>): true, если среди существующих node-listener'ов есть (а) сам инжектируемый бин по тождеству, либо (б) Camunda-обёртка (DelegateExpressionExecutionListener/ExpressionExecutionListener), чей getExpressionText() (нормализация stripExpressionBody ${bean}/#{bean}/bare) ссылается на бин 'taskEventPublishingListener'. При наличии ручного публикующего слушателя повторное добавление пропускается; узлы без ручного (репо-модель T-15) получают глобальный слушатель ровно один раз; посторонний слушатель не блокирует автопростановку (не-регресс).",
+    "notes": "Первопричина подтверждена; механика фикса корректна (детект по тождеству + delegate-выражению, точно сравнение с константой бина 'taskEventPublishingListener', совпадающей с @Component). Не-регресс: sample-process.bpmn (T-15) не изменён (только processCompletionListener), 11 task-типов + структурные сохранены, контракт taskName/task-/process-уровень/корреляция/дедупликация не изменены. Зоны: только process-engine (main + config-test); model/gateway/ui/pom.xml не тронуты. 95 unit (0 fail), было 90 (+5 новых unit: manualDelegateExpression/Expression для taskEventPublishing не дублируются; посторонний бин — добавляет; hashVariant #{...}; bareBeanName). Замечания не блокирующие: (1) сквозной контроль 'ровно один раз' на живом стенде — зона TESTING (нужен передеплой модели); (2) рекомендация зафиксировать механику защитной проверки в ADR-013 §5; (3) допущение по имени бина (делегат напрямую на бин — покрыто); (4) независимая сборка не перезапущена (среда роли), результат из self-check/step.json.",
+    "next_step": "testing"
+  },
+  "review_round_03": {
+    "verdict": "APPROVED",
+    "scope": "ARCHITECTURE_REVIEW реализации глобальной публикации node-level STARTED/COMPLETED (DEVELOPMENT round-03, T-13/T-14/T-15, ADR-013/DEC-009/DEC-010/DEC-011)",
+    "tasks_closed": ["T-13", "T-14", "T-15"],
+    "notes": "Глобальный GlobalActivityNodeEventPublishingBpmnParseListener extends AbstractBpmnParseListener: 11 task-семантических parse-методов -> общий helper addNodeExecutionListeners(ActivityImpl) -> addExecutionListener(START/END); структурные не переопределены (DEC-011). Регистрация setCustomPreBPMNParseListeners(List.of(listener)) в standalone-конфиге (T-14, pre-путь); SpringExpressionManager сохранён (DEF-002). Ручные node-listener'ы вычищены из sampleTask в sample-process.bpmn, process-level processCompletionListener сохранён (T-15) -> нет двойной публикации. Не-регресс: task-level/process-level/taskName(getCurrentActivityName->fallback)/корреляция pi+taskDefinitionKey/дедупликация не изменены. Зоны: только process-engine (main+test+bpmn). 90 unit green (self-check). Замечания не блокирующие: (1) класс в config/ вместо listener/ в tasks.md; (2) защита от дублирования использует contains(listener) вместо 'непуст->не добавлять' — уточнение к лучшему; (3) сквозной контроль дублей sampleTask переносится на IT (T-15/T-16).",
+    "next_step": "testing"
+  },
+  "prior_review_round_02_status": "APPROVED (review.md; архитектурное ревью реализации DELIVERY_REWORK round-02 усиленного лога, ранее)",
+  "next_step": "delivery",
+  "updated_at": "2026-12-06T00:00:00Z"
+}

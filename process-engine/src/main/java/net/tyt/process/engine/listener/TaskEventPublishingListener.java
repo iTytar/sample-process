@@ -7,6 +7,8 @@ import net.tyt.process.engine.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.camunda.bpm.engine.delegate.DelegateExecution;
 import org.camunda.bpm.engine.delegate.ExecutionListener;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,6 +32,8 @@ import org.springframework.stereotype.Component;
 @Component("taskEventPublishingListener")
 public class TaskEventPublishingListener implements ExecutionListener {
 
+    private static final Logger log = LoggerFactory.getLogger(TaskEventPublishingListener.class);
+
     private final TaskEventPublisher publisher;
 
     public TaskEventPublishingListener(TaskEventPublisher publisher) {
@@ -51,8 +55,23 @@ public class TaskEventPublishingListener implements ExecutionListener {
         // на «выходе» уже снята — Q-DEV-02). Корреляция — pi+taskDefinitionKey.
         // TASK-008/ADR-002: businessKey = processVariable "taskId" (== id доменной задачи);
         // для процессов, запущенных без задачи, — null.
-        // TASK-008/ADR-009 (ревизия 3, DEC-012): taskStatus = processVariable "taskStatus"
-        // — источник состояния задачи в process-model; если не задана → null (fallback).
+        // TASK-010 (DEC-002, ADR-011): taskName = имя BPMN-узла (node-level). Источник —
+        // execution.getCurrentActivityName() (name из <bpmn:* name="..."> текущего узла);
+        // при null/blank — fallback на getCurrentActivityId() (== taskDefinitionKey).
+        // Несут только node-уровневые STARTED/COMPLETED (DEC-003); task/process-уровень —
+        // null (6-арг конструктор).
+        // DEC-015/ADR-014: processVariable "taskStatus" больше не читается и не
+        // переносится в событие — источник состояния задачи — имя шага (taskName).
+        String activityName = execution.getCurrentActivityName();
+        if (activityName == null || activityName.isBlank()) {
+            // Отладочная информация: имя узла недоступно → в событие пойдёт
+            // taskDefinitionKey (DEC-002, fallback). Логируем, чтобы пользователь видел
+            // причину, почему в событии/key имя = id узла (без PII, NFR-04).
+            log.debug("Имя BPMN-узла не определено/пусто для key={}, используем id узла",
+                    execution.getCurrentActivityId());
+            activityName = execution.getCurrentActivityId();
+        }
+        String taskName = activityName;
         TaskEventPayload payload = new TaskEventPayload(
                 execution.getProcessInstanceId(),
                 null,
@@ -60,7 +79,14 @@ public class TaskEventPublishingListener implements ExecutionListener {
                 event,
                 Instant.now(),
                 (String) execution.getVariable("taskId"),
-                (String) execution.getVariable("taskStatus"));
+                taskName);
+        // Усиленный лог прохождения процесса (DELIVERY_REWORK): на входе/выходе узла
+        // выводим ключ, имя шага, id инстанса процесса и businessKey. Без PII/секретов
+        // (NFR-04) — только ключи/имена/идентификаторы. LEVEL=INFO, чтобы пользователь
+        // видел каждый шаг.
+        log.info("Шаг процесса [{}]: key={}, name={}, processInstanceId={}, businessKey={}",
+                event.name(), payload.taskDefinitionKey(), payload.taskName(),
+                payload.processInstanceId(), payload.businessKey());
         publisher.publish(event, payload);
     }
 }

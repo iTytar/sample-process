@@ -13,3 +13,8 @@ data/
 *.iml
 .vscode/
 .DS_Store
+
+# Секреты/локальные креды (TASK-009): не коммитить
+.env
+.env.*
+!.env.example

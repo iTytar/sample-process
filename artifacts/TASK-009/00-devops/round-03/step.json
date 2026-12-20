@@ -1,0 +1,66 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 3,
+  "role": "devops",
+  "purpose": "delivery final build: creds from ~/.npmrc (per manager clarification, .env NOT used/changed), verify Nexus access and confirm full build",
+  "verdict": "BLOCKED",
+  "build_verdict": "FAIL",
+  "build_command": "./mvnw -B verify",
+  "build_result": "NOT RUN (deterministic) - npm ci (module process-ui) fails with E401 against internal registry",
+  "build_failure_reason": "npm ci in process-ui calls internal registry nexus.dev.ppod.cbr.ru/repository/ppod-npm-trusted/ and fails with E401 (confirmed in round-01/02 and current npm ping). Access to Nexus not confirmed, so full build would deterministically fail - not re-run.",
+  "credential_source": {
+    "source": "existing ~/.npmrc only (per manager clarification)",
+    "env_file_used": false,
+    "env_file_modified": false,
+    "env_file_state": "no project .env exists (only .env.example, no secrets, mtime 2026-12-03 unchanged)",
+    "vars_present": [
+      "registry",
+      "_auth",
+      "_password",
+      "username",
+      "always-auth",
+      "strict-ssl",
+      "@cbrf/@cbkit/@cbkit-cis/@cbkit-zulfiya -> ppod-npm-virtual"
+    ],
+    "env_vars_NEXUS_NPM_TOKEN_REGISTRY": "not set"
+  },
+  "npmrc_backup": {
+    "created": true,
+    "path": "/home/region.cbr.ru/69tytaria/.npmrc.bak-2026-12-06",
+    "in_git": false,
+    "in_artifacts": false,
+    "source_unchanged": true
+  },
+  "nexus_access": {
+    "server_reachable": true,
+    "server_status": "HTTP 200 on /service/rest/v1/status",
+    "auth_with_live_npmrc": "401 on bpmn-js, bpmn-moddle, camunda-bpmn-js, diagram-js, search",
+    "anonymous_access": "401 on all bundles; anonymous search returns empty items",
+    "bpmn_io_bundles_confirmable": false,
+    "npm_ping": "E401 Unable to authenticate, need: BASIC realm=\"Sonatype Nexus Repository Manager\""
+  },
+  "offline_build_possible": false,
+  "backend_modules": "not reached (process-gateway depends on process-ui jar; reactor fails at npm ci step)",
+  "tests_java": "unverified in this run (fails at npm ci first); previously green per 03-testing (66 unit + 26 *IT)",
+  "environment_cleanup": {
+    "docker_compose_down": "no containers started in round-03; stand already removed in round-01",
+    "task_processes": "none from round-03 (only curl/npm diagnostics; background grep stopped SIGTERM)",
+    "temp_generated": "diagnostic files in /tmp/opencode and ~/.npm/_logs only (outside repo); backup ~/.npmrc.bak-2026-12-06 outside repo"
+  },
+  "ac_status": {
+    "AC-06": "NOT CONFIRMED",
+    "NFR-01": "NOT MET",
+    "AC-08": "NOT CONFIRMED"
+  },
+  "changed_project_configs": "none - no source/pom/.npmrc/registry changes; .env not modified; ~/.npmrc unchanged (only backup made to non-git path)",
+  "questions": [
+    "Q-DEVOPS-02"
+  ],
+  "risks": [
+    "Full build (./mvnw -B verify -> BUILD SUCCESS) cannot be confirmed while Nexus credentials are invalid; AC-06/NFR-01/AC-08 formally open",
+    "Root cause is invalid/revoked Nexus credentials of user 69tytaria@region.cbr.ru (401 everywhere, even from ~/.npmrc) - cannot be fixed by devops without a valid token",
+    "No alternative valid token source in environment; switching to public registry forbidden without manager instruction"
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}

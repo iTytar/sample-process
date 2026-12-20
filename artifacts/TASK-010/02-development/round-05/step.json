@@ -1,0 +1,42 @@
+{
+  "task": "TASK-010",
+  "step": "02-development",
+  "round": 5,
+  "role": "developer",
+  "reason": "Устранение дефекта: двойная публикация node-событий STARTED/COMPLETED на \"шаг 2\" (sampleTask) из-за остатка ручного camunda:executionListener во внешне задеплоенной user-v5-process.bpmn (риск №6 ADR-013 / DEC-013).",
+  "date": "2026-12-06",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "closedTasks": ["T-13 (доработка защиты от дублирования)"],
+  "filesChanged": [
+    "process-engine/src/main/java/net/tyt/process/engine/config/GlobalActivityNodeEventPublishingBpmnParseListener.java",
+    "process-engine/src/test/java/net/tyt/process/engine/config/GlobalActivityNodeEventPublishingBpmnParseListenerTest.java",
+    "artifacts/TASK-010/02-development/round-05/**"
+  ],
+  "build": {
+    "command": "./mvnw -B -pl process-engine -am test",
+    "result": "BUILD SUCCESS",
+    "testsRun": 95,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "note": "было 90, +5 новых unit-тестов защиты от дублирования"
+  },
+  "rootCause": "Ручной delegateExpression=${taskEventPublishingListener} парсится Camunda 7.24.0 в DelegateExpressionExecutionListener/ExpressionExecutionListener — другой объект, оборачивающий выражение. Класс не переопределяет equals(), поэтому List.contains(инжектируемый бин) (по тождеству) возвращал false, и глобальный parse-listener добавлял свой слушатель -> двойная публикация.",
+  "fix": "Предикат hasTaskEventPublishingListener(List<ExecutionListener>): true, если среди существующих node-listener'ов есть сам бин по тождеству, либо Camunda-обёртка, чей delegate-выражение ссылается на бин 'taskEventPublishingListener' (формы ${bean}/#{bean}/bare — нормализация). При наличии ручного публикующего слушателя повторное добавление пропускается; узлы без ручного (репо-модель T-15) получают глобальный слушатель ровно один раз; посторонний слушатель не блокирует автопростановку.",
+  "openQuestions": [],
+  "risks": [
+    "Сквозное подтверждение 'ровно один раз' на живом стенде (внешне задеплоенная модель с ручным списком) — зона TESTING/IT + передеплой модели; на unit-уровне подтверждена детекция ручного слушателя.",
+    "Устаревшая задеплоенная модель user-v5-process.bpmn по-прежнему содержит ручной node-listener — для фактического устранения дублей нужен передеплой (рекомендация)."
+  ],
+  "zones": [
+    "process-engine/src/main/**",
+    "process-engine/src/test/** (кроме *IT.java)",
+    "artifacts/TASK-010/02-development/round-05/**"
+  ],
+  "untouched": [
+    "process-engine/src/main/resources/bpmn/sample-process.bpmn (T-15, вычищен ранее)",
+    "process-model", "process-gateway", "process-ui", "pom.xml",
+    "src/test/resources/it/**", "process-engine/src/test/**/*IT.java"
+  ]
+}

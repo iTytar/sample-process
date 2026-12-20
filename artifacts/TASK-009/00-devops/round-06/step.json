@@ -1,0 +1,73 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 6,
+  "role": "devops",
+  "purpose": "delivery final build: re-verify Nexus access from root .env creds with careful parsing (exclude read/escaping bug), then full build",
+  "verdict": "BLOCKED",
+  "build_verdict": "FAIL",
+  "build_command": "./mvnw -B verify",
+  "build_result": "BUILD FAILURE - process-ui (npm-ci, frontend-maven-plugin) fails with ETARGET",
+  "build_failure_reason": "npm ci in process-ui reaches registry (auth OK now) but fails ETARGET: @bpmn-io/properties-panel@>=3.41.2 not present in ppod-npm-trusted (only 3.34.0 available). Required as peer of @camunda/example-data-properties-provider@1.5.2 (from camunda-bpmn-js@3.1.0). This is a registry content gap, not auth and not code. Reactor: process-parent SUCCESS, process-ui FAILURE, rest SKIPPED.",
+  "root_cause_password_fixed": "PREVIOUS ROUNDS USED BAD READING of PASSWORD: value contains shell metachar '&'; 'set -a; . ./.env' truncated it (${#PASSWORD}=0) -> all 401s in rounds 01-05. In round-06 parsed safely with awk (no source) -> full password -> access confirmed.",
+  "credential_source": {
+    "source": "root project .env (created by user)",
+    "env_file_used": true,
+    "env_file_modified": false,
+    "vars_present": ["USER", "PASSWORD"],
+    "has_registry_url_field": false,
+    "field_registry_url": "absent (registry taken from ~/.npmrc)",
+    "password_contains_shell_metachar": true,
+    "process_ui_env_file_vars": "no process-ui/frontend/.env exists"
+  },
+  "npmrc": {
+    "updated": true,
+    "backup": "/home/region.cbr.ru/69tytaria/.npmrc.bak-2026-12-06 (1038 bytes, mode 600, not in git/artifacts)",
+    "live_registry": "https://nexus.dev.ppod.cbr.ru/repository/ppod-npm-trusted/",
+    "secrets_in_artifacts": false
+  },
+  "nexus_access": {
+    "server_reachable": true,
+    "server_status": "HTTP 200 on /service/rest/v1/status",
+    "trusted_react_basic_env": "200",
+    "trusted_bpmn_js_basic_env": "200",
+    "virtual_react_basic_env": "404",
+    "virtual_bpmn_js_basic_env": "404",
+    "trusted_react_basic_b64": "200",
+    "trusted_bpmn_js_basic_b64": "200",
+    "search_trusted_react": "200",
+    "search_virtual_react": "200",
+    "repositories_basic_env": "200",
+    "npm_repos_visible": ["ppod-npm-trusted", "ppod-npm-virtual", "ppod-npm-build", "ppod-npm-private"],
+    "bpmn_io_bundles_confirmable": true,
+    "npm_ping": "PONG (success)"
+  },
+  "access_confirmed": true,
+  "npm_ci_result": "FAIL - ETARGET @bpmn-io/properties-panel@>=3.41.2 (only 3.34.0 in ppod-npm-trusted)",
+  "registry_content_gap": {
+    "package": "@bpmn-io/properties-panel",
+    "needed": ">=3.41.2",
+    "available_in_ppod-npm-trusted": ["3.34.0"],
+    "available_in_ppod-npm-virtual": "none (404 for packages)"
+  },
+  "offline_build_possible": false,
+  "backend_modules": "not reached (process-ui fails at npm ci before Java modules)",
+  "ac_status": {
+    "AC-06": "NOT CONFIRMED",
+    "NFR-01": "NOT MET",
+    "AC-08": "NOT CONFIRMED"
+  },
+  "changed_project_configs": "none (pom/src/process-ui/docker/CI unchanged); ~/.npmrc updated (outside repo); .env not modified; backup created",
+  "environment_cleanup": {
+    "docker": "no containers started in round-06",
+    "task_processes": "none (only curl/npm/mvn diagnostics)",
+    "temp_generated": "temp safe dir in /tmp/opencode (with parsed creds) removed; npm logs under ~/.npm only"
+  },
+  "questions": ["Q-DEVOPS-05"],
+  "risks": [
+    "Full build (./mvnw -B verify -> BUILD SUCCESS) cannot be confirmed while internal npm mirror lacks @bpmn-io/properties-panel@>=3.41.2; AC-06/NFR-01/AC-08 open",
+    "Remaining blocker is registry CONTENT (missing version), fixable only by Nexus owner (add version / enable npm proxy with full set) or by manager-approved source change",
+    "Switching to public registry forbidden without manager instruction (DEC-010)"
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}

@@ -1,0 +1,40 @@
+{
+  "task": "TASK-010",
+  "step": "00-devops",
+  "round": 2,
+  "role": "devops",
+  "date": "2026-12-06",
+  "verdict": "READY",
+  "summary": "Логи process-model настроены зеркально движку: INFO+DEBUG+файл. application.yml: пакеты kafka/service переведены на DEBUG с env-переключаемостью (LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_KAFKA/SERVICE). docker-compose.yml: в блок process-model добавлены LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_KAFKA/SERVICE=DEBUG, LOGGING_FILE_NAME=/app/logs/process-model.log и общий с движком том ./.data/logs:/app/logs. Конфиг движка/gateway не затронут. taskName в INFO-логе 'Применено событие движка' — зона developer round-04 (доступность зависит от готовности образа).",
+  "files_changed": [
+    "process-model/src/main/resources/application.yml",
+    "docker-compose.yml"
+  ],
+  "artifacts": [
+    "artifacts/TASK-010/00-devops/round-02/infra-report.md",
+    "artifacts/TASK-010/00-devops/round-02/changes.md",
+    "artifacts/TASK-010/00-devops/round-02/runbook.md",
+    "artifacts/TASK-010/00-devops/round-02/questions-to-manager.md",
+    "artifacts/TASK-010/00-devops/round-02/step.json"
+  ],
+  "checks": {
+    "docker_compose_config": "OK",
+    "process_model_env": {
+      "LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_KAFKA": "DEBUG",
+      "LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_SERVICE": "DEBUG",
+      "LOGGING_FILE_NAME": "/app/logs/process-model.log"
+    },
+    "shared_logs_volume": "confirmed (process-engine and process-model -> ./.data/logs:/app/logs)",
+    "engine_gateway_untouched": true,
+    "secrets": "none added"
+  },
+  "open_questions": [
+    "Q-DEVOPS-02 (уровень DEBUG по умолчанию vs INFO)",
+    "Q-DEVOPS-01 (унаследован из round-01)"
+  ],
+  "risks": [
+    "DEBUG по умолчанию шумный для постоянной эксплуатации (рекомендация review — INFO точечно)",
+    "Доступность taskName в INFO-логе зависит от готовности developer round-04 (пересборка образа process-model)"
+  ],
+  "status": "DONE"
+}

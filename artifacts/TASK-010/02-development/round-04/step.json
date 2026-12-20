@@ -1,0 +1,19 @@
+{
+  "task": "TASK-010",
+  "step": "02-development",
+  "round": 4,
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "tasks_closed": ["DEC-014 (лог-фикс, пункт 1)"],
+  "build": {
+    "command": "./mvnw -B -pl process-model -am test",
+    "result": "BUILD SUCCESS",
+    "tests_total": 81,
+    "tests_failed": 0
+  },
+  "files_changed": [
+    "process-model/src/main/java/net/tyt/process/model/kafka/TaskEventConsumer.java"
+  ],
+  "questions": []
+}

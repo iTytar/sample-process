@@ -1,0 +1,81 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 7,
+  "role": "devops",
+  "purpose": "delivery final: confirm full end-to-end build after camunda-bpmn-js removal (frontend round-02, DEC-011) and Nexus access fix (round-06); brief docker-compose smoke; environment cleanup",
+  "verdict": "READY",
+  "build_verdict": "PASS",
+  "build_command": "./mvnw -B verify",
+  "build_result": "BUILD SUCCESS (Total time 02:19 min). Reactor: process-parent SUCCESS, process-ui SUCCESS (npm ci + npm run build), process-gateway SUCCESS, process-model SUCCESS, process-engine SUCCESS. Exit code 0.",
+  "test_summary": {
+    "unit_surefire": { "process-gateway": 1, "process-model": 71, "process-engine": 66, "total": 138 },
+    "integration_failsafe": { "process-gateway": 2, "process-model": 54, "process-engine": 26, "total": 82 },
+    "grand_total": 220,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "frontend": {
+    "npm_ci": "success (internal Nexus ppod-npm-trusted, Node v22.11.0/npm 10.9.0, no ETARGET/E401)",
+    "npm_run_build": "success (vite v5.4.21)",
+    "copy_ui_to_static": "5 resources frontend/dist -> target/classes/static"
+  },
+  "ac_status": {
+    "AC-06": "CONFIRMED (full build BUILD SUCCESS)",
+    "NFR-01": "MET (frontend built from internal stack)",
+    "AC-08": "CONFIRMED (npm ci from internal registry, npm run build + tsc --noEmit green)"
+  },
+  "previous_blocker_resolved": {
+    "round06_issue": "@bpmn-io/properties-panel@>=3.41.2 ETARGET (peer of unrused camunda-bpmn-js)",
+    "resolution": "unused camunda-bpmn-js removed in frontend round-02 (DEC-011); npm ci now passes",
+    "nexus_auth": "fixed round-06 (safe password parsing; ~/.npmrc working; backup ~/.npmrc.bak-2026-12-06 retained)"
+  },
+  "smoke_test": {
+    "attempted": true,
+    "status": "PASS",
+    "stack_up": true,
+    "services": {
+      "process-kafka": "healthy",
+      "process-model": { "port": 8081, "health": "healthy", "actuator": "200" },
+      "process-engine": { "port": 8082, "health": "healthy", "actuator": "200" },
+      "process-gateway": { "port": 8080, "health": "healthy", "actuator": "200" }
+    },
+    "routing_checks": {
+      "gateway_GET_root": "200 (UI)",
+      "gateway_GET_api_v1_processes": "200 (-> process-engine)",
+      "gateway_GET_api_v1_tasks": "200 (-> process-model)",
+      "engine_GET_api_v1_processes": "200",
+      "model_GET_api_v1_tasks": "200"
+    },
+    "notes": "POST /api/v1/processes with application/json returns 500 (HttpMediaTypeNotSupported) - API contract of engine (create endpoint does not accept JSON); real create contract validated by passing *IT tests. Full UI/modeler manual scenario delegated to user at delivery."
+  },
+  "environment": {
+    "java": "25.0.3 (LTS) Oracle",
+    "maven": "3.9.16 (wrapper)",
+    "node_maven": "v22.11.0 / npm 10.9.0",
+    "node_host": "v18.20.8 / npm 10.8.2",
+    "docker_compose": "25.0.5~astra1 / 2.20.2~astra1"
+  },
+  "changed_project_configs": "none this round (no changes to Dockerfile/docker-compose.yml/docker/.env.example/.github/workflows/scripts)",
+  "environment_cleanup": {
+    "docker": "stand brought up then fully torn down (compose down): process-kafka/-model/-engine/-gateway removed, network process-stack_process-net removed; docker compose ps empty",
+    "processes": "no task java/node/vite/npm/mvn left; ports 8080/8081/8082/9092 free. Two pre-existing root 'java -jar /app/app.jar' on 8051/8054 (started 2026-12-02) unrelated to TASK-009 - untouched",
+    "gitignore_facts": {
+      ".env": "git check-ignore -v .env -> .gitignore:18:.env (in git index absent)",
+      "node_modules": "process-ui/frontend/.gitignore:1:node_modules/",
+      "dist": "process-ui/frontend/.gitignore:2:dist/",
+      "target": ".gitignore:2:target/",
+      ".data": ".gitignore:9:.data/"
+    },
+    "temp_files": "temp mvn log /tmp/opencode/task009-mvn-verify.log removed",
+    "npmrc": "working ~/.npmrc retained; backup ~/.npmrc.bak-2026-12-06 retained; outside repo"
+  },
+  "questions": [],
+  "risks": [
+    "None open for devops: build green, AC-06/NFR-01/AC-08 closed. Manual UI/modeler scenario remains for user at delivery (as expected).",
+    "Cosmetic: Vite chunk >500 kB (core bpmn-js) - not an error, known design risk (§14).",
+    "Pre-existing unrelated root java processes (8051/8054) remain - not part of TASK-009."
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}

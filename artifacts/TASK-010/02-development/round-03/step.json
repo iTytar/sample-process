@@ -1,0 +1,23 @@
+{
+  "task": "TASK-010",
+  "step": "02-development",
+  "round": 3,
+  "role": "developer",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "tasks_closed": ["T-13", "T-14", "T-15"],
+  "build": {
+    "command": "./mvnw -B -pl process-engine -am test",
+    "result": "BUILD SUCCESS",
+    "tests_total": 90,
+    "tests_failed": 0
+  },
+  "files_changed": [
+    "process-engine/src/main/java/net/tyt/process/engine/config/GlobalActivityNodeEventPublishingBpmnParseListener.java",
+    "process-engine/src/main/java/net/tyt/process/engine/config/ProcessEngineConfig.java",
+    "process-engine/src/main/resources/bpmn/sample-process.bpmn",
+    "process-engine/src/test/java/net/tyt/process/engine/config/GlobalActivityNodeEventPublishingBpmnParseListenerTest.java",
+    "process-engine/src/test/java/net/tyt/process/engine/config/ProcessEngineConfigTest.java"
+  ],
+  "questions": []
+}

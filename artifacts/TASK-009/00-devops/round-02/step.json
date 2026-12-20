@@ -1,0 +1,45 @@
+{
+  "task_id": "TASK-009",
+  "step": "00-devops",
+  "round": 2,
+  "role": "devops",
+  "purpose": "delivery recheck: restore access to internal Nexus npm registry + confirm full build",
+  "verdict": "BLOCKED",
+  "build_verdict": "FAIL",
+  "build_command": "./mvnw -B verify",
+  "build_result": "BUILD FAILURE",
+  "build_failure_reason": "npm ci step (module process-ui) fails with E401 against internal registry nexus.dev.ppod.cbr.ru/repository/ppod-npm-trusted/. Nexus server is UP (200 on / and /status) but all protected resources (trusted, virtual, REST API, search) return 401 even with the user credentials from ~/.npmrc - credentials are invalid/revoked/insufficient on the Nexus side. Anonymous access to repos also 401; bpmn-io bundles not retrievable. Offline build impossible (ENOTCACHED).",
+  "nexus_access": {
+    "server_reachable": true,
+    "server_status": "HTTP 200 on / and /service/rest/v1/status",
+    "auth_with_local_credentials": "401 on trusted, virtual, /service/rest/v1/repositories, search",
+    "a_auth_consistency": "_auth == base64(username:password) - locally correct, server rejects",
+    "anonymous_repo_access": "401 on trusted and virtual; search returns empty items",
+    "bpmn_io_bundles_confirmable": false,
+    "email_other_token_sources": "none - no env vars, no ~/.config/npmrc, no ~/.netrc, no /root/.npmrc, no project .npmrc, no .github/workflows"
+  },
+  "offline_build_possible": false,
+  "offline_reason": "npm ci --offline -> ENOTCACHED (needed packages incl bpmn-js-properties-panel not in local npm cache)",
+  "backend_modules": "not reached (process-gateway depends on process-ui jar; reactor fails at npm ci step)",
+  "tests_java": "unverified in this run (fails at npm ci first); previously green per 03-testing (66 unit + 26 *IT)",
+  "environment_cleanup": {
+    "docker_compose_down": "no new containers started in round-02; stand already removed in round-01",
+    "task_processes": "none from round-02 (only curl/npm diagnostics, no lingering processes)",
+    "temp_generated": "diagnostic files in /tmp/opencode and ~/.npm/_logs only (outside repo); no project temp created"
+  },
+  "ac_status": {
+    "AC-06": "NOT CONFIRMED",
+    "NFR-01": "NOT MET",
+    "AC-08": "NOT CONFIRMED"
+  },
+  "changed_project_configs": "none - no source/pom/.npmrc/registry changes made without manager instruction",
+  "questions": [
+    "Q-DEVOPS-02"
+  ],
+  "risks": [
+    "Full build (./mvnw -B verify -> BUILD SUCCESS) cannot be confirmed while Nexus issue persists; AC-06/NFR-01/AC-08 formally open",
+    "Root cause is invalid/revoked Nexus credentials of user 69tytaria@region.cbr.ru (401 everywhere) - cannot be fixed by devops without a valid token",
+    "No alternative valid token source in the environment; switching to public registry forbidden without manager instruction"
+  ],
+  "created_at": "2026-12-06T00:00:00Z"
+}
