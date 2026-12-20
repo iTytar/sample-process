@@ -10,25 +10,18 @@
       <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
     </extensionElements>
     <startEvent id="startEvent" name="Start"/>
-    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="setTaskStatus"/>
-    <!-- Шаг 1: задаём processVariable taskStatus ДО публикующего узла (DEC-013, ADR-009).
-         Обеспечивает непустой data.taskStatus на STARTED/COMPLETED/PROCESS_COMPLETED. -->
-    <scriptTask id="setTaskStatus" name="Set task status (demo)" scriptFormat="groovy">
-      <script>execution.setVariable('taskStatus', 'На согласовании')</script>
-    </scriptTask>
-    <sequenceFlow id="flow2" sourceRef="setTaskStatus" targetRef="sampleTask"/>
-    <!-- Шаг 2: автоматически завершающийся шаг демо (DEC-016, ADR-010); узел входит и
-         сразу выходит (no-op SampleAutoCompleteDelegate) — демо само доходит до PROCESS_COMPLETED. -->
-    <serviceTask id="sampleTask" name="Sample auto task (demo)"
-                 camunda:delegateExpression="${sampleAutoCompleteDelegate}">
-      <extensionElements>
-        <!-- node-уровень (вход/выход узла; работает и для user, и для service; FR-04) -->
-        <camunda:executionListener event="start" delegateExpression="${taskEventPublishingListener}"/>
-        <camunda:executionListener event="end" delegateExpression="${taskEventPublishingListener}"/>
-        <!-- task-уровень (TASK_CREATED/TASK_COMPLETED) НЕ используется: только user/external;
-             serviceTask их не публикует (DEC-016, ADR-010) -->
-      </extensionElements>
-    </serviceTask>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="sampleTask"/>
+    <!-- Шаг 1 (единственный): стандартный шаг (TASK-012, ADR-002 рев. 2, DEC-008).
+         Ручная реализация (camunda:delegateExpression) УДАЛЕНА (T-02: мёртвый
+         no-op demo-делегат удалён из main) — единая стандартная реализация для всех
+         шагов: при автодеплое движок нормализует узел (serviceTask → userTask с тем же
+         id/name, StepNormalizationService), шаг остаётся активным и ждёт «закончить
+         шаг» (REST / топик step-completions); демо больше не само-завершается (intended).
+         TASK-010 (DEC-010, ADR-013): node-level STARTED/COMPLETED автопроставляются
+         глобальным GlobalActivityNodeEventPublishingBpmnParseListener на все
+         task-семантические узлы (в т.ч. sampleTask). -->
+    <serviceTask id="sampleTask" name="Sample auto task (demo)"/>
+
     <sequenceFlow id="flow3" sourceRef="sampleTask" targetRef="endEvent"/>
     <endEvent id="endEvent" name="End"/>
   </process>

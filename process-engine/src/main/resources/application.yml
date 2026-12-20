@@ -12,6 +12,14 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
+    consumer:                       # НОВОЕ (TASK-012, ADR-003 рев. 2): входной топик
+      group-id: ${PROCESS_ENGINE_KAFKA_GROUP_ID:process-engine}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual_immediate
 
 server:
   port: 8082                     # DEC-007 (конфликт с 8081 (модель)/8080 (gateway) исключён)
@@ -23,8 +31,19 @@ server:
 process-engine:
   kafka:
     topic: task-events
+    input-topic: step-completions       # НОВОЕ (TASK-012, ADR-003 рев. 2): входной топик
     source: process-engine
     type-prefix: net.tyt.process.task   # DEC-014 (приведение к groupId проекта)
+
+# Усиленный вывод лога прохождения процесса (DELIVERY_REWORK): чтобы пользователь мог
+# сам отслеживать шаги и причину остановки, логируем наш пакет движка на уровне DEBUG.
+# INFO-сообщения (шаг STARTED/COMPLETED/PROCESS_COMPLETED, деплой, запуск) печатаются
+# и при INFO; DEBUG добавляет детали (fallback имени узла, task-уровень TASK_*, делегаты,
+# отправка в Kafka). При необходимости уровень можно поднять/опустить через переменную
+# окружения (например, LOGGING_LEVEL_NET_TYT_PROCESS_ENGINE). Секретов/PII нет (NFR-04).
+logging:
+  level:
+    net.tyt.process.engine: ${LOGGING_LEVEL_NET_TYT_PROCESS_ENGINE:DEBUG}
 
 management:
   endpoints:

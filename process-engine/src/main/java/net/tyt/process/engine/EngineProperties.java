@@ -27,6 +27,12 @@ public class EngineProperties {
         /** Топик публикации CloudEvents-событий (DEC-005). */
         private String topic = "task-events";
 
+        /**
+         * Входной топик «закончить шаг» (TASK-012, ADR-003 рев. 2, DEC-002):
+         * потребитель {@code StepCompletionConsumer}.
+         */
+        private String inputTopic = "step-completions";
+
         /** Источник события {@code source} (CloudEvents, DEC-009). */
         private String source = "process-engine";
 
@@ -43,6 +49,14 @@ public class EngineProperties {
 
         public void setTopic(String topic) {
             this.topic = topic;
+        }
+
+        public String getInputTopic() {
+            return inputTopic;
+        }
+
+        public void setInputTopic(String inputTopic) {
+            this.inputTopic = inputTopic;
         }
 
         public String getSource() {

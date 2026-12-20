@@ -1,0 +1,69 @@
+{
+  "task": "TASK-012",
+  "step": "02-development",
+  "round": 1,
+  "role": "developer",
+  "date": "2026-12-20",
+  "reason": "Новый раунд — backend-реализация T-01..T-05 по design.md рев. 2 (DEC-009: архитектура согласована)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "tasks_closed": ["T-01", "T-02", "T-03", "T-04", "T-05"],
+  "tasks_remaining": [
+    "T-06 (зона frontend)",
+    "T-07, T-08 (зона тестировщика)"
+  ],
+  "changed_files": {
+    "process-engine/src/main (новые)": [
+      "service/StepNormalizationService.java",
+      "service/StepCompletionService.java",
+      "kafka/StepCompletionConsumer.java",
+      "dto/ProcessStep.java",
+      "dto/CompleteStepRequest.java",
+      "dto/CompleteStepCommand.java",
+      "exception/ProcessInstanceNotFoundException.java",
+      "exception/ActiveStepNotFoundException.java"
+    ],
+    "process-engine/src/main (изменённые)": [
+      "service/ProcessService.java",
+      "config/EngineDeployer.java",
+      "controller/ProcessController.java",
+      "exception/GlobalExceptionHandler.java",
+      "EngineProperties.java",
+      "resources/application.yml",
+      "resources/bpmn/sample-process.bpmn"
+    ],
+    "process-engine/src/main (удалённые)": [
+      "delegate/SampleAutoCompleteDelegate.java"
+    ],
+    "process-engine/src/test (новые)": [
+      "service/StepNormalizationServiceTest.java",
+      "service/StepCompletionServiceTest.java",
+      "kafka/StepCompletionConsumerTest.java",
+      "config/EngineDeployerTest.java",
+      "delegate/NoOpTestDelegate.java"
+    ],
+    "process-engine/src/test (изменённые)": [
+      "service/ProcessServiceTest.java",
+      "controller/ProcessControllerTest.java"
+    ]
+  },
+  "commands": {
+    "./mvnw -B -pl process-engine -am compile": "BUILD SUCCESS",
+    "./mvnw -B -pl process-engine -am test": "BUILD SUCCESS — Tests run: 136, Failures: 0, Errors: 0, Skipped: 0"
+  },
+  "checks": {
+    "grep SampleAutoCompleteDelegate process-engine/src/main": "0 вхождений",
+    "process-engine/pom.xml": "0 изменений (NFR-02)",
+    "process-model / process-gateway": "не затронуты (NFR-03)",
+    "IT и src/test/resources/it": "не тронуты (зона тестировщика)",
+    "контекст без брокера": "EngineApplicationTests 1/1 — стартует с consumer-блоком и @KafkaListener"
+  },
+  "artifacts": [
+    "plan.md",
+    "changes.md",
+    "self-check.md",
+    "questions-to-manager.md"
+  ],
+  "open_questions": ["Q-DEV-01 (не блокирующий: @JsonIgnoreProperties удалён в Jackson 3 — замысел design реализован дефолтным IGNORE_UNDEFINED)"],
+  "notes": "T-01..T-05 исполнены по design.md рев. 2 и tasks.md: нормализация обоих путей деплоя (T-01/T-02), единая точка завершения по step.id (T-03), REST 204/400/404 по §5.1 (T-04), входной топик step-completions с manual_immediate-ack и ack-семантикой ADR-003 рев. 2 (T-05). Демо-делегат удалён из main (grep=0); NoOpTestDelegate создан для IT-ресурсов (T-07). Полный ./mvnw -B verify намеренно не запускался: демо-IT обновит тестировщик (T-07, design §14 R3) — ожидаемое следствие DEC-008, не регрессия."
+}

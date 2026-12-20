@@ -1,10 +1,14 @@
 package net.tyt.process.engine.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,12 +16,17 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import net.tyt.process.engine.dto.ProcessBpmnDto;
 import net.tyt.process.engine.dto.ProcessDefinition;
+import net.tyt.process.engine.dto.ProcessStep;
 import net.tyt.process.engine.dto.StartProcessResponse;
+import net.tyt.process.engine.exception.ActiveStepNotFoundException;
 import net.tyt.process.engine.exception.GlobalExceptionHandler;
 import net.tyt.process.engine.exception.InvalidBpmnException;
+import net.tyt.process.engine.exception.ProcessInstanceNotFoundException;
 import net.tyt.process.engine.exception.ProcessNotFoundException;
 import net.tyt.process.engine.service.ProcessService;
+import net.tyt.process.engine.service.StepCompletionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,12 +50,15 @@ class ProcessControllerTest {
     @Mock
     private ProcessService processService;
 
+    @Mock
+    private StepCompletionService stepCompletionService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new ProcessController(processService))
+                .standaloneSetup(new ProcessController(processService, stepCompletionService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -179,5 +191,162 @@ class ProcessControllerTest {
         mockMvc.perform(multipart("/api/v1/processes").file(file).param("name", longName))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+    }
+
+    // ---- GET /api/v1/processes/{processKey}/bpmn (ADR-002, TASK-009) ----
+
+    @Test
+    void getProcessBpmnReturns200WithDto() throws Exception {
+        when(processService.getProcessBpmn("sampleProcess")).thenReturn(
+                new ProcessBpmnDto("sampleProcess", 3, "deploy-9",
+                        "sample-process.bpmn", "<xml/>"));
+
+        mockMvc.perform(get("/api/v1/processes/sampleProcess/bpmn"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.processKey").value("sampleProcess"))
+                .andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.deploymentId").value("deploy-9"))
+                .andExpect(jsonPath("$.resourceName").value("sample-process.bpmn"))
+                .andExpect(jsonPath("$.bpmnXml").value("<xml/>"));
+    }
+
+    @Test
+    void getProcessBpmnReturns404WhenNotFound() throws Exception {
+        when(processService.getProcessBpmn("nonexistent"))
+                .thenThrow(new ProcessNotFoundException("nonexistent"));
+
+        mockMvc.perform(get("/api/v1/processes/nonexistent/bpmn"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Процесс не найден: nonexistent"));
+    }
+
+    @Test
+    void getProcessBpmnReturns400WhenBlankKey() throws Exception {
+        when(processService.getProcessBpmn("bad"))
+                .thenThrow(new IllegalArgumentException("processKey не может быть пустым"));
+
+        mockMvc.perform(get("/api/v1/processes/bad/bpmn"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("processKey не может быть пустым"));
+    }
+
+    // ---- DELETE /api/v1/processes/{processKey} (ADR-003, TASK-009) ----
+
+    @Test
+    void deleteProcessReturns204NoContent() throws Exception {
+        mockMvc.perform(delete("/api/v1/processes/sampleProcess"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void deleteProcessReturns404WhenNotFound() throws Exception {
+        doThrow(new ProcessNotFoundException("nonexistent"))
+                .when(processService).deleteProcess("nonexistent");
+
+        mockMvc.perform(delete("/api/v1/processes/nonexistent"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Процесс не найден: nonexistent"));
+    }
+
+    @Test
+    void deleteProcessReturns400WhenBlankKey() throws Exception {
+        doThrow(new IllegalArgumentException("processKey не может быть пустым"))
+                .when(processService).deleteProcess("bad");
+
+        mockMvc.perform(delete("/api/v1/processes/bad"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("processKey не может быть пустым"));
+    }
+
+    // ---- POST /api/v1/processes/{pi}/steps/complete (TASK-012, ADR-004 рев. 2) ----
+
+    @Test
+    void completeStepReturns204NoContent() throws Exception {
+        // Таблица §5.1: успех → 204 No Content, тело пустое; сервис — (pi, step, comment).
+        mockMvc.perform(post("/api/v1/processes/pi-1/steps/complete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"step\":{\"id\":\"stepA\",\"name\":\"Шаг А\"},\"comment\":\"коммент\"}"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        verify(stepCompletionService).completeStep("pi-1",
+                new ProcessStep("stepA", "Шаг А"), "коммент");
+    }
+
+    @Test
+    void completeStepReturns204WhenNameAbsentAndUnknownFieldsIgnored() throws Exception {
+        // name опционален (§5.3); неизвестные поля JSON игнорируются (Jackson 3).
+        mockMvc.perform(post("/api/v1/processes/pi-1/steps/complete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"step\":{\"id\":\"stepA\"},\"unknown\":true}"))
+                .andExpect(status().isNoContent());
+        verify(stepCompletionService).completeStep("pi-1", new ProcessStep("stepA", null), null);
+    }
+
+    @Test
+    void completeStepReturns400WhenStepMissing() throws Exception {
+        // §5.1: step отсутствует/null → 400 (ApiError.fields).
+        mockMvc.perform(post("/api/v1/processes/pi-1/steps/complete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Ошибка валидации запроса"))
+                .andExpect(jsonPath("$.fields[0].field").value("step"));
+    }
+
+    @Test
+    void completeStepReturns400WhenStepIdBlank() throws Exception {
+        // §5.1: step.id отсутствует/blank → 400 (ApiError.fields, каскад @Valid).
+        mockMvc.perform(post("/api/v1/processes/pi-1/steps/complete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"step\":{\"name\":\"Шаг А\"}}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.fields[0].field").value("step.id"));
+    }
+
+    @Test
+    void completeStepReturns400WhenBodyNotJson() throws Exception {
+        // §5.1: тело не JSON → 400 «Некорректное тело запроса» (существующий обработчик).
+        mockMvc.perform(post("/api/v1/processes/pi-1/steps/complete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("это не JSON"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Некорректное тело запроса"));
+    }
+
+    @Test
+    void completeStepReturns404WhenProcessInstanceNotFound() throws Exception {
+        // §5.1: активного инстанса нет → 404 (ProcessInstanceNotFoundException).
+        doThrow(new ProcessInstanceNotFoundException("pi-1"))
+                .when(stepCompletionService).completeStep("pi-1", new ProcessStep("stepA", null), null);
+
+        mockMvc.perform(post("/api/v1/processes/pi-1/steps/complete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"step\":{\"id\":\"stepA\"}}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Активный инстанс процесса не найден: pi-1"));
+    }
+
+    @Test
+    void completeStepReturns404WhenActiveStepNotFound() throws Exception {
+        // §5.1: инстанс активен, но активного шага с id нет → 404
+        // (ActiveStepNotFoundException, «…id …»).
+        doThrow(new ActiveStepNotFoundException("pi-1", "stepA"))
+                .when(stepCompletionService).completeStep("pi-1", new ProcessStep("stepA", null), null);
+
+        mockMvc.perform(post("/api/v1/processes/pi-1/steps/complete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"step\":{\"id\":\"stepA\"}}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message")
+                        .value("Активный шаг с id «stepA» не найден в инстансе pi-1"));
     }
 }
