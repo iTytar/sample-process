@@ -43,10 +43,11 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p><b>Debug-логирование (ADR-008, §9.1; дополнено ревизией 3, DEC-012):</b>
  * DEBUG при приёме сырого сообщения (topic/partition/offset, {@code eventType}/
- * {@code businessKey}/{@code processInstanceId}/{@code taskStatus}/
- * {@code taskDefinitionKey}, {@code cloudEvent.id}/{@code type}) и по итогу
- * корреляции (какая ветка сработала / причина пропуска). По умолчанию DEBUG
- * выключен (наследует INFO); поля — идентификаторы/статусы, без PII (NFR-04).
+ * {@code businessKey}/{@code processInstanceId}/{@code taskDefinitionKey},
+ * {@code cloudEvent.id}/{@code type}) и по итогу корреляции (какая ветка
+ * сработала / причина пропуска). По умолчанию DEBUG выключен (наследует INFO);
+ * поля — идентификаторы, без PII (NFR-04). {@code taskStatus} из события и логов
+ * удалён (DEC-015, ADR-014).
  */
 @Service
 public class TaskEventConsumer {
@@ -85,17 +86,20 @@ public class TaskEventConsumer {
         String businessKey = (event.data() == null) ? null : event.data().businessKey();
         String processInstanceId = (event.data() == null)
                 ? null : event.data().processInstanceId();
-        // ADR-009 (ревизия 3, DEC-012): taskStatus — источник состояния, taskDefinitionKey
-        // — fallback ("! <key>"). Читаем как nullable — толерантность к старому контракту.
-        String taskStatus = (event.data() == null) ? null : event.data().taskStatus();
         String taskDefinitionKey = (event.data() == null)
                 ? null : event.data().taskDefinitionKey();
+        // TASK-010 (DEC-002/DEC-005, ADR-011): taskName — имя BPMN-узла (node-level).
+        // Читаем как nullable: старые события поле не несут → null (обратная совместимость,
+        // NFR-03); task-/process-уровень → null (DEC-003).
+        // DEC-015/ADR-014: data.taskStatus не читается (поле удалено; старые события
+        // с taskStatus игнорируются Jackson).
+        String taskName = (event.data() == null) ? null : event.data().taskName();
 
         log.debug("Событие распарсено: topic={}, partition={}, offset={}, eventType={}, "
-                        + "businessKey={}, processInstanceId={}, taskStatus={}, "
-                        + "taskDefinitionKey={}, cloudEventId={}, cloudEventType={}",
+                        + "businessKey={}, processInstanceId={}, taskDefinitionKey={}, "
+                        + "taskName={}, cloudEventId={}, cloudEventType={}",
                 record.topic(), record.partition(), record.offset(), eventType, businessKey,
-                processInstanceId, taskStatus, taskDefinitionKey, eventId, event.type());
+                processInstanceId, taskDefinitionKey, taskName, eventId, event.type());
 
         if (eventType == null || eventType.isBlank()) {
             log.warn("Пропуск события без eventType: id={}, businessKey={}", eventId, businessKey);
@@ -115,9 +119,10 @@ public class TaskEventConsumer {
         try {
             net.tyt.process.model.dto.TaskState state =
                     taskEventService.applyProcessEvent(taskId, eventType, eventId,
-                            processInstanceId, taskStatus, taskDefinitionKey);
-            log.info("Применено событие движка: taskId={}, eventType={}, eventId={}, seq={}",
-                    taskId, eventType, eventId, state.seq());
+                            processInstanceId, taskDefinitionKey, taskName);
+            log.info("Применено событие движка: taskId={}, eventType={}, eventId={}, "
+                            + "taskName={}, taskDefinitionKey={}, seq={}",
+                    taskId, eventType, eventId, taskName, taskDefinitionKey, state.seq());
         } catch (TaskNotFoundException e) {
             // Событие для несуществующей задачи — пропуск + ack (не ретраить вечно).
             log.warn("Пропуск события для несуществующей задачи: taskId={}, id={}",

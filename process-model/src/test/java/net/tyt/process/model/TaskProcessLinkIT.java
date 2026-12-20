@@ -32,7 +32,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <p><b>AC-08</b> — защита от повторного запуска: задача запускаема, если состояние
  * равно {@code process-model.task.initial-state} <b>и</b> {@code processInstanceId == null};
  * после привязки (обратная связь) {@code processInstanceId} сохраняется на задаче →
- * {@code launchable=false}, повторный {@code POST /api/v1/tasks/{id}/process} → <b>409</b>.
+ * {@code acknoledged=false} (флаг переименован из {@code launchable}, DEC-006, TASK-013;
+ * логика — ADR-006 §4: {@code state.id == "initial" && processInstanceId == null}),
+ * повторный {@code POST /api/v1/tasks/{id}/process} → <b>409</b>.
  *
  * <p><b>AC-09</b> — по ревизии 3 (DEC-012/DEC-015) при привязке <b>не</b>
  * добавляется запись состояния: состояние задачи до прихода первого события
@@ -80,18 +82,18 @@ class TaskProcessLinkIT {
     }
 
     // ---------------------------------------------------------------
-    // AC-08: привязка → поля записаны, launchable=false (без записи состояния)
+    // AC-08: привязка → поля записаны, acknoledged=false (без записи состояния)
     // ---------------------------------------------------------------
 
     @Test
-    @DisplayName("POST /api/v1/tasks/{id}/process → 200, processInstanceId/processKey записаны, launchable=false, состояние остаётся «СОЗДАНА»")
-    void associateProcessWritesProcessFieldsAndMakesTaskNonLaunchable() throws Exception {
+    @DisplayName("POST /api/v1/tasks/{id}/process → 200, processInstanceId/processKey записаны, acknoledged=false, состояние остаётся «СОЗДАНА»")
+    void associateProcessWritesProcessFieldsAndMakesTaskNonAcknoledged() throws Exception {
         UUID id = createTask("Привязка к процессу", Urgency.MEDIUM, null);
         String pi = UUID.randomUUID().toString();
 
         // до привязки: задача запускаемая, полей процесса нет (AC-08/AC-10)
         JsonNode before = getTask(id);
-        assertThat(before.get("launchable").asBoolean()).isTrue();
+        assertThat(before.get("acknoledged").asBoolean()).isTrue();
         assertThat(before.hasNonNull("processKey")).isFalse();
         assertThat(before.hasNonNull("processInstanceId")).isFalse();
 
@@ -101,18 +103,20 @@ class TaskProcessLinkIT {
         JsonNode task = response.body();
         assertThat(task.get("processKey").asText()).isEqualTo("sampleProcess");
         assertThat(task.get("processInstanceId").asText()).isEqualTo(pi);
-        // защита от повторного запуска (AC-08): launchable → false
-        assertThat(task.get("launchable").asBoolean()).isFalse();
+        // защита от повторного запуска (AC-08): acknoledged → false
+        assertThat(task.get("acknoledged").asBoolean()).isFalse();
 
         // Ревизия 3 (DEC-012/DEC-015): привязка НЕ создаёт запись состояния —
         // состояние до первого события остаётся «СОЗДАНА» (seq=1).
+        // TASK-013 (ADR-006): state — объект {id, name}.
         JsonNode state = exchange("GET", taskUrl("/" + id + "/state"), null).body();
-        assertThat(state.get("state").asText()).isEqualTo("СОЗДАНА");
+        assertThat(state.get("state").get("name").asText()).isEqualTo("СОЗДАНА");
+        assertThat(state.get("state").get("id").asText()).isEqualTo("initial");
         assertThat(state.get("seq").asLong()).isEqualTo(1L);
 
         JsonNode history = exchange("GET", taskUrl("/" + id + "/history"), null).body();
         assertThat(history.size()).isEqualTo(1);
-        assertThat(history.get(0).get("state").asText()).isEqualTo("СОЗДАНА");
+        assertThat(history.get(0).get("state").get("name").asText()).isEqualTo("СОЗДАНА");
     }
 
     @Test
@@ -134,10 +138,10 @@ class TaskProcessLinkIT {
         assertThat(error.get("message").asText()).isEqualTo("Задача уже в процессе: " + id);
         assertThat(error.has("timestamp")).isTrue();
 
-        // поля процесса не перезаписаны (защита AC-08), launchable остаётся false
+        // поля процесса не перезаписаны (защита AC-08), acknoledged остаётся false
         JsonNode task = getTask(id);
         assertThat(task.get("processInstanceId").asText()).isEqualTo(pi);
-        assertThat(task.get("launchable").asBoolean()).isFalse();
+        assertThat(task.get("acknoledged").asBoolean()).isFalse();
     }
 
     @Test
@@ -170,21 +174,22 @@ class TaskProcessLinkIT {
     }
 
     // ---------------------------------------------------------------
-    // AC-08: launchable = state==initial && processInstanceId==null
+    // AC-08: acknoledged = state.id==initial && processInstanceId==null (ADR-006 §4)
     // ---------------------------------------------------------------
 
     @Test
-    @DisplayName("launchable=false даже при возврате состояния в СОЗДАНА, пока processInstanceId != null")
-    void launchableRemainsFalseWhenStateReturnsToInitialWithProcessBound() throws Exception {
+    @DisplayName("acknoledged=false даже при возврате состояния в {initial, СОЗДАНА}, пока processInstanceId != null")
+    void acknoledgedRemainsFalseWhenStateReturnsToInitialWithProcessBound() throws Exception {
         UUID id = createTask("Возврат состояния", Urgency.MEDIUM, null);
         associateProcess200(id, "sampleProcess", UUID.randomUUID().toString());
 
-        // возврат в начальное состояние (СОЗДАНА), но processInstanceId уже записан
-        changeState(id, "СОЗДАНА");
+        // возврат в начальное состояние по id (ADR-006 §6), но processInstanceId уже записан
+        changeState(id, "initial", "СОЗДАНА");
         JsonNode task = getTask(id);
-        // launchable остаётся false (processInstanceId != null — защита AC-08),
+        // acknoledged остаётся false (processInstanceId != null — защита AC-08),
         // хотя текущее состояние снова равно начальному
-        assertThat(task.get("launchable").asBoolean()).isFalse();
+        assertThat(getState(id).get("state").get("id").asText()).isEqualTo("initial");
+        assertThat(task.get("acknoledged").asBoolean()).isFalse();
     }
 
     // ---------------------------------------------------------------
@@ -259,10 +264,25 @@ class TaskProcessLinkIT {
         return UUID.fromString(response.body().get("id").asText());
     }
 
+    /** PUT /state без id состояния (новое тело, TASK-013/ADR-006 §6). */
     private void changeState(UUID taskId, String state) throws Exception {
+        changeState(taskId, null, state);
+    }
+
+    /** PUT /state с id состояния (ADR-006 §6): body {"state":{"id","name"}}. */
+    private void changeState(UUID taskId, String stateId, String stateName) throws Exception {
+        String stateJson = stateId == null
+                ? "{\"name\":\"" + stateName + "\"}"
+                : "{\"id\":\"" + stateId + "\",\"name\":\"" + stateName + "\"}";
         HttpResult response = exchange("PUT", taskUrl("/" + taskId + "/state"),
-                "{\"state\":\"" + state + "\"}");
+                "{\"state\":" + stateJson + "}");
         assertThat(response.status()).isEqualTo(200);
+    }
+
+    private JsonNode getState(UUID taskId) throws Exception {
+        HttpResult response = exchange("GET", taskUrl("/" + taskId + "/state"), null);
+        assertThat(response.status()).isEqualTo(200);
+        return response.body();
     }
 
     private JsonNode getTask(UUID taskId) throws Exception {

@@ -121,11 +121,16 @@ class TaskListIT {
             assertThat(task.hasNonNull("name")).isTrue();
             assertThat(task.hasNonNull("urgency")).isTrue();
             assertThat(task.hasNonNull("createdAt")).isTrue();
-            // DEC-008: признак запускаемости присутствует в контракте каждой задачи
-            assertThat(task.hasNonNull("launchable")).isTrue();
+            // DEC-008 + DEC-006 (TASK-013): признак acknoledged (переименован из
+            // launchable) присутствует в контракте каждой задачи
+            assertThat(task.hasNonNull("acknoledged")).isTrue();
             assertThat(state.hasNonNull("id")).isTrue();
             assertThat(state.hasNonNull("taskId")).isTrue();
-            assertThat(state.hasNonNull("state")).isTrue();
+            // TASK-013 (ADR-006): state — объект {id, name} (name — непусто;
+            // id — nullable: legacy-записи и ручная смена без id)
+            assertThat(state.get("state").isObject()).isTrue();
+            assertThat(state.get("state").hasNonNull("name")).isTrue();
+            assertThat(state.get("state").has("id")).isTrue();
             assertThat(state.hasNonNull("startedAt")).isTrue();
             assertThat(state.hasNonNull("seq")).isTrue();
             // currentState принадлежит задаче строки
@@ -168,7 +173,8 @@ class TaskListIT {
         assertThat(entry).isNotNull();
         JsonNode currentState = entry.get("currentState");
         assertThat(currentState.get("seq").asLong()).isEqualTo(3L);
-        assertThat(currentState.get("state").asText()).isEqualTo("ГОТОВО");
+        // TASK-013 (ADR-006): state — объект {id, name}
+        assertThat(currentState.get("state").get("name").asText()).isEqualTo("ГОТОВО");
         assertThat(currentState.get("taskId").asText()).isEqualTo(id.toString());
     }
 
@@ -183,12 +189,14 @@ class TaskListIT {
         assertThat(entry).isNotNull();
         JsonNode currentState = entry.get("currentState");
         assertThat(currentState.get("seq").asLong()).isEqualTo(1L);
-        assertThat(currentState.get("state").asText()).isEqualTo("СОЗДАНА");
+        // TASK-013 (ADR-006): начальное состояние — {initial, «СОЗДАНА»}
+        assertThat(currentState.get("state").get("name").asText()).isEqualTo("СОЗДАНА");
+        assertThat(currentState.get("state").get("id").asText()).isEqualTo("initial");
     }
 
     @Test
-    @DisplayName("launchable в списке присутствует и корректен по текущему состоянию (СОЗДАНА → true, иное → false)")
-    void listEntriesCarryLaunchableByCurrentState() throws Exception {
+    @DisplayName("acknoledged в списке присутствует и корректен по текущему состоянию (СОЗДАНА → true, иное → false)")
+    void listEntriesCarryAcknoledgedByCurrentState() throws Exception {
         UUID initialId = createTask("Запускаемая в списке", Urgency.LOW, null);
         UUID changedId = createTask("Незапускаемая в списке", Urgency.LOW, null);
         changeState(changedId, "В РАБОТЕ");
@@ -199,12 +207,12 @@ class TaskListIT {
 
         assertThat(initialEntry).isNotNull();
         assertThat(changedEntry).isNotNull();
-        // каждый entry несёт поле launchable в task (контракт DEC-008)
-        assertThat(initialEntry.get("task").hasNonNull("launchable")).isTrue();
-        assertThat(changedEntry.get("task").hasNonNull("launchable")).isTrue();
-        // по текущему состоянию: СОЗДАНА → true; В РАБОТЕ → false
-        assertThat(initialEntry.get("task").get("launchable").asBoolean()).isTrue();
-        assertThat(changedEntry.get("task").get("launchable").asBoolean()).isFalse();
+        // каждый entry несёт поле acknoledged (переименован из launchable, DEC-006) в task
+        assertThat(initialEntry.get("task").hasNonNull("acknoledged")).isTrue();
+        assertThat(changedEntry.get("task").hasNonNull("acknoledged")).isTrue();
+        // по текущему состоянию: {initial, СОЗДАНА} → true; В РАБОТЕ (id=null) → false
+        assertThat(initialEntry.get("task").get("acknoledged").asBoolean()).isTrue();
+        assertThat(changedEntry.get("task").get("acknoledged").asBoolean()).isFalse();
     }
 
     // ---------------------------------------------------------------
@@ -322,9 +330,10 @@ class TaskListIT {
         return UUID.fromString(response.body().get("id").asText());
     }
 
+    /** PUT /state без id состояния (новое тело, TASK-013/ADR-006 §6). */
     private void changeState(UUID taskId, String state) throws Exception {
         HttpResult response = exchange("PUT", listUrl("/" + taskId + "/state"),
-                "{\"state\":\"" + state + "\"}");
+                "{\"state\":{\"name\":\"" + state + "\"}}");
         assertThat(response.status()).isEqualTo(200);
     }
 

@@ -149,48 +149,50 @@ class TaskApiIT {
     }
 
     // ---------------------------------------------------------------
-    // DEC-008: признак launchable в контракте DTO задачи
+    // DEC-008 + DEC-006 (TASK-013): признак acknoledged в контракте DTO задачи
+    // (чистое переименование из launchable; логика — ADR-006 §4:
+    // state.id == "initial" && processInstanceId == null)
     // ---------------------------------------------------------------
 
     @Test
-    @DisplayName("POST /api/v1/tasks → 201, launchable=true (новая задача в начальном состоянии)")
-    void createTaskReturnsLaunchableTrueForInitialState() throws Exception {
+    @DisplayName("POST /api/v1/tasks → 201, acknoledged=true (новая задача в начальном состоянии)")
+    void createTaskReturnsAcknoledgedTrueForInitialState() throws Exception {
         HttpResult response = exchange("POST", taskUrl(""), taskJson("Запускаемая", "LOW", null));
 
         assertThat(response.status()).isEqualTo(201);
-        assertThat(response.body().get("launchable").asBoolean()).isTrue();
+        assertThat(response.body().get("acknoledged").asBoolean()).isTrue();
     }
 
     @Test
-    @DisplayName("launchable не участвует на входе: POST с launchable=false → 201, launchable=true (асимметрия DEC-008)")
-    void createTaskIgnoresLaunchableFromBody() throws Exception {
+    @DisplayName("acknoledged не участвует на входе: POST с acknoledged=false → 201, acknoledged=true (асимметрия DEC-008)")
+    void createTaskIgnoresAcknoledgedFromBody() throws Exception {
         String body = "{"
-                + "\"name\":\"Игнорирование launchable\","
+                + "\"name\":\"Игнорирование acknoledged\","
                 + "\"urgency\":\"LOW\","
                 + "\"assignee\":null,"
-                + "\"launchable\":false}";
+                + "\"acknoledged\":false}";
         HttpResult response = exchange("POST", taskUrl(""), body);
 
         assertThat(response.status()).isEqualTo(201);
         // системное/выводимое поле: на вход не влияет, новая задача — в начальном состоянии → true
-        assertThat(response.body().get("launchable").asBoolean()).isTrue();
+        assertThat(response.body().get("acknoledged").asBoolean()).isTrue();
     }
 
     @Test
-    @DisplayName("launchable по текущему состоянию: СОЗДАНА → true, В РАБОТЕ → false, возврат в СОЗДАНА → true")
-    void launchableReflectsCurrentStateAmongCreateGetAndStateChange() throws Exception {
+    @DisplayName("acknoledged по текущему состоянию: СОЗДАНА → true, В РАБОТЕ (без id) → false, возврат в СОЗДАНА с id=initial → true")
+    void acknoledgedReflectsCurrentStateAmongCreateGetAndStateChange() throws Exception {
         UUID id = createTask("Состояние и запускаемость", Urgency.MEDIUM, null);
 
-        // новая задача — в начальном состоянии «СОЗДАНА» → запускаемая
-        assertThat(getTask(id).get("launchable").asBoolean()).isTrue();
+        // новая задача — в начальном состоянии {initial, «СОЗДАНА»} → запускаемая
+        assertThat(getTask(id).get("acknoledged").asBoolean()).isTrue();
 
-        // смена на состояние, отличное от начального → не запускаемая
+        // смена на состояние, отличное от начального (id не задан → null) → не запускаемая
         changeState(id, "В РАБОТЕ");
-        assertThat(getTask(id).get("launchable").asBoolean()).isFalse();
+        assertThat(getTask(id).get("acknoledged").asBoolean()).isFalse();
 
-        // возврат в начальное состояние → снова запускаемая
-        changeState(id, "СОЗДАНА");
-        assertThat(getTask(id).get("launchable").asBoolean()).isTrue();
+        // возврат в начальное состояние по id (ADR-006 §4: id == "initial") → снова запускаемая
+        changeState(id, "initial", "СОЗДАНА");
+        assertThat(getTask(id).get("acknoledged").asBoolean()).isTrue();
     }
 
     @Test
@@ -248,7 +250,8 @@ class TaskApiIT {
 
     @Test
     void putStateWithMalformedUuidReturns400() throws Exception {
-        HttpResult response = exchange("PUT", taskUrl("/not-a-uuid/state"), "{\"state\":\"В РАБОТЕ\"}");
+        HttpResult response = exchange("PUT", taskUrl("/not-a-uuid/state"),
+                "{\"state\":{\"name\":\"В РАБОТЕ\"}}");
 
         assertThat(response.status()).isEqualTo(400);
         assertThat(response.body().get("message").asText())
@@ -273,7 +276,10 @@ class TaskApiIT {
         var first = history.get(0);
         assertThat(UUID.fromString(first.get("id").asText())).isNotNull(); // UUID валиден
         assertThat(first.get("taskId").asText()).isEqualTo(id.toString());
-        assertThat(first.get("state").asText()).isEqualTo("СОЗДАНА");
+        // TASK-013 (ADR-006): state — объект {id, name}; начальное состояние — {initial, «СОЗДАНА»}
+        assertThat(first.get("state").isObject()).isTrue();
+        assertThat(first.get("state").get("id").asText()).isEqualTo("initial");
+        assertThat(first.get("state").get("name").asText()).isEqualTo("СОЗДАНА");
         assertThat(first.get("seq").asLong()).isEqualTo(1L);
         Instant startedAt = Instant.parse(first.get("startedAt").asText());
         assertThat(startedAt)
@@ -290,13 +296,15 @@ class TaskApiIT {
         UUID id = createTask("Изменение состояния", Urgency.HIGH, null);
 
         HttpResult put = exchange("PUT", taskUrl("/" + id + "/state"),
-                "{\"state\":\"В РАБОТЕ\"}");
+                "{\"state\":{\"name\":\"В РАБОТЕ\"}}");
 
         assertThat(put.status()).isEqualTo(200);
         var added = put.body();
         assertThat(UUID.fromString(added.get("id").asText())).isNotNull();
         assertThat(added.get("taskId").asText()).isEqualTo(id.toString());
-        assertThat(added.get("state").asText()).isEqualTo("В РАБОТЕ");
+        // новое тело (ADR-006 §6): state = {id, name}; id не задан → null (legacy-форма)
+        assertThat(added.get("state").get("id").isNull()).isTrue();
+        assertThat(added.get("state").get("name").asText()).isEqualTo("В РАБОТЕ");
         assertThat(added.get("seq").asLong()).isEqualTo(2L);
         Instant startedAt = Instant.parse(added.get("startedAt").asText());
         assertThat(startedAt)
@@ -306,8 +314,8 @@ class TaskApiIT {
         assertThat(history.size()).isEqualTo(2);
         assertThat(history.get(0).get("seq").asLong()).isEqualTo(1L);
         assertThat(history.get(1).get("seq").asLong()).isEqualTo(2L);
-        assertThat(history.get(0).get("state").asText()).isEqualTo("СОЗДАНА");
-        assertThat(history.get(1).get("state").asText()).isEqualTo("В РАБОТЕ");
+        assertThat(history.get(0).get("state").get("name").asText()).isEqualTo("СОЗДАНА");
+        assertThat(history.get(1).get("state").get("name").asText()).isEqualTo("В РАБОТЕ");
         // startedAt не убывает (хронологический порядок)
         Instant firstStarted = Instant.parse(history.get(0).get("startedAt").asText());
         Instant secondStarted = Instant.parse(history.get(1).get("startedAt").asText());
@@ -322,11 +330,11 @@ class TaskApiIT {
         changeState(id, "В РАБОТЕ");
 
         HttpResult second = exchange("PUT", taskUrl("/" + id + "/state"),
-                "{\"state\":\"В РАБОТЕ\"}");
+                "{\"state\":{\"name\":\"В РАБОТЕ\"}}");
 
         assertThat(second.status()).isEqualTo(200);
         assertThat(second.body().get("seq").asLong()).isEqualTo(3L);
-        assertThat(second.body().get("state").asText()).isEqualTo("В РАБОТЕ");
+        assertThat(second.body().get("state").get("name").asText()).isEqualTo("В РАБОТЕ");
 
         var history = exchange("GET", taskUrl("/" + id + "/history"), null).body();
         assertThat(history.size()).isEqualTo(3);
@@ -363,12 +371,15 @@ class TaskApiIT {
         assertThat(state.status()).isEqualTo(200);
         var current = state.body();
         assertThat(current.get("seq").asLong()).isEqualTo(3L);
-        assertThat(current.get("state").asText()).isEqualTo("ГОТОВО");
+        assertThat(current.get("state").get("name").asText()).isEqualTo("ГОТОВО");
         // текущее состояние = последняя запись истории (все поля)
         var last = history.get(history.size() - 1);
         assertThat(current.get("id").asText()).isEqualTo(last.get("id").asText());
         assertThat(current.get("taskId").asText()).isEqualTo(last.get("taskId").asText());
-        assertThat(current.get("state").asText()).isEqualTo(last.get("state").asText());
+        assertThat(current.get("state").get("name").asText())
+                .isEqualTo(last.get("state").get("name").asText());
+        assertThat(current.get("state").get("id").isNull())
+                .isEqualTo(last.get("state").get("id").isNull());
         assertThat(current.get("startedAt").asText()).isEqualTo(last.get("startedAt").asText());
         assertThat(current.get("seq").asLong()).isEqualTo(last.get("seq").asLong());
     }
@@ -381,7 +392,8 @@ class TaskApiIT {
 
         assertThat(state.status()).isEqualTo(200);
         var current = state.body();
-        assertThat(current.get("state").asText()).isEqualTo("СОЗДАНА");
+        assertThat(current.get("state").get("name").asText()).isEqualTo("СОЗДАНА");
+        assertThat(current.get("state").get("id").asText()).isEqualTo("initial");
         assertThat(current.get("seq").asLong()).isEqualTo(1L);
         assertThat(current.get("taskId").asText()).isEqualTo(id.toString());
         assertThat(UUID.fromString(current.get("id").asText())).isNotNull();
@@ -413,7 +425,7 @@ class TaskApiIT {
     void putStateForUnknownIdReturns404() throws Exception {
         UUID missing = UUID.randomUUID();
         assertNotFound(missing, taskUrl("/" + missing + "/state"), "PUT",
-                "{\"state\":\"В РАБОТЕ\"}");
+                "{\"state\":{\"name\":\"В РАБОТЕ\"}}");
     }
 
     // ---------------------------------------------------------------
@@ -429,7 +441,7 @@ class TaskApiIT {
         String body = "{"
                 + "\"id\":\"" + fakeId + "\","
                 + "\"taskId\":\"" + fakeTaskId + "\","
-                + "\"state\":\"В РАБОТЕ\","
+                + "\"state\":{\"id\":\"custom\",\"name\":\"В РАБОТЕ\"},"
                 + "\"startedAt\":\"2020-01-01T00:00:00Z\","
                 + "\"seq\":99}";
         HttpResult response = exchange("PUT", taskUrl("/" + id + "/state"), body);
@@ -442,13 +454,47 @@ class TaskApiIT {
         Instant startedAt = Instant.parse(added.get("startedAt").asText());
         assertThat(startedAt) // не 2020 из тела
                 .isBetween(before.minus(DATE_TOLERANCE), Instant.now().plus(DATE_TOLERANCE));
-        assertThat(added.get("state").asText()).isEqualTo("В РАБОТЕ");
+        // новое тело (ADR-006 §6): state.id из тела сохраняется (в отличие от
+        // системных полей записи id/taskId/startedAt/seq — те игнорируются)
+        assertThat(added.get("state").get("id").asText()).isEqualTo("custom");
+        assertThat(added.get("state").get("name").asText()).isEqualTo("В РАБОТЕ");
     }
 
     @Test
-    void putStateWithBlankStateReturns400WithFieldError() throws Exception {
+    @DisplayName("PUT /state с id в теле → запись состояния с этим id (+ кейс с id, ADR-006 §6)")
+    void putStateWithStateIdStoresStateId() throws Exception {
+        UUID id = createTask("PUT с id", Urgency.LOW, null);
+
+        HttpResult response = exchange("PUT", taskUrl("/" + id + "/state"),
+                "{\"state\":{\"id\":\"myStateId\",\"name\":\"В РАБОТЕ\"}}");
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.body().get("state").get("id").asText()).isEqualTo("myStateId");
+        assertThat(response.body().get("state").get("name").asText()).isEqualTo("В РАБОТЕ");
+
+        // id сохраняется в записи (виден в текущем состоянии и истории)
+        HttpResult state = exchange("GET", taskUrl("/" + id + "/state"), null);
+        assertThat(state.body().get("state").get("id").asText()).isEqualTo("myStateId");
+        assertThat(state.body().get("state").get("name").asText()).isEqualTo("В РАБОТЕ");
+        var history = exchange("GET", taskUrl("/" + id + "/history"), null).body();
+        assertThat(history.get(1).get("state").get("id").asText()).isEqualTo("myStateId");
+    }
+
+    @Test
+    void putStateWithBlankStateNameReturns400WithFieldError() throws Exception {
         UUID id = createTask("Пустое состояние", Urgency.LOW, null);
-        HttpResult response = exchange("PUT", taskUrl("/" + id + "/state"), "{\"state\":\"\"}");
+        HttpResult response = exchange("PUT", taskUrl("/" + id + "/state"),
+                "{\"state\":{\"name\":\"\"}}");
+
+        assertThat(response.status()).isEqualTo(400);
+        assertFieldError(response.body(), "state.name");
+    }
+
+    @Test
+    void putStateWithMissingStateObjectReturns400WithFieldError() throws Exception {
+        UUID id = createTask("Без состояния", Urgency.LOW, null);
+        HttpResult response = exchange("PUT", taskUrl("/" + id + "/state"),
+                "{\"taskId\":\"" + id + "\"}");
 
         assertThat(response.status()).isEqualTo(400);
         assertFieldError(response.body(), "state");
@@ -464,13 +510,22 @@ class TaskApiIT {
         return UUID.fromString(response.body().get("id").asText());
     }
 
+    /** PUT /state без id состояния (новое тело, ADR-006 §6): state = {id: null, name}. */
     private void changeState(UUID taskId, String state) throws Exception {
+        changeState(taskId, null, state);
+    }
+
+    /** PUT /state с id состояния (ADR-006 §6): state = {id, name}. */
+    private void changeState(UUID taskId, String stateId, String stateName) throws Exception {
+        String stateJson = stateId == null
+                ? "{\"name\":\"" + stateName + "\"}"
+                : "{\"id\":\"" + stateId + "\",\"name\":\"" + stateName + "\"}";
         HttpResult response = exchange("PUT", taskUrl("/" + taskId + "/state"),
-                "{\"state\":\"" + state + "\"}");
+                "{\"state\":" + stateJson + "}");
         assertThat(response.status()).isEqualTo(200);
     }
 
-    /** Читает задачу целиком (GET /{id}) — для проверки поля {@code launchable}. */
+    /** Читает задачу целиком (GET /{id}) — для проверки поля {@code acknoledged}. */
     private JsonNode getTask(UUID taskId) throws Exception {
         HttpResult response = exchange("GET", taskUrl("/" + taskId), null);
         assertThat(response.status()).isEqualTo(200);

@@ -76,7 +76,7 @@ class PersistenceIT {
 
             HttpResponse<String> put = http.send(
                     request(base + "/api/v1/tasks/" + createdId + "/state", "PUT",
-                            "{\"state\":\"В РАБОТЕ\"}"),
+                            "{\"state\":{\"name\":\"В РАБОТЕ\"}}"),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             assertThat(put.statusCode()).isEqualTo(200);
             assertThat(json.readTree(put.body()).get("seq").asLong()).isEqualTo(2L);
@@ -116,8 +116,12 @@ class PersistenceIT {
             assertThat(states.size()).isEqualTo(2);
             assertThat(states.get(0).get("seq").asLong()).isEqualTo(1L);
             assertThat(states.get(1).get("seq").asLong()).isEqualTo(2L);
-            assertThat(states.get(0).get("state").asText()).isEqualTo("СОЗДАНА");
-            assertThat(states.get(1).get("state").asText()).isEqualTo("В РАБОТЕ");
+            // TASK-013 (ADR-006): state — объект {id, name}; ручная смена без id
+            // сохраняет legacy-форму (id = null)
+            assertThat(states.get(0).get("state").get("id").asText()).isEqualTo("initial");
+            assertThat(states.get(0).get("state").get("name").asText()).isEqualTo("СОЗДАНА");
+            assertThat(states.get(1).get("state").get("id").isNull()).isTrue();
+            assertThat(states.get(1).get("state").get("name").asText()).isEqualTo("В РАБОТЕ");
             assertThat(states.get(0).get("taskId").asText()).isEqualTo(createdId.toString());
             assertThat(states.get(1).get("taskId").asText()).isEqualTo(createdId.toString());
 
@@ -131,7 +135,8 @@ class PersistenceIT {
             JsonNode last = states.get(states.size() - 1);
             assertThat(current.get("id").asText()).isEqualTo(last.get("id").asText());
             assertThat(current.get("startedAt").asText()).isEqualTo(last.get("startedAt").asText());
-            assertThat(current.get("state").asText()).isEqualTo(last.get("state").asText());
+            assertThat(current.get("state").get("name").asText())
+                    .isEqualTo(last.get("state").get("name").asText());
         }
     }
 

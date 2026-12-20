@@ -46,7 +46,6 @@ import tools.jackson.databind.ObjectMapper;
 class TaskEventConsumerTest {
 
     private static final Instant NOW = Instant.parse("2026-12-02T10:15:30.123Z");
-    private static final String TASK_STATUS = "На согласовании";
     private static final String TASK_KEY = "sampleTask";
 
     @Mock
@@ -74,9 +73,15 @@ class TaskEventConsumerTest {
 
     private String cloudEventJson(String businessKey, String id, String eventType,
                                   String processInstanceId) {
+        return cloudEventJson(businessKey, id, eventType, processInstanceId, null);
+    }
+
+    private String cloudEventJson(String businessKey, String id, String eventType,
+                                  String processInstanceId, String taskName) {
         String bk = (businessKey == null) ? "null" : "\"" + businessKey + "\"";
         String et = (eventType == null) ? "null" : "\"" + eventType + "\"";
         String pi = (processInstanceId == null) ? "null" : "\"" + processInstanceId + "\"";
+        String tn = (taskName == null) ? "null" : "\"" + taskName + "\"";
         return "{"
                 + "\"specversion\":\"1.0\","
                 + "\"id\":\"" + id + "\","
@@ -92,7 +97,7 @@ class TaskEventConsumerTest {
                 + "\"eventType\":" + et + ","
                 + "\"timestamp\":\"" + NOW + "\","
                 + "\"businessKey\":" + bk + ","
-                + "\"taskStatus\":\"" + TASK_STATUS + "\""
+                + "\"taskName\":" + tn
                 + "}}";
     }
 
@@ -113,7 +118,7 @@ class TaskEventConsumerTest {
         String eventId = "evt-1";
         when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_KEY, null))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
                         new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
@@ -122,7 +127,50 @@ class TaskEventConsumerTest {
 
         verify(ack).acknowledge();
         verify(taskEventService).applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY);
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_KEY, null);
+    }
+
+    @Test
+    void forwardsTaskNameFromEventToService() throws Exception {
+        // TASK-010 (T-05): taskName из события пробрасывается в applyProcessEvent
+        String businessKey = UUID.randomUUID().toString();
+        String eventId = "evt-taskname";
+        String taskName = "Sample auto task (demo)";
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
+        when(taskEventService.applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1",
+                TASK_KEY, taskName))
+                .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
+                        new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
+
+        consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1", taskName),
+                "task-events", 0, 11L), ack);
+
+        verify(taskEventService).applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1",
+                TASK_KEY, taskName);
+        verify(ack).acknowledge();
+    }
+
+    @Test
+    void oldEventWithoutTaskNamePassesNullToService() throws Exception {
+        // TASK-010 (T-05): старое событие без taskName → null (обратная совместимость, NFR-03)
+        String businessKey = UUID.randomUUID().toString();
+        String eventId = "evt-ontaskname";
+        when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
+        when(taskEventService.applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1",
+                TASK_KEY, null))
+                .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
+                        new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
+
+        consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
+                "task-events", 0, 12L), ack);
+
+        verify(taskEventService).applyProcessEvent(
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1",
+                TASK_KEY, null);
+        verify(ack).acknowledge();
     }
 
     @Test
@@ -134,7 +182,7 @@ class TaskEventConsumerTest {
         when(taskRepository.findByProcessInstanceId("pi-99"))
                 .thenReturn(Optional.of(real));
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi-99", TASK_STATUS, TASK_KEY))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi-99", TASK_KEY, null))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
                         new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
@@ -143,7 +191,7 @@ class TaskEventConsumerTest {
                 "task-events", 0, 1L), ack);
 
         verify(taskEventService).applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi-99", TASK_STATUS, TASK_KEY);
+                UUID.fromString(businessKey), "STARTED", eventId, "pi-99", TASK_KEY, null);
         verify(ack).acknowledge();
     }
 
@@ -154,13 +202,13 @@ class TaskEventConsumerTest {
         Task real = task(taskId);
         // businessKey не-UUID → резервная ветка по processInstanceId (ADR-007)
         when(taskRepository.findByProcessInstanceId("pi-7")).thenReturn(Optional.of(real));
-        when(taskEventService.applyProcessEvent(taskId, "TASK_CREATED", eventId, "pi-7", TASK_STATUS, TASK_KEY))
+        when(taskEventService.applyProcessEvent(taskId, "TASK_CREATED", eventId, "pi-7", TASK_KEY, null))
                 .thenReturn(new TaskState(UUID.randomUUID(), taskId, new net.tyt.process.model.dto.ProcessStep(null, "TASK_CREATED"), NOW, 3L));
 
         consumer.onEvent(record(cloudEventJson("not-a-uuid", eventId, "TASK_CREATED", "pi-7"),
                 "task-events", 0, 2L), ack);
 
-        verify(taskEventService).applyProcessEvent(taskId, "TASK_CREATED", eventId, "pi-7", TASK_STATUS, TASK_KEY);
+        verify(taskEventService).applyProcessEvent(taskId, "TASK_CREATED", eventId, "pi-7", TASK_KEY, null);
         verify(ack).acknowledge();
     }
 
@@ -195,7 +243,7 @@ class TaskEventConsumerTest {
         String eventId = "evt-5";
         when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_KEY, null))
                 .thenThrow(new TaskNotFoundException(UUID.fromString(businessKey)));
 
         consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
@@ -219,7 +267,7 @@ class TaskEventConsumerTest {
         String eventId = "evt-6";
         when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_KEY, null))
                 .thenThrow(new IllegalStateException("db down"));
 
         assertThatThrownBy(() -> consumer.onEvent(
@@ -242,7 +290,7 @@ class TaskEventConsumerTest {
         String eventId = "evt-7";
         when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_KEY, null))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
                         new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
@@ -281,7 +329,7 @@ class TaskEventConsumerTest {
         String eventId = "evt-8";
         when(taskRepository.existsById(UUID.fromString(businessKey))).thenReturn(true);
         when(taskEventService.applyProcessEvent(
-                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
+                UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_KEY, null))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
                         new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
