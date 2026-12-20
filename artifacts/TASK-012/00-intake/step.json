@@ -1,0 +1,11 @@
+{
+  "task": "TASK-012",
+  "step": "intake",
+  "round": 1,
+  "status": "completed",
+  "verdict": "INTAKE_PASSED",
+  "artifacts": ["requirements.md", "questions.md", "decisions.md"],
+  "next_step": "architecture",
+  "completed_at": "2026-12-20T05:15:00Z",
+  "notes": "Ответы пользователя на Q-MGR-01..05 получены; решения DEC-001..DEC-005 зафиксированы. Ключевые: всегда стандартная реализация на бэке (DEC-001), для всех задач serviceTask+userTask (DEC-002), выходной топик = task-events (DEC-003), контракт {processInstanceId, step} (DEC-004), REST-эндпоинт — да (DEC-005)."
+}
