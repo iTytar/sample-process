@@ -76,11 +76,21 @@ services:
       - "${MODEL_PORT:-8081}:8081"
     environment:
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}   # внутренний адрес брокера (FR-04, DEC-011)
+      PROCESS_MODEL_ENGINE_BASE_URL: http://process-engine:8082
+      # --- TASK-010/devops (round-02, зеркально движку): файловый лог модели + DEBUG-уровни
+      # нашего пакета (kafka/service). LOGGING_FILE_NAME -> logging.file.name (Spring Boot);
+      # LOGGING_LEVEL_..._KAFKA/SERVICE -> DEBUG (плюс дефолт DEBUG в application.yml).
+      # Файл пишется в общий .data/logs/ и переживает down/up. INFO-строка «Применено событие
+      # движка» (taskName из TASK-010/dev round-04) печатается и при INFO, DEBUG — детали приёма.
+      LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_KAFKA: DEBUG
+      LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_SERVICE: DEBUG
+      LOGGING_FILE_NAME: /app/logs/process-model.log
     # DEF-001 (DEC-009): H2 с URL jdbc:h2:file:./data/h2/tasks создаёт файл ./data/h2/tasks.mv.db
     # (суффикс .mv.db) — в РОДИТЕЛЬСКОМ каталоге, а не в подкаталоге tasks/. Монтируем родителя
     # ./.data/h2:/app/data/h2, чтобы tasks.mv.db попадал в .data/ (FR-05, DEC-001) и переживал down/up.
     volumes:
       - ./.data/h2:/app/data/h2    # файловая H2, родительский каталог (DEC-009)
+      - ./.data/logs:/app/logs     # TASK-010/devops: файловый лог модели (общий том с движком)
     depends_on:
       kafka:
         condition: service_healthy                # consumer стартует после готовности брокера (DEC-011)
@@ -106,11 +116,17 @@ services:
       - "${ENGINE_PORT:-8082}:8082"
     environment:
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
+      # --- TASK-010/devops (диагностика): файловый лог движка + полный DEBUG-уровень нашего
+      # пакета. LOGGING_FILE_NAME → logging.file.name (Spring Boot); LOGGING_LEVEL_... → DEBUG
+      # (плюс дефолт DEBUG в application.yml). Файл пишется в .data/logs/ и переживает down/up.
+      LOGGING_LEVEL_NET_TYT_PROCESS_ENGINE: DEBUG
+      LOGGING_FILE_NAME: /app/logs/process-engine.log
     # DEF-001 (DEC-009): H2 с URL jdbc:h2:file:./data/h2/engine создаёт файл ./data/h2/engine.mv.db
     # в РОДИТЕЛЬСКОМ каталоге. Монтируем родителя ./.data/h2:/app/data/h2, чтобы engine.mv.db
     # попадал в .data/ и переживал down/up (AC-03/AC-06).
     volumes:
       - ./.data/h2:/app/data/h2    # файловая H2, родительский каталог (DEC-009)
+      - ./.data/logs:/app/logs     # TASK-010/devops: файловый лог движка (см. подъём стенда)
     depends_on:
       kafka:
         condition: service_healthy                # старт после готовности брокера (NFR-02)

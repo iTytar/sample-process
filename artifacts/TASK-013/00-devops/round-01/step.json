@@ -1,0 +1,30 @@
+{
+  "task_id": "TASK-013",
+  "step": "00-devops",
+  "round": 1,
+  "role": "devops",
+  "purpose": "T-05 (DEC-004): одна строка env PROCESS_MODEL_ENGINE_BASE_URL в docker-compose.yml (process-model), ADR-001",
+  "verdict": "READY",
+  "changes": {
+    "docker_compose": "services.process-model.environment: +1 строка PROCESS_MODEL_ENGINE_BASE_URL: http://process-engine:8082; 0 extra-изменений",
+    "other_files": "нет (.env.example, Dockerfile, docker/**, CI — не тронуты)"
+  },
+  "validation": {
+    "command": "docker compose config --quiet",
+    "result": "OK (EXIT=0)",
+    "env_in_rendered_config": "PROCESS_MODEL_ENGINE_BASE_URL: http://process-engine:8082 (process-model, стр. 126 рендера)",
+    "note": "статическая валидация; контейнеры не поднимались и не перезапускались (по указанию менеджера)"
+  },
+  "stand_state": {
+    "process_containers": "process-kafka/-model/-engine/-gateway — Exited (143), остановлены до начала раунда",
+    "network": "process-stack_process-net существует",
+    "started_in_this_step": "false"
+  },
+  "commit": "TASK-013: DEV_OPS round-01 (T-05, compose env)",
+  "questions": [],
+  "risks": [
+    "R-1: в docker-compose.yml до раунда уже были незакоммиченные изменения TASK-010/devops round-02 (файловые логи); коммит T-05 по файлу целиком включает их вместе со строкой T-05",
+    "R-2: стенд к началу раунда был остановлен (в задаче значилось «предзапущен»); DoD T-05 «на стенде клик → 200» требует поднятия стенда с новым образом — выполнится отдельно, на моменте тестирования"
+  ],
+  "created_at": "2026-12-20T05:48:19Z"
+}
