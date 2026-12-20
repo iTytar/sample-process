@@ -1,46 +1,44 @@
 {
   "task_id": "TASK-013",
-  "step": "DESIGN_REVISION",
+  "step": "ARCHITECTURE_REVIEW",
   "round": "03",
   "role": "architect",
-  "basis": "DEC-011 (замечания пользователя DELIVERY round-02, итерация 2/3): «каждый шаг должен останавливаться и ожидать продолжения по клику на состояние»; следующая DELIVERY-итерация (round-03) — финальная",
-  "rework_reason": "DELIVERY_REWORK (DEC-011): нормализация TASK-012/DEC-010 конвертирует только serviceTask; plain bpmn:task (палитра bpmn.io), scriptTask, businessRuleTask, sendTask, manualTask автозавершаются Camunda → шаги «проскакивают» started→completed без ожидания клика (диагноз — 02-development/round-02/plan.md, корень B′)",
+  "rework_reason": "DELIVERY_REWORK (DEC-011, итерация 2/3 — финальная итерация DELIVERY)",
   "status": "DONE",
-  "verdict": "READY_FOR_REVIEW",
-  "approval_mode": "без повторного согласования с пользователем (доработка по прямому указанию пользователя, DEC-011; менеджер запускает разработку сразу)",
+  "verdict": "APPROVED",
   "design_revision": 5,
   "adr": {
-    "new": ["ADR-008-нормализация-всех-task-узлов-в-wait-state-DEC-011.md (расширяет TASK-012 ADR-002 (wait-state-нормализация) и ADR-007 (process-level listener))"],
-    "unchanged": ["ADR-001", "ADR-002", "ADR-003", "ADR-004 (superseded)", "ADR-005", "ADR-006", "ADR-007"]
+    "basis": ["ADR-008 (перечень task-типов + граничные случаи, rev 1)", "ADR-007 (process-level listener, контекст)", "design.md рев. 5"],
+    "changed_in_review": []
   },
-  "task_list": {
-    "T-09": "developer: расширение StepNormalizationService на ВСЕ task-узлы кроме userTask (обобщение replaceWithUserTask на Task, единый проход moddle, не трогать UserTask/CallActivity/SubProcess/Transaction, атрибуты/extension не переносятся, условие байтовой идемпотентности расширено)",
-    "T-10": "developer: unit-тесты (все типы перечня, userTask/CallActivity/SubProcess — не трогаются, receiveTask → userTask, идемпотентность/детерминизм, нерегрессия serviceTask)",
-    "T-11": "tester: IT — модели с plain task/scriptTask/businessRuleTask/sendTask/manualTask/receiveTask → userTask + каждый шаг ждёт клик + PROCESS_COMPLETED → «ЗАВЕРШЕНО»; нерегрессия TASK-012 (serviceTask-кейсы) — обязательна",
-    "T-08_round-03": "tester: финальная регрессия (AC-01/AC-02 в формулировке рев. 5; diff engine — только файлы DEC-010/DEC-011)"
-  },
-  "normalization_type_list": {
-    "converted_to_userTask": ["Task (plain bpmn:task)", "ServiceTask (уже TASK-012 — нерегрессия)", "ScriptTask", "BusinessRuleTask", "SendTask", "ManualTask", "ReceiveTask (решение: конвертируется — в движке нет message-инфраструктуры, клик работает только через tasklist taskService.complete; иначе процесс зависнет навсегда, 404 ActiveStepNotFound)"],
-    "kept_as_is": ["UserTask (нативный wait-state + задача tasklist — единственный тип, который завершает StepCompletionService)"],
-    "not_touched_not_tasks": ["CallActivity (нативный wait-state на вызываемый процесс; шаги called-процесса нормализуются в его деплое)", "SubProcess/AdHocSubProcess/ImplicitSubProcess/Transaction (контейнеры; шаги внутри — тем же проходом по всей модели)", "события/шлюзы/потоки"]
-  },
-  "consequences": {
-    "ui_editor": "без изменений (пользователь рисует любые task-типы, бэк нормализует при деплое)",
-    "demo_sampleProcess": "без изменений (serviceTask уже в перечне)",
-    "it": "расширение ProcessCompletionListenerGuaranteeIT/StandardStepDeploymentIT (T-11)",
-    "regression": "нерегрессия TASK-012 (serviceTask-кейсы) — обязательна",
-    "operational": "R18: ВСЕМ определениям с non-userTask task-узлами нужен редеплой ЕЩЁ РАЗ (включая отредеплоенные в round-02 с plain-шагами, напр. Process_1, sampleProcess v10 с extra-plain-узлом) — документация в delivery-report round-03"
-  },
+  "inputs": [
+    "00-intake/decisions.md (DEC-011)",
+    "04-delivery/round-02/delivery-report.md (вердикт REWORK, формулировка)",
+    "01-architecture/design.md (рев. 5) + adr/ADR-008 + tasks.md (блок Round-03: T-09/T-10)",
+    "02-development/round-03/{plan,changes,self-check,questions-to-manager,step}",
+    "код (working tree на коммите fde48b5): process-engine service/StepNormalizationService.java + StepNormalizationServiceTest.java (26 кейсов)"
+  ],
   "outputs": [
-    "01-architecture/design.md (рев. 5: статус/заголовок; история ревизий +5; §2 scope (process-engine round-03); §3 — новый пункт «Все task-узлы — единый wait-state»; §4.3 — таблица StepNormalizationService (перечень + механика); §7 — примечание о wait-state; §13 NFR-04; §14 AC-01/AC-02/AC-06; §15 +R17/R18/R19; §16 +DEC-011)",
-    "01-architecture/adr/ADR-008-нормализация-всех-task-узлов-в-wait-state-DEC-011.md (новый: контекст, варианты A/B/C, решение, точный перечень, граничные случаи (receiveTask/CallActivity/SubProcess/multi-instance/узел без id), последствия)",
-    "01-architecture/tasks.md (заголовок рев. 5 + блок «Round-03»: T-09/T-10/T-11 + T-08 round-03)",
-    "01-architecture/round-03/step.json",
-    "01-architecture/questions-to-manager.md (секция DESIGN_REVISION рев. 5: новых вопросов нет)"
+    "01-architecture/round-03/review.md (вердикт APPROVED)",
+    "01-architecture/round-03/step.json"
+  ],
+  "coverage": {
+    "T-09 (StepNormalizationService)": "единый проход getModelElementsByType(Task.class) (L107, семантика isA зафиксирована unit ⑫); отбор !(task instanceof UserTask) (L108); replaceWithUserTask обобщён на Task (L240, общий код, import ServiceTask удалён); id/name/Documentation + in/out flows + boundary attachedToRef (L244-272); camunda-атрибуты/script/implementation/messageRef/extension-элементы НЕ переносятся (чистый экземпляр + unit ②③⑥); UserTask/CallActivity/SubProcess-семейство/события-шлюзы — не трогаются (unit ⑦⑧); plain task внутри SubProcess — конвертируется (unit ⑧); ReceiveTask — конвертируется (ADR-008, unit ⑥, messageRef не переносится); байтовая идемпотентность расширена (L111: tasksToConvert.isEmpty() && listenersAdded == 0; unit ⑨ isSameAs / ⑩ пересериализация); точки деплоя без изменений (общий normalize); pom 0 изменений; DEBUG-лог со счётчиком по типам (L121-123, TreeMap)",
+    "T-10 (StepNormalizationServiceTest)": "26 @Test (14 round-01/02 без изменений + 12 новых): 6 новых типов (plain task + Documentation/boundary, scriptTask, businessRuleTask, sendTask, manualTask, receiveTask) → userTask; userTask intact; callActivity/subProcess не трогаются + внутренний plain task конвертируется; isSameAs-идемпотентность; пересериализация при конвертируемых; детерминизм на 4 типах; фиксация семантики getModelElementsByType (8 типов в одной модели → 8 UserTask, 0 non-userTask); **нерегрессия serviceTask-кейсов — 14 кейсов 0 изменений, зелёные**; ProcessServiceTest 29/29 и EngineDeployerTest 2/2 без изменений",
+    "unit_counts": "process-engine 153/153 (141 + 12); process-model 147/147 (sanity, модуль не тронут); IT — T-11 (TESTING round-03)",
+    "zones": "round-03: только 2 файла process-engine + артефакты (declared-список self-check §5/changes.md + сверка working tree; git show fde48b5 недоступен — shell запрещён permissions, наблюдение review §6.3); process-model/gateway/ui/pom — 0 изменений; *IT.java не тронуты",
+    "design_adr_sync": "design рев. 5 + ADR-008 — без изменений в review: реализация не вышла за рамки ADR-008 (перечень/механика/граничные случаи — 1:1)"
+  },
+  "deviations": [],
+  "observations": [
+    "sample-process.bpmn (демо) — НЕ исходные байты: содержит serviceTask → конвертируется → пересериализация (поведение round-01/02 без изменений, EngineDeployerTest 2/2); байтовая идемпотентность ADR-008 п.4 — для моделей без конвертируемых task-узлов (unit ⑨)",
+    "moddle-специфика getIncoming/getOutgoing (child-based view) — контракт нормализации = атрибуты sourceRef/targetRef (читает Camunda); в новых кейсах asserted явно; тестировщику T-11 — ориентироваться на REST/tasklist и XML-атрибуты",
+    "git show fde48b5 не выполнялся (shell запрещён architect'у) — менеджеру: зафиксировать git show --stat fde48b5 в manifest.json при переходе шага",
+    "стенд не поднимался (unit-уровень) — сквозная проверка «каждый шаг ждёт клик» — T-11 + DELIVERY round-03",
+    "R18 (операционно): все определения с non-userTask task-узлами (вкл. отредеплоенные в round-02: Process_1, sampleProcess v10) — повторный редеплой через UI; R17 (receiveTask) — отразить в delivery-report round-03"
   ],
   "open_questions": [],
-  "risks_added": ["R17 (семантика receiveTask: «ждёт сообщение» → «ждёт клик» — решение ADR-008)", "R18 (повторный редеплой round-03 — все определения с non-userTask task-узлами)", "R19 (конверсия теряет camunda-атрибуты/extension-элементы — правило DEC-001 TASK-012 для всего семейства)"],
-  "next_step": "DEVELOPMENT round-03 (T-09/T-10) → ARCHITECTURE_REVIEW round-03 → TESTING round-03 (T-11, T-08) → DELIVERY round-03 (финальная итерация)",
-  "started_at": "2026-12-20T15:00:00Z",
-  "finished_at": "2026-12-20T16:00:00Z"
+  "next_step": "TESTING round-03 (T-11: IT-матрица типов → wait-state + клик + PROCESS_COMPLETED → «ЗАВЕРШЕНО»; нерегрессия TASK-012 — обязательна; T-08 round-03: ./mvnw -B verify, AC-01/AC-02 в формулировке рев. 5, ручной сценарий — по отредеплоенным процессам) → DELIVERY round-03 (финальная итерация)",
+  "started_at": "2026-12-20T16:30:00Z",
+  "finished_at": "2026-12-20T17:30:00Z"
 }
