@@ -184,6 +184,29 @@ header h1 {
   display: inline-block;
 }
 
+/* Кликабельная ячейка «Состояние» (TASK-013, ADR-006 §5/§7, design §10):
+   аффорданс — курсор/hover (паттерн как у .launch-icon); в полёте —
+   :disabled (приглушение — через глобальное button:disabled). */
+.state-action {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0 0.25rem;
+  font-size: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+  color: inherit;
+  text-align: left;
+}
+
+.state-action:hover {
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 0.25rem;
+}
+
+.state-action:disabled {
+  cursor: default;
+}
+
 .state-icon {
   border: 1px solid transparent;
   background: transparent;

@@ -1,0 +1,21 @@
+# Changes: TASK-013, FRONTEND_DEVELOPMENT, round-01
+
+Только зона `process-ui/frontend/**`. `package.json`/`package-lock.json` —
+**без изменений** (NFR-02, проверено git diff).
+
+| Файл | Что изменено | Зачем | Задача |
+|---|---|---|---|
+| `src/types/task.ts` | `+ interface ProcessStep { id: string \| null; name: string }`; `TaskState.state: string` → `ProcessStep`; `StateChangeRequest.state: string` → `ProcessStep`; `+ const SYSTEM_STATE_IDS: readonly string[] = ['initial', 'undefined', 'completed', 'unknown']`; `Task.launchable: boolean` → `Task.acknoledged: boolean` (чистое переименование) | Единый тип состояния задачи (design §5.2, ADR-006 §1, DEC-005 п.2); контракт `PUT /state` (ADR-006 §6 — функция в UI не вызывается, правка только типа); системные id не-шаговых состояний (ADR-006 §5, design §5.2/§5.3) — основание некликабельности; переименование флага по DEC-006 (логика без изменений) | T-06 |
+| `src/api/tasksApi.ts` | `+ completeStep(id): Promise<Task>` — `POST /api/v1/tasks/{id}/complete-step`, **без тела**, `parseResponse<Task>`; комментарий `changeState` — новое тело `{"state": {"id"?,"name"}}` | Новый эндпоинт завершения текущего шага (ADR-003, design §5.1); UI id шага не знает (DEC-002); синхронизация типа с контрактом (ADR-006 §6) | T-06 |
+| `src/components/LaunchControl.tsx` | Проп `currentState: string` → `ProcessStep` (рендер `currentState.name`); `+ processInstanceId: string \| null`, `completing: boolean`, `onCompleteStep(taskId)`; проп `launchable` → `acknoledged` (чистое переименование, рендер «Запуска» без изменений). Ячейка: `isProcessStep = processInstanceId !== null && currentState.id !== null && !SYSTEM_STATE_IDS.includes(currentState.id)` → `<button class="state-action" title="Закончить текущий шаг процесса" aria-label="…">` (+ `disabled={completing}`); иначе `<span class="state-text">` | Кликабельность — из состояния (FR-01, DEC-001, DEC-005 п.3, ADR-006 §5); в полёте только кликнувшая строка заблокирована (FR-04, DEC-003, design §10 «В полёте»); текст отображения без изменений (`state.name`) | T-06 |
+| `src/components/TaskListView.tsx` | `+ completingTaskId: string \| null`, `+ onCompleteStep(taskId)` в пропсах; передача в `LaunchControl`: `currentState={entry.currentState.state}`, `processInstanceId={entry.task.processInstanceId}`, `acknoledged={entry.task.acknoledged}`, `completing={completingTaskId === entry.task.id}`, `onCompleteStep` | Проводка новых пропов на строку таблицы; пер-задача busy (design §10); DEC-006 (передача `acknoledged`) | T-06 |
+| `src/App.tsx` | `+ completingTaskId: string \| null` (useState); `+ sleep` (module-level, `setTimeout`); `+ onCompleteStep(taskId)` (useCallback): запомнить `state.id`/`state.name` кликнутой строки → `setError(null)` → busy → `completeStep(taskId)` → опрос текущей страницы ≤ 10 × 1 s, пока `state.id` и `state.name` совпадают с записанными → `setPage(latest)` + `setCurrentPage(latest.page)`; при ошибке → `setError(err.message)`, `setPage` не сбрасывается; `finally` → сброс busy; `+ import completeStep`; `TaskListView` получает `completingTaskId`/`onCompleteStep` | Обработчик клика (FR-02/FR-04/FR-05, design §7.1/§10): события идут асинхронно (Kafka) — ожидание смены состояния; ошибка — видимая, повторный клик возможен (FR-05); в полёте заблокирована только кликнувшая строка (DEC-003). Замечание: `setCurrentPage(latest.page)` — серверный эхо индекса опрашиваемой страницы, в типовом случае no-op (состояния `page`/`currentPage` остаются консистентными) | T-06 |
+| `src/styles.css` | `+ .state-action` (курсор pointer, hover-подсветка — паттерн `.launch-icon`; `font-size: inherit`, `line-height: 1.5`, `text-align: left`); `+ .state-action:disabled { cursor: default }` (приглушение — существующее глобальное `button:disabled { opacity: 0.6 }`) | Аффорданс кликабельной ячейки (AC-01: курсор/hover); визуализация busy (design §10) | T-06 |
+
+## Нерегрессия (проверено)
+
+- Иконка «Запуск» (▶) — DOM, проп-логика и поведение без изменений
+  (DEC-006: только переименование `launchable` → `acknoledged`).
+- Раздел «Процессы» (моделлер, запуск, удаление) — не затронут.
+- Обработчики `load`/`onLaunched`/модалы — не затронуты.
+- `changeState` в UI не вызывается (проверено grep'ом) — только тип.

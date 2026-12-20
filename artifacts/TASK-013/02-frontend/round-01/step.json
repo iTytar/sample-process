@@ -1,0 +1,49 @@
+{
+  "task": "TASK-013",
+  "role": "frontend",
+  "step": "02-frontend",
+  "round": "round-01",
+  "scope": "process-ui/frontend (T-06): кликабельная ячейка «Состояние» + POST /tasks/{id}/complete-step",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "build": {
+    "tsc": "npx tsc --noEmit → 0 ошибок (exit 0)",
+    "build": "npm run build (vite) → SUCCESS (484 модуля; JS 1 699.91 kB / gzip 475.32 kB; предупреждение chunk>500kB — существующее, не ошибка)",
+    "existingUnitTest": "node tests/bpmnDiagram.unit.mjs (TASK-011) → 8/8 ok (нерегрессия)",
+    "npmInstall": "не переустанавливался: node_modules по актуальному lock-файлу; package.json/package-lock.json — без изменений (NFR-02)"
+  },
+  "closedTasks": ["T-06"],
+  "files": {
+    "main": [
+      "process-ui/frontend/src/types/task.ts",
+      "process-ui/frontend/src/api/tasksApi.ts",
+      "process-ui/frontend/src/components/LaunchControl.tsx",
+      "process-ui/frontend/src/components/TaskListView.tsx",
+      "process-ui/frontend/src/App.tsx",
+      "process-ui/frontend/src/styles.css"
+    ],
+    "artifacts": [
+      "artifacts/TASK-013/02-frontend/round-01/plan.md",
+      "artifacts/TASK-013/02-frontend/round-01/changes.md",
+      "artifacts/TASK-013/02-frontend/round-01/self-check.md",
+      "artifacts/TASK-013/02-frontend/round-01/questions-to-manager.md",
+      "artifacts/TASK-013/02-frontend/round-01/step.json"
+    ]
+  },
+  "contract": {
+    "types": "ProcessStep{id: string|null, name: string}; TaskState.state: ProcessStep; StateChangeRequest.state: ProcessStep; SYSTEM_STATE_IDS = ['initial','undefined','completed','unknown']; Task.launchable → Task.acknoledged (DEC-006, чистое переименование)",
+    "api": "completeStep(id): POST /api/v1/tasks/{id}/complete-step, без тела → 200 Task (parseResponse); changeState — только тип (в UI не вызывается — проверено)",
+    "ui": "кликабельно только при pi != null && state.id != null && !SYSTEM_STATE_IDS.includes(state.id) и не в полёте → button.state-action (title/aria-label 'Закончить текущий шаг процесса'); completing → disabled (per-задача busy); иначе span.state-text; текст — state.name; обработчик: prevState → setError(null) → completeStep → опрос listTasks ≤10×1s (смена id И name) → setPage; ошибка → setError(message), setPage не сбрасывается; finally — сброс busy"
+  },
+  "notTouched": [
+    "process-model/** (включая pom.xml и *IT.java — параллельно developer/tester)",
+    "process-engine/**",
+    "process-gateway/**",
+    "package.json / package-lock.json (0 новых зависимостей, NFR-02)",
+    "кнопка «Запуск» (поведение без изменений, DEC-006)",
+    "раздел «Процессы» (моделлер/запуск/удаление)"
+  ],
+  "manualScenario": "НЕ выполнен: backend T-01..T-04 разрабатывается параллельно (разрешено вызовом); сценарий зафиксирован в self-check.md для ручного прогона/T-08",
+  "openQuestions": [],
+  "notes": "Зона записи соблюдена (process-ui/frontend/** + artifacts/TASK-013/02-frontend/round-01/). Коммит — только файлы этого шага. ./mvnw не запускался. Фоновых процессов/контейнеров/временных файлов не создавалось. manifest.json/history.md — за менеджером (вне зоны frontend)."
+}

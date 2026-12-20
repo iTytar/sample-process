@@ -5,15 +5,28 @@ interface Props {
   page: TaskPage;
   onPageChange: (page: number) => void;
   onLaunch: (taskId: string) => void;
+  /** Идентификатор задачи, чей «завершить шаг» в полёте (TASK-013, DEC-003):
+   *  только её ячейка «Состояние» заблокирована. */
+  completingTaskId: string | null;
+  /** Клик по кликабельной ячейке «Состояние» (TASK-013, FR-02). */
+  onCompleteStep: (taskId: string) => void;
 }
 
 /** Таблица задач + пагинация (design.md §4.5): name, urgency, assignee,
  *  createdAt, currentState.state, currentState.startedAt. Ячейка «Состояние»
- *  — LaunchControl (иконка «Запуск» по `task.launchable`, ADR-006/DEC-008).
+ *  — LaunchControl (текст `state.name`; кликабельна, если процесс запущен и
+ *  состояние — процессный шаг, TASK-013/ADR-006 §5; иконка «Запуск» по
+ *  `task.acknoledged` — переименована из `launchable`, DEC-006).
  *  Ревизия 2 (ADR-007/AC-10): добавлена колонка «Процесс» — `processKey` +
  *  `processInstanceId`, при отсутствии процесса — `-`. Остальные колонки и
  *  пагинация — без изменений (FR-07). */
-export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
+export default function TaskListView({
+  page,
+  onPageChange,
+  onLaunch,
+  completingTaskId,
+  onCompleteStep,
+}: Props) {
   if (page.content.length === 0) {
     return <p className="empty">Задачи не найдены</p>;
   }
@@ -43,8 +56,11 @@ export default function TaskListView({ page, onPageChange, onLaunch }: Props) {
                 <LaunchControl
                   taskId={entry.task.id}
                   currentState={entry.currentState.state}
-                  launchable={entry.task.launchable}
+                  processInstanceId={entry.task.processInstanceId}
+                  acknoledged={entry.task.acknoledged}
+                  completing={completingTaskId === entry.task.id}
                   onLaunch={onLaunch}
+                  onCompleteStep={onCompleteStep}
                 />
               </td>
               <td>{formatInstant(entry.currentState.startedAt)}</td>

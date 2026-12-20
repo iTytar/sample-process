@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, associateTaskProcess, listTasks } from './api/tasksApi';
+import {
+  ApiError,
+  associateTaskProcess,
+  completeStep,
+  listTasks,
+} from './api/tasksApi';
 import {
   deleteProcess,
   getProcessBpmn,
@@ -16,6 +21,11 @@ import Sidebar from './components/Sidebar';
 import Modal from './components/Modal';
 
 const PAGE_SIZE = 20;
+
+/** Задержка `ms` мс (TASK-013: такт опроса состояния после клика,
+ *  существующие средства, без новых зависимостей — NFR-02). */
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Корневой компонент (design.md §9.1-/9.3, ADR-004/005): постоянное боковое
  *  меню «Задачи / Процессы» (Sidebar) + условный контент. Раздел «Задачи» — это
@@ -34,6 +44,11 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [launchTaskId, setLaunchTaskId] = useState<string | null>(null);
+  /** Задача, чей «завершить шаг» в полёте (TASK-013, DEC-003): только её
+   *  ячейка «Состояние» заблокирована (защита от двойного клика). */
+  const [completingTaskId, setCompletingTaskId] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async (pageIndex: number) => {
     setLoading(true);
@@ -85,6 +100,59 @@ export default function App() {
       refreshCurrent(); // после запуска — перезапрос текущей страницы (FR-07)
     },
     [closeLaunch, refreshCurrent],
+  );
+
+  /** Клик по ячейке «Состояние» (TASK-013, FR-02/FR-04/FR-05, design
+   *  §7.1/§10): `completeStep(taskId)` (POST /tasks/{id}/complete-step,
+   *  без тела) → при успехе ожидание смены состояния (события идут асинхронно
+   *  через Kafka): опрос текущей страницы `listTasks` ≤ 10 × 1 s, пока
+   *  `state.id` и `state.name` строки совпадают с записанными до клика →
+   *  применить свежие данные. При ошибке (404/409/502/503/сеть) — видимое
+   *  сообщение в существующем error-блоке, страница НЕ сбрасывается, строка
+   *  остаётся кликабельной (FR-05). В полёте заблокирована только кликнувшая
+   *  строка (completingTaskId, DEC-003); busy сбрасывается в finally. */
+  const onCompleteStep = useCallback(
+    async (taskId: string) => {
+      // Состояние кликнутой строки до клика — цель ожидания смены.
+      const clicked = page?.content.find((e) => e.task.id === taskId);
+      const prevStateId = clicked?.currentState.state.id ?? null;
+      const prevStateName = clicked?.currentState.state.name ?? '';
+      const pageIndex = currentPage;
+
+      setError(null);
+      setCompletingTaskId(taskId);
+      try {
+        await completeStep(taskId);
+        // Ожидание смены состояния: опрашиваем текущую страницу, пока id и
+        // name состояния не изменятся (или строка не исчезнет из списка).
+        let latest: TaskPage | null = null;
+        for (let attempt = 0; attempt < 10; attempt += 1) {
+          await sleep(1000);
+          latest = await listTasks(pageIndex, PAGE_SIZE);
+          const current = latest.content.find((e) => e.task.id === taskId);
+          const state = current?.currentState.state;
+          if (
+            !state ||
+            state.id !== prevStateId ||
+            state.name !== prevStateName
+          ) {
+            break; // состояние сменилось — дальше обновляем по данным
+          }
+        }
+        if (latest) {
+          setPage(latest);
+          setCurrentPage(latest.page);
+        }
+      } catch (err) {
+        // Ошибка — видимая, без молчаливого бездействия; страница не сбрасывается.
+        setError(
+          err instanceof Error ? err.message : 'Не удалось завершить шаг',
+        );
+      } finally {
+        setCompletingTaskId(null);
+      }
+    },
+    [page, currentPage],
   );
 
   // --- раздел «Процессы» (FR-01..06) ---
@@ -251,6 +319,8 @@ export default function App() {
                     page={page}
                     onPageChange={setCurrentPage}
                     onLaunch={openLaunch}
+                    completingTaskId={completingTaskId}
+                    onCompleteStep={onCompleteStep}
                   />
                 ) : (
                   <p>Нет данных</p>

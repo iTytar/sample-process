@@ -51,7 +51,27 @@ export async function associateTaskProcess(
   return parseResponse<Task>(response);
 }
 
-/** Смена состояния — PUT /api/v1/tasks/{id}/state → 200, TaskState. */
+/** Завершение текущего шага процесса задачи (TASK-013, ADR-003, FR-02):
+ *  POST /api/v1/tasks/{id}/complete-step, **без тела** → 200, Task.
+ *  process-model сама знает `processInstanceId` и активный шаг и завершает
+ *  у движка именно его (DEC-002 — UI id шага не знает). Исходы — по design
+ *  §5.1: 404 (задача), 400 (UUID), 409 (нет процесса / нет активного шага /
+ *  процесс завершён), 502/503 (движок) → `ApiError` с сообщением. */
+export async function completeStep(id: string): Promise<Task> {
+  const response = await fetch(
+    `${TASKS_URL}/${encodeURIComponent(id)}/complete-step`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return parseResponse<Task>(response);
+}
+
+/** Смена состояния — PUT /api/v1/tasks/{id}/state → 200, TaskState.
+ *  Тело (TASK-013, ADR-006 §6): `{"state": {"id": "…" (опц.), "name": "…"
+ *  (обяз., 1..100)}}`. В UI функция не вызывается (проверено) — типизация
+ *  только под контракт. */
 export async function changeState(
   id: string,
   body: StateChangeRequest,
