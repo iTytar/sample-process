@@ -1,0 +1,11 @@
+{
+  "task": "TASK-013",
+  "step": "intake",
+  "round": 1,
+  "status": "completed",
+  "verdict": "INTAKE_COMPLETE",
+  "artifacts": ["requirements.md", "questions.md", "decisions.md", "step.json"],
+  "decisions": ["DEC-001", "DEC-002", "DEC-003"],
+  "open_questions": [],
+  "next_step": "architecture"
+}
