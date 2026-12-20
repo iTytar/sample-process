@@ -1,21 +1,26 @@
 {
   "id": "TASK-013",
   "title": "Кликабельное состояние задачи: завершение текущего шага процесса по клику",
-  "status": "DELIVERY",
-  "round": 1,
+  "status": "DEVELOPMENT",
+  "round": 2,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "delivery",
-  "updated_at": "2026-12-20T15:15:00Z",
+  "current_step": "development",
+  "updated_at": "2026-12-20T16:00:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
     "architecture_approval": "passed",
     "devops": "passed",
-    "development": "passed",
+    "development": "rework_required",
     "frontend_development": "passed",
     "architecture_review": "passed",
     "testing": "passed",
-    "delivery": "awaiting_user"
+    "delivery": "rework_requested"
+  },
+  "rework": {
+    "reason": "DELIVERY_REWORK",
+    "iteration": 1,
+    "decision": "DEC-009"
   }
 }
