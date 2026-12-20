@@ -1,14 +1,19 @@
 {
   "id": "TASK-012",
   "title": "Единая стандартная реализация шагов: ожидание завершения шага через входной топик",
-  "status": "ARCHITECTURE_APPROVAL",
+  "status": "ARCHITECTURE",
   "round": 1,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "architecture_approval",
-  "updated_at": "2026-12-20T05:30:00Z",
+  "current_step": "architecture",
+  "updated_at": "2026-12-20T05:45:00Z",
   "gates": {
     "intake": "passed",
-    "architecture": "ready_for_approval"
+    "architecture": "revision_required"
+  },
+  "approval": {
+    "iteration": 1,
+    "result": "changes_requested",
+    "decision": "DEC-008"
   }
 }
