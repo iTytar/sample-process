@@ -1,0 +1,64 @@
+{
+  "task": "TASK-013",
+  "step": "DEVELOPMENT",
+  "round": "03",
+  "role": "developer",
+  "rework_reason": "DELIVERY_REWORK (DEC-011, итерация 2/3 — финальная итерация DELIVERY)",
+  "scope": "process-engine (service/StepNormalizationService + StepNormalizationServiceTest); артефакты. process-model, process-gateway, process-ui, pom.xml — 0 изменений; *IT.java — не тронуты (T-11 за тестировщиком)",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "design_basis": [
+    "00-intake/decisions.md (DEC-011 — замечания DELIVERY round-02)",
+    "01-architecture/design.md (рев. 5, §3/§4.3/§7/§14/§15)",
+    "01-architecture/adr/ADR-008 (перечень task-типов + граничные случаи, rev 1)",
+    "01-architecture/tasks.md (блок Round-03: T-09, T-10 — исполнены; T-11 — тестировщик)"
+  ],
+  "requirement": "«Каждый шаг должен останавливаться и ожидать продолжения по клику на состояние» — все task-узлы семейства bpmn:Task, кроме userTask, конвертируются в userTask (wait-state) при нормализации деплоя",
+  "implemented": [
+    "T-09: StepNormalizationService — единый проход getModelElementsByType(Task.class) (moddle — все подтипы), отбор кроме UserTask; replaceWithUserTask обобщён с ServiceTask на Task (общий код); camunda-атрибуты/BPMN-атрибуты (script, implementation, messageRef)/extension-элементы не переносятся; CallActivity/SubProcess-семейство/события/шлюзы не трогаются, шаги внутри контейнеров — тем же проходом; ReceiveTask конвертируется (ADR-008), messageRef не переносится; байтовая идемпотентность расширена (tasksToConvert.isEmpty() && listenersAdded == 0); DEBUG-лог со счётчиком по типам; точки деплоя ProcessService/EngineDeployer без изменений (общий normalize); pom.xml — 0 изменений",
+    "T-10: StepNormalizationServiceTest +12 кейсов (14→26): все типы перечня (plain Task c documentation+boundary, ScriptTask c script/scriptFormat, BusinessRuleTask c implementation, SendTask, ManualTask, ReceiveTask c messageRef → userTask: id/name/flows/boundary); UserTask не меняется; CallActivity/SubProcess не трогаются + task внутри subprocess конвертируется; байтовая идемпотентность (userTask+CallActivity+listener'ы → isSameAs; plain+script → пересериализация); детерминизм на 4 типах (повторная нормализация → те же байты); фиксация семантики getModelElementsByType(Task.class) (7 подтипов + userTask в одной модели); нерегрессия: 14 кейсов round-01/02 без изменений, зелёные"
+  ],
+  "changed_files": {
+    "process-engine/src/main": [
+      "service/StepNormalizationService.java (проход по Task-семейству, replaceWithUserTask(Task), расширенная идемпотентность, DEBUG по типам, javadoc под ADR-008)"
+    ],
+    "process-engine/src/test": [
+      "service/StepNormalizationServiceTest.java (+12 кейсов, 14→26; +helpers modelWithTaskNode/assertConvertedToUserTask/flowBySource/flowByTarget; 14 прежних — без изменений)"
+    ],
+    "artifacts": [
+      "artifacts/TASK-013/02-development/round-03/plan.md",
+      "artifacts/TASK-013/02-development/round-03/changes.md",
+      "artifacts/TASK-013/02-development/round-03/self-check.md",
+      "artifacts/TASK-013/02-development/round-03/questions-to-manager.md",
+      "artifacts/TASK-013/02-development/round-03/step.json"
+    ]
+  },
+  "not_touched": [
+    "process-model/** (147/147 — sanity), process-gateway/**, process-ui/**, pom.xml (root и process-engine)",
+    "process-engine main кроме StepNormalizationService: ProcessService, EngineDeployer, ProcessEngineConfig, TaskEventPayload, KafkaTaskEventPublisher, ProcessCompletionListener, TaskEventPublishingListener, TaskEventPublishingTaskListener, untracked GlobalActivityNodeEventPublishingBpmnParseListener/ProcessBpmnDto — не тронуты, в коммит не включены",
+    "process-engine test кроме StepNormalizationServiceTest: CloudEventTest, KafkaTaskEventPublisherTest, ProcessCompletionListenerTest, TaskEventPublishingListenerTest, TaskEventPublishingTaskListenerTest и др. — без изменений (TASK-010 dirt — не в коммит)",
+    "*IT.java и src/test/resources/it/** (T-11 — зона тестировщика)",
+    "manifest.json/history.md — зона менеджера, в коммит не входят"
+  ],
+  "build": {
+    "commands": [
+      "./mvnw -B -pl process-engine -am compile",
+      "./mvnw -B -pl process-engine -am test",
+      "./mvnw -B -pl process-model -am test (sanity)"
+    ],
+    "result": "BUILD SUCCESS — process-engine 153/153 (StepNormalizationServiceTest 26, ProcessServiceTest 29, EngineDeployerTest 2 — нерегрессия зелёная); process-model 147/147",
+    "full_verify": "не запускался (по заданию: IT — T-11, зона тестировщика)"
+  },
+  "nonregression_serviceTask": "14 кейсов StepNormalizationServiceTest round-01/02 (вкл. все serviceTask-кейсы: replaces/removes/switches/subprocess/multi-process/without-name/deterministic/idempotent) — 0 изменений в коде, все зелёные; ProcessServiceTest/EngineDeployerTest — без изменений, зелёные",
+  "stand": "не поднимался (unit-уровень; стенд к началу раунда остановлен — состояние не менялось)",
+  "cleanup": {
+    "docker": "не запускался — останавливать нечего (подтверждено)",
+    "tmp": "/tmp/opencode/ucdebug/ и uc-debug.java (moddle-debug) — удалены, /tmp/opencode пуст"
+  },
+  "open_questions": [],
+  "risks": [
+    "Сквозная проверка на стенде (демо/IT) — за T-11: ожидается, что каждый шаг любого типа ждёт клик; IT-матрица типов — в тест-репорте round-03",
+    "R18 (design §15 рев. 5): определениям с non-userTask task-узлами (включая отредеплоенные в round-02 с plain-шагами) нужен повторный редеплой через UI — операционно, на DELIVERY round-03",
+    "moddle-специфика getIncoming/getOutgoing (child-based) — зафиксирована в self-check.md §2; контракт нормализации — атрибуты sourceRef/targetRef"
+  ]
+}

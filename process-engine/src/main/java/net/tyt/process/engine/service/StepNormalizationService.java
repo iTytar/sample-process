@@ -5,6 +5,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import net.tyt.process.engine.exception.InvalidBpmnException;
 import org.camunda.bpm.model.bpmn.Bpmn;
@@ -14,7 +16,7 @@ import org.camunda.bpm.model.bpmn.instance.Documentation;
 import org.camunda.bpm.model.bpmn.instance.ExtensionElements;
 import org.camunda.bpm.model.bpmn.instance.Process;
 import org.camunda.bpm.model.bpmn.instance.SequenceFlow;
-import org.camunda.bpm.model.bpmn.instance.ServiceTask;
+import org.camunda.bpm.model.bpmn.instance.Task;
 import org.camunda.bpm.model.bpmn.instance.UserTask;
 import org.camunda.bpm.model.bpmn.instance.camunda.CamundaExecutionListener;
 import org.camunda.bpm.model.xml.instance.ModelElementInstance;
@@ -24,15 +26,28 @@ import org.springframework.stereotype.Service;
 
 /**
  * Нормализация BPMN-модели перед деплоем (TASK-012, ADR-001/ADR-002 рев. 2, DEC-001;
- * TASK-013 round-02, DEC-010 — process-level завершающий listener).
+ * TASK-013 round-02, DEC-010 — process-level завершающий listener; TASK-013 round-03,
+ * DEC-011/ADR-008 — ВСЕ task-узлы, кроме {@code userTask}).
  *
- * <p>Единый стандартный механизм ожидания для всех шагов: каждый {@code serviceTask}
- * (любой вложенности: процесс, subprocess) заменяется на {@code userTask} с тем же
- * {@code id}; копируются {@code name} и {@code documentation}; входящие/исходящие
- * {@code sequenceFlow} и boundary-события ({@code attachedToRef}) переключаются на новый
- * узел. camunda-атрибуты реализации ({@code class}/{@code delegateExpression}/
- * {@code expression}/{@code type}) и extension-элементы узла <b>не переносятся</b> —
- * «ручная» реализация serviceTask не используется (DEC-001).
+ * <p>Единый стандартный механизм ожидания для всех шагов («каждый шаг останавливается
+ * и ожидает продолжения по клику» — DEC-011): каждый task-узел семейства
+ * {@code bpmn:Task}, <b>кроме {@code userTask}</b> — {@code task} (plain),
+ * {@code serviceTask}, {@code scriptTask}, {@code businessRuleTask}, {@code sendTask},
+ * {@code manualTask}, {@code receiveTask} (любой вложенности: процесс, subprocess) —
+ * заменяется на {@code userTask} с тем же {@code id}; копируются {@code name} и
+ * {@code documentation}; входящие/исходящие {@code sequenceFlow} и boundary-события
+ * ({@code attachedToRef}) переключаются на новый узел. camunda-атрибуты реализации
+ * ({@code class}/{@code delegateExpression}/{@code expression}/{@code type}),
+ * BPMN-специфичные атрибуты ({@code script}/{@code scriptFormat},
+ * {@code implementation}, {@code messageRef}) и extension-элементы узла
+ * <b>не переносятся</b> — «ручная» реализация не используется, единый wait-state
+ * «шаг ждёт клик» (DEC-001, DEC-011). {@code userTask} — без изменений (нативный
+ * wait-state + задача в tasklist); {@code CallActivity},
+ * {@code SubProcess}/{@code AdHocSubProcess}/{@code ImplicitSubProcess}/{@code Transaction},
+ * события/шлюзы/потоки — не трогать (не task-узлы; шаги <b>внутри</b> контейнеров
+ * конвертируются тем же проходом по всей модели). {@code receiveTask} конвертируется
+ * намеренно (ADR-008 «Граничные случаи»: в движке нет message-инфраструктуры, клик
+ * работает только через tasklist — иначе процесс завис бы навсегда).
  *
  * <p><b>Гарантия process-level завершающего listener'а (DEC-010):</b> на каждом
  * {@code <process>} модели гарантируется
@@ -43,9 +58,10 @@ import org.springframework.stereotype.Service;
  * включая определения, созданные в UI и старые, не несущие вшитого listener'а.
  * Идемпотентно: идентичный listener уже присутствует → дубль не добавляется.
  *
- * <p>Идемпотентна: модель без {@code serviceTask} <b>и</b> со всем набором
- * process-level listener'ов возвращается без пересериализации (те же исходные
- * байты). Parse-ошибка → {@link InvalidBpmnException} (→ 400 при деплое).
+ * <p>Идемпотентна: модель <b>без task-узлов, требующих конверсии</b> (только
+ * {@code userTask} и не-task-элементы) <b>и</b> со всем набором process-level
+ * listener'ов возвращается без пересериализации (те же исходные байты).
+ * Parse-ошибка → {@link InvalidBpmnException} (→ 400 при деплое).
  */
 @Service
 public class StepNormalizationService {
@@ -62,13 +78,20 @@ public class StepNormalizationService {
     static final String PROCESS_END_EVENT = "end";
 
     /**
-     * Нормализует BPMN-модель: каждый {@code serviceTask} → {@code userTask}
-     * (см. класс-комментарий) + гарантия process-level завершающего listener'а
-     * на каждом {@code <process>} (DEC-010).
+     * Нормализует BPMN-модель: каждый task-узел семейства {@code bpmn:Task},
+     * кроме {@code userTask} → {@code userTask} (см. класс-комментарий, DEC-011/ADR-008)
+     * + гарантия process-level завершающего listener'а на каждом {@code <process>}
+     * (DEC-010).
+     *
+     * <p>Проход — {@code model.getModelElementsByType(Task.class)} (moddle отдаёт
+     * ВСЕ элементы с типом, являющимся подтипом {@code bpmn:task}: plain {@code task},
+     * {@code serviceTask}, {@code scriptTask}, {@code businessRuleTask},
+     * {@code sendTask}, {@code manualTask}, {@code receiveTask}, {@code userTask});
+     * отбор — кроме {@code UserTask} (нативный wait-state, как есть).
      *
      * @param bpmnXml исходный BPMN 2.0 XML (UTF-8)
-     * @return нормализованный BPMN 2.0 XML; если ни {@code serviceTask}, ни
-     *         отсутствующий process-level listener'ов нет — исходные байты без
+     * @return нормализованный BPMN 2.0 XML; если ни task-узлов, требующих конверсии,
+     *         ни отсутствующих process-level listener'ов нет — исходные байты без
      *         пересериализации
      * @throws InvalidBpmnException если XML/BPMN-модель не разбирается (→ 400)
      */
@@ -79,26 +102,57 @@ public class StepNormalizationService {
         } catch (Exception e) {
             throw new InvalidBpmnException("Не удалось разобрать BPMN-модель для нормализации", e);
         }
-        List<ServiceTask> serviceTasks = new ArrayList<>(model.getModelElementsByType(ServiceTask.class));
+        // DEC-011 (ADR-008): единый проход по семейству bpmn:Task (moddle — включая
+        // подтипы); userTask исключается — нативный wait-state.
+        List<Task> tasksToConvert = new ArrayList<>(model.getModelElementsByType(Task.class)).stream()
+                .filter(task -> !(task instanceof UserTask))
+                .toList();
         int listenersAdded = ensureProcessCompletionListeners(model);
-        if (serviceTasks.isEmpty() && listenersAdded == 0) {
-            // Идемпотентность (ADR-002): без serviceTask, и process-level
-            // listener'ы (DEC-010) уже на месте — исходные байты без пересериализации.
+        if (tasksToConvert.isEmpty() && listenersAdded == 0) {
+            // Идемпотентность (ADR-002, расширена ADR-008): без task-узлов,
+            // требующих конверсии, и process-level listener'ы (DEC-010) уже на месте
+            // — исходные байты без пересериализации.
             return bpmnXml;
         }
-        for (ServiceTask serviceTask : serviceTasks) {
-            replaceWithUserTask(model, serviceTask);
+        for (Task task : tasksToConvert) {
+            replaceWithUserTask(model, task);
         }
         // Наблюдаемость (design §13): факт нормализации — DEBUG (без PII).
-        log.debug("Нормализация BPMN: заменено serviceTask-узла(ов) = {}, "
+        log.debug("Нормализация BPMN: конвертировано task-узлов (кроме userTask) = {} [{}], "
                 + "добавлено process-level listener'ов (DEC-010) = {}",
-                serviceTasks.size(), listenersAdded);
+                tasksToConvert.size(), convertedByType(tasksToConvert), listenersAdded);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Bpmn.writeModelToStream(out, model);
             return out.toByteArray();
         } catch (Exception e) {
             throw new IllegalStateException("Не удалось сериализовать нормализованную BPMN-модель", e);
         }
+    }
+
+    /**
+     * Сводка конвертированных узлов по типам для DEBUG-лога (без PII), напр.
+     * {@code task=1, receiveTask=1} (имена — moddle-типы без префикса {@code bpmn:}).
+     */
+    private static String convertedByType(List<Task> tasks) {
+        Map<String, Integer> byType = new TreeMap<>();
+        for (Task task : tasks) {
+            byType.merge(typeNameWithoutPrefix(task), 1, Integer::sum);
+        }
+        StringBuilder summary = new StringBuilder();
+        byType.forEach((type, count) -> {
+            if (summary.length() > 0) {
+                summary.append(", ");
+            }
+            summary.append(type).append('=').append(count);
+        });
+        return summary.toString();
+    }
+
+    /** Имя moddle-типа узла без префикса пространства имён ({@code bpmn:task} → {@code task}). */
+    private static String typeNameWithoutPrefix(Task task) {
+        String typeName = task.getElementType().getTypeName();
+        int idx = typeName.indexOf(':');
+        return idx >= 0 ? typeName.substring(idx + 1) : typeName;
     }
 
     /**
@@ -160,32 +214,37 @@ public class StepNormalizationService {
     }
 
     /**
-     * Заменяет один {@code serviceTask} на {@code userTask} с тем же {@code id}
-     * (idempotency ключа корреляции — ADR-005 рев. 2: {@code taskDefinitionKey} = id узла):
+     * Заменяет один task-узел семейства {@code bpmn:Task} (кроме {@code userTask} —
+     * он в этот метод не попадает, отбор в {@link #normalize(byte[])}) на
+     * {@code userTask} с тем же {@code id} (idempotency ключа корреляции —
+     * ADR-005 рев. 2: {@code taskDefinitionKey} = id узла):
      *
      * <ol>
      *   <li>новый {@code userTask} с тем же {@code id}; копируются {@code name} и
-     *       {@code documentation};</li>
+     *       {@code documentation} (метод работает только с общими для всего
+     *       {@code Task}-семейства атрибутами/дочерними элементами — общий код
+     *       для всех типов, ADR-008);</li>
      *   <li>узел вставляется в тот же родитель (process/subprocess) на том же месте;</li>
      *   <li>входящие/исходящие {@code sequenceFlow} и boundary-события
      *       ({@code attachedToRef}) переключаются на новый узел (id совпадает — ссылки
      *       остаются валидными, переключение выполняется явно);</li>
-     *   <li>camunda-атрибуты реализации и extension-элементы узла не переносятся
-     *       (новый экземпляр — «чистый» узел, DEC-001);</li>
-     *   <li>старый {@code serviceTask} удаляется из модели.</li>
+     *   <li>camunda-атрибуты реализации, BPMN-специфичные атрибуты ({@code script},
+     *       {@code messageRef}, ...) и extension-элементы узла не переносятся
+     *       (новый экземпляр — «чистый» узел, DEC-001/DEC-011);</li>
+     *   <li>старый task-узел удаляется из модели.</li>
      * </ol>
      *
-     * @param model       BPMN-модель (модифицируется)
-     * @param serviceTask заменяемый узел
+     * @param model BPMN-модель (модифицируется)
+     * @param task  заменяемый узел (любой подтип {@code Task}, кроме {@code UserTask})
      */
-    private void replaceWithUserTask(BpmnModelInstance model, ServiceTask serviceTask) {
-        ModelElementInstance parent = serviceTask.getParentElement();
+    private void replaceWithUserTask(BpmnModelInstance model, Task task) {
+        ModelElementInstance parent = task.getParentElement();
 
         UserTask userTask = model.newInstance(UserTask.class);
-        userTask.setId(serviceTask.getId());
-        userTask.setName(serviceTask.getName());
+        userTask.setId(task.getId());
+        userTask.setName(task.getName());
         // Копирование documentation (общий moddle-API: дочерние элементы узла).
-        for (Documentation doc : serviceTask.getChildElementsByType(Documentation.class)) {
+        for (Documentation doc : task.getChildElementsByType(Documentation.class)) {
             Documentation copy = model.newInstance(Documentation.class);
             copy.setTextContent(doc.getTextContent());
             userTask.addChildElement(copy);
@@ -193,21 +252,21 @@ public class StepNormalizationService {
 
         // Замена узла в родителе с сохранением позиции (id совпадает — ссылки
         // sequenceFlow/attachedToRef остаются валидными; переключение — ниже).
-        parent.replaceChildElement(serviceTask, userTask);
+        parent.replaceChildElement(task, userTask);
 
         // Переключение in/out SequenceFlow (явно, по id узла — ADR-002 §7.1;
         // ссылки в модели типизированные: source/target = FlowNode).
         for (SequenceFlow flow : model.getModelElementsByType(SequenceFlow.class)) {
-            if (serviceTask.getId().equals(nodeId(flow.getSource()))) {
+            if (task.getId().equals(nodeId(flow.getSource()))) {
                 flow.setSource(userTask);
             }
-            if (serviceTask.getId().equals(nodeId(flow.getTarget()))) {
+            if (task.getId().equals(nodeId(flow.getTarget()))) {
                 flow.setTarget(userTask);
             }
         }
         // Boundary-события, прикреплённые к узлу (attachedToRef → getAttachedTo).
         for (BoundaryEvent boundary : model.getModelElementsByType(BoundaryEvent.class)) {
-            if (serviceTask.getId().equals(nodeId(boundary.getAttachedTo()))) {
+            if (task.getId().equals(nodeId(boundary.getAttachedTo()))) {
                 boundary.setAttachedTo(userTask);
             }
         }
