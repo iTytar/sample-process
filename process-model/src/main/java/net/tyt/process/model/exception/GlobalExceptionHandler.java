@@ -23,6 +23,13 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  *   <li>404 — задача не найдена ({@link TaskNotFoundException});</li>
  *   <li>409 — задача уже в процессе ({@link TaskAlreadyInProcessException},
  *       ревизия 2, ADR-007/DEC-010 — защита от повторного запуска, AC-08);</li>
+ *   <li>409 — завершить шаг: у задачи нет процесса
+ *       ({@link TaskNotInProcessException}) / активного шага нет
+ *       ({@link TaskHasNoActiveStepException}, TASK-013, ADR-003);</li>
+ *   <li>502 — движок вернул ошибку ({@link EngineResponseException}, TASK-013,
+ *       ADR-001);</li>
+ *   <li>503 — движок недоступен ({@link EngineUnavailableException}, TASK-013,
+ *       ADR-001);</li>
  *   <li>500 — остальное; {@code message} фиксирован, детали только в лог.</li>
  * </ul>
  * Стек-трейсы наружу не отдаются.
@@ -40,6 +47,31 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(TaskAlreadyInProcessException.class)
     public ResponseEntity<ApiError> handleAlreadyInProcess(TaskAlreadyInProcessException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
+    /** У задачи нет запущенного процесса (TASK-013, ADR-003) → 409. */
+    @ExceptionHandler(TaskNotInProcessException.class)
+    public ResponseEntity<ApiError> handleNotInProcess(TaskNotInProcessException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
+    /** Активного (ожидающего) шага нет / процесс уже завершён (TASK-013,
+     *  ADR-003, design §8) → 409. */
+    @ExceptionHandler(TaskHasNoActiveStepException.class)
+    public ResponseEntity<ApiError> handleNoActiveStep(TaskHasNoActiveStepException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
+    /** Движок процессов вернул ошибку (TASK-013, ADR-001) → 502. */
+    @ExceptionHandler(EngineResponseException.class)
+    public ResponseEntity<ApiError> handleEngineResponse(EngineResponseException ex) {
+        return build(HttpStatus.BAD_GATEWAY, ex.getMessage(), null);
+    }
+
+    /** Движок процессов недоступен (TASK-013, ADR-001) → 503. */
+    @ExceptionHandler(EngineUnavailableException.class)
+    public ResponseEntity<ApiError> handleEngineUnavailable(EngineUnavailableException ex) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

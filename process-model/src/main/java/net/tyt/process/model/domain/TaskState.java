@@ -16,7 +16,8 @@ import java.util.UUID;
 
 /**
  * Запись состояния задачи (FR-02, design.md §5.2; round-01:
- * {@code TaskStateHistory} — переименована, DEC-014).
+ * {@code TaskStateHistory} — переименована, DEC-014; TASK-013, ADR-006:
+ * состояние — единый тип {@code ProcessStep{id, name}}).
  *
  * <p>История append-only: записи только добавляются (ADR-002).
  * {@code id} — UUID, генерируется приложением ({@link UUID#randomUUID()}
@@ -25,6 +26,15 @@ import java.util.UUID;
  * {@code seq = 1}, последующие — {@code max(seq) + 1}; уникальность —
  * ограничение {@code UNIQUE (task_id, seq)}. {@code startedAt} — время
  * наступления события, не часть порядка.
+ *
+ * <p><b>TASK-013 (ADR-006 §2):</b> колонка {@code state} (VARCHAR(100))
+ * хранит <b>name</b> состояния (имя для отображения); новая колонка
+ * {@code state_id} (VARCHAR(255), nullable) — <b>id</b> состояния:
+ * activity id ({@code taskDefinitionKey}) для процессных шагов, системные
+ * id ({@code initial}/{@code undefined}/{@code completed}/{@code unknown},
+ * ADR-006 §1) для не-шаговых; {@code null} — legacy-записи (старые строки
+ * без колонки) и ручная смена {@code PUT /state} без {@code id}
+ * (не кликабельны, не acknoledged, R12).
  */
 @Entity
 @Table(name = "task_state",
@@ -41,6 +51,11 @@ public class TaskState {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Task task;
 
+    /** Id состояния: activity id / системный id / {@code null} (legacy). */
+    @Column(name = "state_id", length = 255)
+    private String stateId;
+
+    /** Name состояния (текст отображения, 1..100). */
     @Column(name = "state", nullable = false, length = 100)
     private String state;
 
@@ -64,32 +79,35 @@ public class TaskState {
     }
 
     /**
-     * Создаёт запись состояния с системным id ({@link UUID#randomUUID()},
-     * ADR-006).
+     * Создаёт запись состояния с системным id и id состояния.
      *
      * @param task      задача-владелец (FK, обязательная)
-     * @param state     состояние — открытое множество строк, 1..100 (DEC-005)
+     * @param stateId   id состояния (activity id / системный id; nullable)
+     * @param state     name состояния (текст отображения, 1..100)
      * @param startedAt время наступления события (система, из {@code Clock})
      * @param seq       порядковый номер на задачу (ADR-006)
      */
-    public TaskState(Task task, String state, Instant startedAt, Long seq) {
-        this(task, state, startedAt, seq, null);
+    public TaskState(Task task, String stateId, String state, Instant startedAt,
+                     Long seq) {
+        this(task, stateId, state, startedAt, seq, null);
     }
 
     /**
-     * Создаёт запись состояния с системным id и идентификатором события
-     * (ADR-004, TASK-008): используется при применении события движка.
+     * Создаёт запись состояния с системным id, id состояния и идентификатором
+     * события (ADR-004, TASK-008): используется при применении события движка.
      *
      * @param task          задача-владелец (FK, обязательная)
-     * @param state         состояние — открытое множество строк, 1..100 (DEC-005)
+     * @param stateId       id состояния (activity id / системный id; nullable)
+     * @param state         name состояния (текст отображения, 1..100)
      * @param startedAt     время наступления события (система, из {@code Clock})
      * @param seq           порядковый номер на задачу (ADR-006)
      * @param sourceEventId id CloudEvents-события, породившего запись (nullable)
      */
-    public TaskState(Task task, String state, Instant startedAt, Long seq,
-                     String sourceEventId) {
+    public TaskState(Task task, String stateId, String state, Instant startedAt,
+                     Long seq, String sourceEventId) {
         this.id = UUID.randomUUID();
         this.task = task;
+        this.stateId = stateId;
         this.state = state;
         this.startedAt = startedAt;
         this.seq = seq;
@@ -104,6 +122,12 @@ public class TaskState {
         return task;
     }
 
+    /** Id состояния (nullable — legacy-записи/ручная смена без id). */
+    public String getStateId() {
+        return stateId;
+    }
+
+    /** Name состояния (текст отображения). */
     public String getState() {
         return state;
     }
@@ -121,18 +145,22 @@ public class TaskState {
     }
 
     /**
-     * Сущность → {@link net.tyt.process.model.dto.TaskState} (ADR-008):
+     * Сущность → {@link net.tyt.process.model.dto.TaskState} (ADR-008;
+     * TASK-013, ADR-006: {@code state} — {@code ProcessStep{id, name}}):
      * полный маппинг, {@code taskId = task.getId()} без инициализации
      * lazy-ссылки.
      */
     public net.tyt.process.model.dto.TaskState toDto() {
         return new net.tyt.process.model.dto.TaskState(
-                id, task.getId(), state, startedAt, seq);
+                id, task.getId(),
+                new net.tyt.process.model.dto.ProcessStep(stateId, state),
+                startedAt, seq);
     }
 
     /**
      * {@link net.tyt.process.model.dto.TaskState} → сущность (ADR-008):
-     * полный зеркальный маппинг; ссылку {@code Task} строит отсоединённой,
+     * полный зеркальный маппинг ({@code state} → {@code stateId} +
+     * {@code state}); ссылку {@code Task} строит отсоединённой,
      * с заданным только {@code id} (достаточно для FK-ключа).
      * Сущности из {@code fromDto} сервисом напрямую не сохраняются.
      *
@@ -146,7 +174,8 @@ public class TaskState {
         TaskState entity = new TaskState();
         entity.id = dto.id();
         entity.task = new Task(dto.taskId(), null, null, null, null);
-        entity.state = dto.state();
+        entity.stateId = dto.state().id();
+        entity.state = dto.state().name();
         entity.startedAt = dto.startedAt();
         entity.seq = dto.seq();
         return entity;

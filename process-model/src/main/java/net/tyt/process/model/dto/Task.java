@@ -22,13 +22,16 @@ import java.util.UUID;
  *                  невалидное значение в JSON → 400 (design.md §7.3)
  * @param assignee  исполнитель — опционально, 0..255, {@code null} допустим (DEC-009)
  * @param createdAt момент создания, ISO-8601 UTC (система, ADR-003)
- * @param launchable признак «задача может быть запущена в процесс» — вычисляется
- *                   в process-model из {@code process-model.task.initial-state}
- *                   (DEC-008, DEC-005); системное, на входе POST /api/v1/tasks
- *                   не участвует (игнорируется, §7.2). Boxed {@link Boolean}
- *                   (DEC-009): при отсутствии поля в теле запроса — {@code null},
- *                   и Jackson 3 не падает на {@code null → boolean}; в ответе
- *                   всегда {@code true}/{@code false}.
+ * @param acknoledged признак «задача в начальном состоянии и процесс не запущен»
+ *                   (переименован из {@code launchable} — DEC-006, TASK-013:
+ *                   чистое переименование, логика без изменений, ADR-006 §4):
+ *                   вычисляется в process-model как
+ *                   {@code state.id == "initial" && processInstanceId == null};
+ *                   системное, на входе POST /api/v1/tasks не участвует
+ *                   (игнорируется, §7.2). Boxed {@link Boolean}
+ *                   (DEC-009): при отсутствии поля в теле запроса —
+ *                   {@code null}, и Jackson 3 не падает на {@code null → boolean};
+ *                   в ответе всегда {@code true}/{@code false}.
  * @param processKey ключ определения запущенного процесса — nullable; {@code null}
  *                   до запуска (AC-10); системное/внешнее, на входе
  *                   POST /api/v1/tasks не участвует (ADR-007, ревизия 2)
@@ -47,7 +50,7 @@ public record Task(
         @Size(max = 255, message = "длина не должна превышать 255 символов")
         String assignee,
         Instant createdAt,
-        Boolean launchable,
+        Boolean acknoledged,
         String processKey,
         String processInstanceId) {
 }

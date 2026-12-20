@@ -1,7 +1,7 @@
 package net.tyt.process.model.dto;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -17,18 +17,25 @@ import java.util.UUID;
  * (из {@code Clock}), {@code seq} (назначается доменом, ADR-006) —
  * ограничений на входе не имеют, из тела PUT игнорируются (§7.2).
  *
+ * <p><b>TASK-013 (ADR-006 §1/§6):</b> {@code state} — {@link ProcessStep}
+ * (было {@code String}): JSON
+ * {@code {"id":"…","taskId":"…","state":{"id":"stepA","name":"Шаг А"},
+ * "startedAt":"…","seq":1}}; на входе {@code state} обязателен
+ * (объект), {@code state.id} опционален (1..255), {@code state.name}
+ * обязателен (1..100) — валидация по {@link ProcessStep}.
+ *
  * @param id        идентификатор записи состояния, UUID (система)
  * @param taskId    идентификатор задачи, UUID (система)
- * @param state     состояние — открытое множество строк, 1..100 (DEC-005)
+ * @param state     состояние — {@link ProcessStep} (id + name, ADR-006)
  * @param startedAt время наступления события, ISO-8601 UTC (система, ADR-003)
  * @param seq       порядковый номер записи на задачу (ADR-006, система)
  */
 public record TaskState(
         UUID id,
         UUID taskId,
-        @NotBlank(message = "не может быть пустым")
-        @Size(max = 100, message = "длина не должна превышать 100 символов")
-        String state,
+        @NotNull(message = "не может отсутствовать")
+        @Valid
+        ProcessStep state,
         Instant startedAt,
         Long seq) {
 }

@@ -13,9 +13,10 @@ import org.junit.jupiter.api.Test;
  * DTO обозначаются FQCN (simple-name конфликтуют с сущностями пакета
  * {@code domain}, design.md §8).
  *
- * <p>{@code launchable} — внешне вычисляемое поле (DEC-008), в сущности не
- * хранится и передаётся в {@code toDto} аргументом; {@code fromDto} его
- * игнорирует (системное, §7.2).
+ * <p>{@code acknoledged} (переименован из {@code launchable} — DEC-006,
+ * TASK-013: чистое переименование, логика без изменений, ADR-006 §4) —
+ * внешне вычисляемое поле, в сущности не хранится и передаётся в
+ * {@code toDto} аргументом; {@code fromDto} его игнорирует (системное, §7.2).
  */
 class TaskDtoTest {
 
@@ -32,15 +33,15 @@ class TaskDtoTest {
         assertThat(dto.urgency()).isEqualTo(Urgency.HIGH);
         assertThat(dto.assignee()).isEqualTo("ivan.petrov");
         assertThat(dto.createdAt()).isEqualTo(NOW);
-        assertThat(dto.launchable()).isTrue();
+        assertThat(dto.acknoledged()).isTrue();
     }
 
     @Test
-    void toDtoCarriesLaunchableAsPassed() {
+    void toDtoCarriesAcknoledgedAsPassed() {
         Task task = new Task("Задача", Urgency.LOW, null, NOW);
 
-        assertThat(task.toDto(true).launchable()).isTrue();
-        assertThat(task.toDto(false).launchable()).isFalse();
+        assertThat(task.toDto(true).acknoledged()).isTrue();
+        assertThat(task.toDto(false).acknoledged()).isFalse();
     }
 
     @Test
@@ -89,22 +90,24 @@ class TaskDtoTest {
     }
 
     @Test
-    void dtoAcceptsNullLaunchable() {
-        // DEC-009 (DEF-001): launchable — boxed Boolean; при создании задачи без
-        // поля launchable Jackson отдаёт null, и это не должно приводить к 400.
+    void dtoAcceptsNullAcknoledged() {
+        // DEC-009 (DEF-001): acknoledged — boxed Boolean; при создании
+        // задачи без поля acknoledged Jackson отдаёт null, и это не должно
+        // приводить к 400.
         net.tyt.process.model.dto.Task dto = new net.tyt.process.model.dto.Task(
                 UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, null, null, null);
 
-        assertThat(dto.launchable()).isNull();
-        // fromDto не переносит launchable в сущность (системное, §7.2) — null не мешает
+        assertThat(dto.acknoledged()).isNull();
+        // fromDto не переносит acknoledged в сущность (системное, §7.2) —
+        // null не мешает
         Task entity = Task.fromDto(dto);
         assertThat(entity.getAssignee()).isNull();
         assertThat(entity.getId()).isEqualTo(dto.id());
     }
 
     @Test
-    void fromDtoIgnoresLaunchable() {
-        // launchable — системное/выводимое (DEC-008): из тела запроса не
+    void fromDtoIgnoresAcknoledged() {
+        // acknoledged — системное/выводимое (ADR-006 §4): из тела запроса не
         // берётся, сущность его не хранит (§7.2)
         net.tyt.process.model.dto.Task dto = new net.tyt.process.model.dto.Task(
                 UUID.randomUUID(), "Задача", Urgency.LOW, null, NOW, true, null, null);

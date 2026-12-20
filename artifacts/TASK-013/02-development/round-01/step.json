@@ -1,0 +1,85 @@
+{
+  "task": "TASK-013",
+  "step": "DEVELOPMENT",
+  "round": "01",
+  "role": "developer",
+  "scope": "backend (process-model); T-05/T-06/T-07/T-08 — зоны других ролей",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "tasks_closed": ["T-01", "T-02", "T-03", "T-04"],
+  "tasks_remaining": ["T-07", "T-08"],
+  "design_basis": [
+    "01-architecture/design.md (рев. 3)",
+    "01-architecture/tasks.md (T-01..T-04)",
+    "ADR-001..003, ADR-005 (рев. 2), ADR-006 (рев. 2, DEC-006); ADR-004 — SUPERSEDED",
+    "00-intake/decisions.md (DEC-001..007)"
+  ],
+  "changed_files": {
+    "process-model/src/main": [
+      "domain/ProcessStep.java (новый)",
+      "repository/ProcessStepRepository.java (новый)",
+      "service/ProcessStepService.java (новый)",
+      "client/ProcessEngineClient.java (новый)",
+      "client/EngineOutcome.java (новый)",
+      "dto/ProcessStep.java (новый)",
+      "service/CompleteStepService.java (новый)",
+      "exception/TaskNotInProcessException.java (новый)",
+      "exception/TaskHasNoActiveStepException.java (новый)",
+      "exception/EngineResponseException.java (новый)",
+      "exception/EngineUnavailableException.java (новый)",
+      "domain/TaskState.java (+state_id, конструкторы, toDto/fromDto → ProcessStep)",
+      "service/TaskEventService.java (новая state-машина ADR-006 §3 + трекер)",
+      "TaskProperties.java (системные id-константы, подгруппа Engine)",
+      "dto/TaskState.java (state: ProcessStep)",
+      "dto/Task.java (launchable → acknoledged, DEC-006)",
+      "domain/Task.java (toDto(boolean acknoledged))",
+      "service/TaskService.java (isAcknoledged по stateId, createTask {initial}, changeState новое тело)",
+      "exception/GlobalExceptionHandler.java (+4 обработчика 409/409/502/503)",
+      "controller/TaskController.java (POST /{id}/complete-step)",
+      "src/main/resources/application.yml (process-model.engine.*)"
+    ],
+    "process-model/src/test": [
+      "service/ProcessStepServiceTest.java (новый, 17)",
+      "client/ProcessEngineClientTest.java (новый, 10)",
+      "service/CompleteStepServiceTest.java (новый, 10)",
+      "service/TaskEventServiceTest.java (переписан, 19)",
+      "service/TaskServiceTest.java (переписан, 30)",
+      "controller/TaskControllerTest.java (12)",
+      "exception/GlobalExceptionHandlerTest.java (7)",
+      "domain/TaskDtoTest.java (12)",
+      "domain/TaskStateDtoTest.java (10)",
+      "kafka/TaskEventConsumerTest.java (форма state → ProcessStep)"
+    ],
+    "artifacts": [
+      "artifacts/TASK-013/02-development/round-01/plan.md",
+      "artifacts/TASK-013/02-development/round-01/changes.md",
+      "artifacts/TASK-013/02-development/round-01/self-check.md",
+      "artifacts/TASK-013/02-development/round-01/questions-to-manager.md",
+      "artifacts/TASK-013/02-development/round-01/step.json"
+    ]
+  },
+  "not_touched": [
+    "process-engine/**", "process-gateway/**", "process-ui/**",
+    "pom.xml (root и process-model) — 0 новых зависимостей",
+    "*IT.java и src/test/resources/it/** (зона тестировщика)",
+    "01-architecture/**, 03-testing/**"
+  ],
+  "build": {
+    "command": "./mvnw -B -pl process-model -am test",
+    "result": "BUILD SUCCESS",
+    "working_tree_tests": "143 tests, 0 failures, 0 errors (12 классов)",
+    "commit_snapshot_tests": "139 tests, 0 failures, 0 errors (11 классов; проверено в git-worktree на HEAD+коммит-подмножество)",
+    "full_verify": "не запускался (IT — зона тестировщика, T-07/T-08)"
+  },
+  "open_questions": [],
+  "notes": [
+    "EngineOutcome (Kind + httpStatus) — documented deviation: дизайн задаёт исходы, носитель кода — решение реализации (нужен для сообщения 502 «…(код N)»).",
+    "Self-heal 409-сценарии переиспользуют TaskHasNoActiveStepException со вторым конструктором (String) — ровно 4 exception-класса + 4 обработчика (design §7.3/§8).",
+    "Р10: нераспознанный/неразparsable 404 движка → STEP_NOT_FOUND (безопасное самоисцеление).",
+    "В коммит вошли чужие (TASK-010) hunk'и в 4 файлах: TaskProperties.java (javadoc), application.yml (logging.level.*), service/TaskEventService.java (параметр taskName — на нём построена state-машина, неотделим), service/TaskEventServiceTest.java (стабы taskName). Подробнее — self-check.md.",
+    "kafka/TaskEventConsumerTest.java в индексе — HEAD-версия + только мои 5 shape-правок (String state → ProcessStep); taskName-правки TASK-010 (2 новых теста) в коммит НЕ вошли и остаются в working tree (зависят от незакоммиченного TASK-010 TaskEventConsumer). После коммита остаточный diff файла в working tree — чистые TASK-010 hunk'и.",
+    "Чистые TASK-010 файлы в коммит не включены: event/TaskEventPayload.java, kafka/TaskEventConsumer.java, TaskEventConsumerIT.java, event/TaskEventPayloadTest.java, process-engine/**, root-файлы.",
+    "TaskEventConsumerIT.java не изменялся (0 маркеров TASK-013 в его diff); финальное приведение IT — за тестировщиком (T-07).",
+    "manifest.json/history.md — не коммитятся (зона менеджера, обновляются на переходе шага); на диске обновлены."
+  ]
+}

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -13,6 +14,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
+import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.domain.Urgency;
 import net.tyt.process.model.dto.Task;
 import net.tyt.process.model.exception.TaskNotFoundException;
@@ -26,23 +28,33 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * Unit-тесты {@link TaskEventService} (TASK-008, ADR-004/009, ревизия 5):
- * <b>явный маппинг по типу события</b> (DEC-020/DEC-020-a):
- * {@code PROCESS_COMPLETED} → «ЗАВЕРШЕНО» (безусловно, DEC-019);
- * {@code COMPLETED} → «НЕ ОПРЕДЕЛЕНО» (DEC-020, без вложенного фолбэка
- * {@code ! <key>}); {@code STARTED}/{@code TASK_*} → {@code taskStatus},
- * при пустом/blank — {@code "! " + taskDefinitionKey} (DEC-020-a).
- * Дедупликация по {@code sourceEventId}, {@code seq = max+1}, 404 при
- * отсутствии задачи. Устаревшие «НЕ ОПРЕДЕЛЕНО»/eventStateMapping не
- * используются (DEC-015). Без Spring-контекста, фиксированный {@link Clock}.
+ * Unit-тесты {@link TaskEventService} — новая state-машина
+ * {@code ProcessStep{id, name}} (TASK-013, ADR-006 §3, DEC-005) + трекер
+ * активных шагов (ADR-002):
+ * <ul>
+ *   <li>{@code STARTED} → {@code {key, taskName ?? "! " + key}} (+
+ *       {@code recordStarted});</li>
+ *   <li>{@code COMPLETED} → первый остаточный активный шаг
+ *       {@code {stepId, stepName ?? "! " + stepId}} (DEC-005 — новая
+ *       семантика) либо {@code {undefined, «НЕ ОПРЕДЕЛЕНО»}};</li>
+ *   <li>{@code PROCESS_COMPLETED} → {@code {completed, «ЗАВЕРШЕНО»}}
+ *       (+ {@code clearProcess});</li>
+ *   <li>{@code TASK_*}/прочие → {@code {unknown, "! " + key}}, трекер не
+ *       трогает;</li>
+ *   <li>дедупликация по {@code sourceEventId} → early return: трекер и
+ *       история не повторяются (NFR-06);</li>
+ *   <li>blank {@code pi} → трекер не трогает.</li>
+ * </ul>
+ * {@code seq = max+1}, 404 при отсутствии задачи. Без Spring-контекста,
+ * фиксированный {@link Clock}.
  */
 @ExtendWith(MockitoExtension.class)
 class TaskEventServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
     private static final String EVENT_ID = "b2c1e9f0-a1b2-4c3d-e5f6-718293445566";
-    private static final String TASK_STATUS = "На согласовании";
     private static final String TASK_KEY = "sampleTask";
+    private static final String TASK_NAME = "Sample auto task (demo)";
 
     @Mock
     private TaskRepository taskRepository;
@@ -50,12 +62,15 @@ class TaskEventServiceTest {
     @Mock
     private TaskStateRepository stateRepository;
 
+    @Mock
+    private ProcessStepService processStepService;
+
     private TaskEventService service;
 
     @BeforeEach
     void setUp() {
         service = new TaskEventService(taskRepository, stateRepository,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                processStepService, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static net.tyt.process.model.domain.Task task(UUID id) {
@@ -64,149 +79,351 @@ class TaskEventServiceTest {
     }
 
     private static net.tyt.process.model.domain.TaskState state(
-            net.tyt.process.model.domain.Task task, String state, long seq) {
-        return new net.tyt.process.model.domain.TaskState(task, state, NOW, seq);
+            net.tyt.process.model.domain.Task task, String stateId, String state,
+            long seq) {
+        return new net.tyt.process.model.domain.TaskState(
+                task, stateId, state, NOW, seq);
     }
 
-    // --- Явный маппинг состояния по типу события (ADR-009, DEC-020/DEC-020-a) ---
+    private static net.tyt.process.model.domain.ProcessStep step(
+            String stepId, String stepName) {
+        net.tyt.process.model.domain.ProcessStep step =
+                org.mockito.Mockito.mock(net.tyt.process.model.domain.ProcessStep.class);
+        org.mockito.Mockito.lenient().when(step.getStepId()).thenReturn(stepId);
+        org.mockito.Mockito.lenient().when(step.getStepName()).thenReturn(stepName);
+        return step;
+    }
+
+    // --- STARTED → {key, name} (ADR-006 §3) ---
 
     @Test
-    void applyProcessEventUsesTaskStatusWhenPresent() {
+    void startedMapsToStepWithTaskNameAndRecordsTracker() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", 1L)));
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
-                id, "STARTED", EVENT_ID, null, TASK_STATUS, TASK_KEY);
+                id, "STARTED", EVENT_ID, "pi-1", TASK_KEY, TASK_NAME);
 
+        // трекер: recordStarted(pi, key, taskName, now) — ДО append (ADR-002)
+        verify(processStepService).recordStarted("pi-1", TASK_KEY, TASK_NAME, NOW);
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(captor.capture());
         net.tyt.process.model.domain.TaskState saved = captor.getValue();
-        // источник состояния — data.taskStatus (DEC-012), а не имя eventType
-        assertThat(saved.getState()).isEqualTo(TASK_STATUS);
+        assertThat(saved.getStateId()).isEqualTo(TASK_KEY);
+        assertThat(saved.getState()).isEqualTo(TASK_NAME);
         assertThat(saved.getStartedAt()).isEqualTo(NOW);
         assertThat(saved.getSeq()).isEqualTo(2L);
         assertThat(saved.getSourceEventId()).isEqualTo(EVENT_ID);
         assertThat(saved.getTask().getId()).isEqualTo(id);
-        assertThat(dto.state()).isEqualTo(TASK_STATUS);
+        assertThat(dto.state().id()).isEqualTo(TASK_KEY);
+        assertThat(dto.state().name()).isEqualTo(TASK_NAME);
         assertThat(dto.seq()).isEqualTo(2L);
     }
 
     @Test
-    void applyProcessEventFallsBackToTaskDefinitionKeyOnStartedWhenTaskStatusBlank() {
+    void startedWithoutNameFallsBackToDefinitionKey() {
+        // STARTED без имени (taskName null) → {key, "! <key>"} (ADR-006 §3)
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "ТASK_CREATED", 2L)));
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        // STARTED + пустой taskStatus → fallback "! <taskDefinitionKey>" (DEC-020-a)
-        service.applyProcessEvent(id, "STARTED", EVENT_ID, null, "  ", TASK_KEY);
+        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
+                id, "STARTED", EVENT_ID, "pi-1", TASK_KEY, null);
 
+        // трекер: имя не передано (null) — fallback-отображение "! <key>"
+        verify(processStepService).recordStarted("pi-1", TASK_KEY, null, NOW);
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TASK_KEY);
         assertThat(captor.getValue().getState()).isEqualTo("! " + TASK_KEY);
-        assertThat(captor.getValue().getSeq()).isEqualTo(3L);
+        assertThat(dto.state().id()).isEqualTo(TASK_KEY);
+        assertThat(dto.state().name()).isEqualTo("! " + TASK_KEY);
     }
 
     @Test
-    void applyProcessEventMapsCompletedToUndefinedDespiteTaskStatus() {
+    void startedWithBlankNameUsesFallbackAndTrackerNameNull() {
+        // STARTED + blank taskName → {key, "! <key>"}, трекер — null-имя (R8)
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "На согласовании", 1L)));
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        // COMPLETED → «НЕ ОПРЕДЕЛЕНО» (DEC-020: даже при непустом taskStatus, без ! <key>)
-        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
-                id, "COMPLETED", EVENT_ID, null, TASK_STATUS, TASK_KEY);
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, "pi-1", TASK_KEY, "   ");
+
+        verify(processStepService).recordStarted("pi-1", TASK_KEY, "   ", NOW);
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TASK_KEY);
+        assertThat(captor.getValue().getState()).isEqualTo("! " + TASK_KEY);
+    }
+
+    @Test
+    void startedTruncatesTaskNameToStateLength100() {
+        // name > 100 символов → обрезается до лимита колонки state (DEC-005)
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        String longName = "x".repeat(150);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, "pi-1", TASK_KEY, longName);
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getState()).isEqualTo("x".repeat(100));
+        assertThat(captor.getValue().getState()).hasSize(100);
+    }
+
+    // --- COMPLETED → остаточный шаг / «НЕ ОПРЕДЕЛЕНО» (ADR-006 §3, DEC-005) ---
+
+    @Test
+    void completedWithoutRemainingMapsToUndefined() {
+        // одиночная цепочка: остаточных активных шагов нет →
+        // {undefined, «НЕ ОПРЕДЕЛЕНО»} (как в TASK-008, DEC-020)
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, TASK_KEY, TASK_NAME, 2L)));
+        when(processStepService.firstActiveStep("pi-1")).thenReturn(Optional.empty());
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
+                id, "COMPLETED", EVENT_ID, "pi-1", TASK_KEY, TASK_NAME);
+
+        verify(processStepService).recordCompleted("pi-1", TASK_KEY);
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TaskProperties.STATE_ID_UNDEFINED);
         assertThat(captor.getValue().getState()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
-        assertThat(dto.state()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
+        assertThat(dto.state().id()).isEqualTo(TaskProperties.STATE_ID_UNDEFINED);
+        assertThat(dto.state().name()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
     }
 
     @Test
-    void applyProcessEventMapsProcessCompletedToDoneDespiteTaskStatus() {
+    void completedWithRemainingMapsToRemainingStep() {
+        // DEC-005 (новая семантика): параллельные ветки — состояние =
+        // первый остаточный активный шаг, а не «НЕ ОПРЕДЕЛЕНО»
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "На согласовании", 1L)));
+                .thenReturn(Optional.of(state(task, "stepB", "Ветка B", 3L)));
+        net.tyt.process.model.domain.ProcessStep remaining = step("stepB", "Ветка B");
+        when(processStepService.firstActiveStep("pi-1"))
+                .thenReturn(Optional.of(remaining));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        // PROCESS_COMPLETED → «ЗАВЕРШЕНО» безусловно (DEC-019/020), taskStatus игнорируется
         net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
-                id, "PROCESS_COMPLETED", EVENT_ID, null, TASK_STATUS, TASK_KEY);
+                id, "COMPLETED", EVENT_ID, "pi-1", "stepA", "Ветка A");
 
+        // порядок ADR-002: сначала recordCompleted(stepA), затем чтение остаточного
+        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(processStepService);
+        inOrder.verify(processStepService).recordCompleted("pi-1", "stepA");
+        inOrder.verify(processStepService).firstActiveStep("pi-1");
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(captor.capture());
-        assertThat(captor.getValue().getState()).isEqualTo("ЗАВЕРШЕНО");
-        assertThat(dto.state()).isEqualTo("ЗАВЕРШЕНО");
+        assertThat(captor.getValue().getStateId()).isEqualTo("stepB");
+        assertThat(captor.getValue().getState()).isEqualTo("Ветка B");
+        assertThat(dto.state().id()).isEqualTo("stepB");
+        assertThat(dto.state().name()).isEqualTo("Ветка B");
     }
 
     @Test
-    void applyProcessEventUsesDoneWhenProcessCompletedAndBothBlank() {
+    void completedRemainingWithoutNameFallsBackToKey() {
+        // остаточный шаг без имени (stepName null) → {stepId, "! <stepId>"} (R8)
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "! sampleTask", 3L)));
+                .thenReturn(Optional.of(state(task, "stepA", "Ветка A", 2L)));
+        net.tyt.process.model.domain.ProcessStep remaining = step("stepC", null);
+        when(processStepService.firstActiveStep("pi-1"))
+                .thenReturn(Optional.of(remaining));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        // PROCESS_COMPLETED: taskStatus и taskDefinitionKey пусты → «ЗАВЕРШЕНО» (DEC-019/020)
-        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
-                id, "PROCESS_COMPLETED", EVENT_ID, null, null, null);
+        service.applyProcessEvent(id, "COMPLETED", EVENT_ID, "pi-1", "stepA", "Ветка A");
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(captor.capture());
-        // не «! null» и не предыдущее значение (DEC-019/020)
-        assertThat(captor.getValue().getState()).isEqualTo("ЗАВЕРШЕНО");
-        assertThat(dto.state()).isEqualTo("ЗАВЕРШЕНО");
+        assertThat(captor.getValue().getStateId()).isEqualTo("stepC");
+        assertThat(captor.getValue().getState()).isEqualTo("! stepC");
     }
 
-    // --- Дедупликация / seq / 404 ---
+    // --- PROCESS_COMPLETED → {completed, «ЗАВЕРШЕНО»} + трекер чист ---
 
     @Test
-    void applyProcessEventDeduplicatesBySourceEventId() {
+    void processCompletedMapsToDoneAndClearsTracker() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
-        net.tyt.process.model.domain.TaskState existing = state(task, "На согласовании", 2L);
-        // дедупликация: запись с таким (task_id, sourceEventId) уже есть → idempotent skip
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, TASK_KEY, TASK_NAME, 2L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
+                id, "PROCESS_COMPLETED", EVENT_ID, "pi-1", null, null);
+
+        verify(processStepService).clearProcess("pi-1");
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TaskProperties.STATE_ID_COMPLETED);
+        assertThat(captor.getValue().getState()).isEqualTo("ЗАВЕРШЕНО");
+        assertThat(dto.state().id()).isEqualTo(TaskProperties.STATE_ID_COMPLETED);
+        assertThat(dto.state().name()).isEqualTo("ЗАВЕРШЕНО");
+    }
+
+    // --- TASK_* и прочие → {unknown, "! <key>"}, трекер не трогает ---
+
+    @Test
+    void taskCreatedMapsToUnknownAndDoesNotTouchTracker() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
+                id, "TASK_CREATED", EVENT_ID, "pi-1", TASK_KEY, null);
+
+        verifyNoInteractions(processStepService);
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TaskProperties.STATE_ID_UNKNOWN);
+        assertThat(captor.getValue().getState()).isEqualTo("! " + TASK_KEY);
+        assertThat(dto.state().id()).isEqualTo(TaskProperties.STATE_ID_UNKNOWN);
+        assertThat(dto.state().name()).isEqualTo("! " + TASK_KEY);
+    }
+
+    // --- pi = null/blank → трекер не трогает (guard) ---
+
+    @Test
+    void startedWithNullPiDoesNotTouchTracker() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, null, TASK_KEY, TASK_NAME);
+
+        verifyNoInteractions(processStepService);
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        // состояние всё равно записывается: {key, name}
+        assertThat(captor.getValue().getStateId()).isEqualTo(TASK_KEY);
+        assertThat(captor.getValue().getState()).isEqualTo(TASK_NAME);
+    }
+
+    @Test
+    void completedWithBlankPiMapsToUndefinedWithoutTracker() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.applyProcessEvent(id, "COMPLETED", EVENT_ID, "  ", TASK_KEY, TASK_NAME);
+
+        verifyNoInteractions(processStepService);
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TaskProperties.STATE_ID_UNDEFINED);
+        assertThat(captor.getValue().getState()).isEqualTo("НЕ ОПРЕДЕЛЕНО");
+    }
+
+    @Test
+    void processCompletedWithNullPiDoesNotTouchTracker() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, TASK_KEY, TASK_NAME, 2L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.applyProcessEvent(id, "PROCESS_COMPLETED", EVENT_ID, null, null, null);
+
+        verifyNoInteractions(processStepService);
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TaskProperties.STATE_ID_COMPLETED);
+    }
+
+    // --- Дедупликация: трекер и история НЕ повторяются (NFR-06, ADR-002) ---
+
+    @Test
+    void deduplicationSkipsTrackerAndHistory() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.domain.TaskState existing =
+                state(task, TASK_KEY, TASK_NAME, 2L);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(true);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(existing));
 
         net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
-                id, "PROCESS_COMPLETED", EVENT_ID, null, TASK_STATUS, TASK_KEY);
+                id, "STARTED", EVENT_ID, "pi-1", TASK_KEY, TASK_NAME);
 
-        // повторная обработка события не сохраняет дубль
+        // повторная доставка: ни трекер, ни история не повторяются
+        verifyNoInteractions(processStepService);
         verify(stateRepository, never()).save(any(net.tyt.process.model.domain.TaskState.class));
         assertThat(dto.seq()).isEqualTo(2L);
-        assertThat(dto.state()).isEqualTo("На согласовании");
+        assertThat(dto.state().id()).isEqualTo(TASK_KEY);
+        assertThat(dto.state().name()).isEqualTo(TASK_NAME);
     }
+
+    // --- seq / 404 / резервная запись pi (без изменений) ---
 
     @Test
     void applyProcessEventStartsSeqFromOneWhenNoHistory() {
@@ -218,7 +435,7 @@ class TaskEventServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.applyProcessEvent(id, "STARTED", EVENT_ID, null, TASK_STATUS, TASK_KEY);
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, null, TASK_KEY, null);
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
@@ -232,7 +449,7 @@ class TaskEventServiceTest {
         when(taskRepository.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.applyProcessEvent(
-                id, "STARTED", EVENT_ID, null, TASK_STATUS, TASK_KEY))
+                id, "STARTED", EVENT_ID, null, TASK_KEY, null))
                 .isInstanceOf(TaskNotFoundException.class)
                 .hasMessage("Задача не найдена: " + id);
     }
@@ -246,15 +463,13 @@ class TaskEventServiceTest {
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", 1L)));
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.applyProcessEvent(id, "STARTED", EVENT_ID, "pi-123", TASK_STATUS, TASK_KEY);
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, "pi-123", TASK_KEY, null);
 
-        // событие пришло, а processInstanceId у задачи ещё null → резервная запись (AC-08)
         assertThat(task.getProcessInstanceId()).isEqualTo("pi-123");
-        // processKey из события недоступен → остаётся null (ADR-007)
         assertThat(task.getProcessKey()).isNull();
     }
 
@@ -266,13 +481,12 @@ class TaskEventServiceTest {
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", 1L)));
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.applyProcessEvent(id, "STARTED", EVENT_ID, "pi-123", TASK_STATUS, TASK_KEY);
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, "pi-123", TASK_KEY, null);
 
-        // уже записанный идентификатор не перезаписывается (защита AC-08)
         assertThat(task.getProcessInstanceId()).isEqualTo("pi-existing");
     }
 
@@ -283,12 +497,38 @@ class TaskEventServiceTest {
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", 1L)));
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.applyProcessEvent(id, "STARTED", EVENT_ID, "  ", TASK_STATUS, TASK_KEY);
+        service.applyProcessEvent(id, "STARTED", EVENT_ID, "  ", TASK_KEY, null);
 
         assertThat(task.getProcessInstanceId()).isNull();
+    }
+
+    // --- Обратная совместимость: 5-арг вызов → taskName = null ---
+
+    @Test
+    void fiveArgOverloadDelegatesWithNullTaskName() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.existsByTaskIdAndSourceEventId(id, EVENT_ID)).thenReturn(false);
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, "initial", "СОЗДАНА", 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        net.tyt.process.model.dto.TaskState dto = service.applyProcessEvent(
+                id, "STARTED", EVENT_ID, "pi-1", TASK_KEY);
+
+        verify(processStepService).recordStarted("pi-1", TASK_KEY, null, NOW);
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> captor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(captor.capture());
+        assertThat(captor.getValue().getStateId()).isEqualTo(TASK_KEY);
+        assertThat(captor.getValue().getState()).isEqualTo("! " + TASK_KEY);
+        assertThat(dto.state().id()).isEqualTo(TASK_KEY);
+        assertThat(dto.state().name()).isEqualTo("! " + TASK_KEY);
     }
 }

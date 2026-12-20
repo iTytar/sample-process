@@ -11,6 +11,7 @@ import net.tyt.process.model.dto.TaskPage;
 import net.tyt.process.model.dto.TaskProcessLink;
 import net.tyt.process.model.dto.TaskState;
 import net.tyt.process.model.exception.InvalidPaginationException;
+import net.tyt.process.model.service.CompleteStepService;
 import net.tyt.process.model.service.TaskService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,9 +33,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class TaskController {
 
     private final TaskService taskService;
+    private final CompleteStepService completeStepService;
 
-    public TaskController(TaskService taskService) {
+    public TaskController(TaskService taskService,
+                          CompleteStepService completeStepService) {
         this.taskService = taskService;
+        this.completeStepService = completeStepService;
     }
 
     /** 1. POST /api/v1/tasks → 201, Location: /api/v1/tasks/{id}, тело — Task (§7.1). */
@@ -90,11 +94,30 @@ public class TaskController {
         return taskService.getCurrentState(id);
     }
 
-    /** 5. PUT /api/v1/tasks/{id}/state → 200, новая запись (append-only, seq = max+1). */
+    /**
+     * 5. PUT /api/v1/tasks/{id}/state → 200, новая запись (append-only,
+     * seq = max+1). Тело (TASK-013, ADR-006 §6):
+     * {@code {"state": {"id": "…"(опц., 1..255), "name": "…"(обяз., 1..100)}}};
+     * 400 — валидация, 404 — задача.
+     */
     @PutMapping("/{id}/state")
     public TaskState changeState(@PathVariable("id") UUID id,
                                  @Valid @RequestBody TaskState request) {
         return taskService.changeState(id, request);
+    }
+
+    /**
+     * 8. POST /api/v1/tasks/{id}/complete-step → 200, {@link Task}
+     * (TASK-013, ADR-003): завершение текущего шага процесса задачи,
+     * <b>без тела</b> (модель сама знает {@code processInstanceId} и
+     * активный шаг — DEC-002). Ошибки: 404 (задача), 400 (некорректный
+     * UUID в пути), 409 (нет процесса / нет активного шага / процесс
+     * уже завершён или удалён / шаг уже завершён), 502 (ошибка движка),
+     * 503 (движок недоступен) — в {@code GlobalExceptionHandler}.
+     */
+    @PostMapping("/{id}/complete-step")
+    public Task completeStep(@PathVariable("id") UUID id) {
+        return completeStepService.completeStep(id);
     }
 
     /**

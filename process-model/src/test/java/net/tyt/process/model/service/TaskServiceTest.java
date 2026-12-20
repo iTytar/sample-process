@@ -3,22 +3,22 @@ package net.tyt.process.model.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.never;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.domain.Urgency;
+import net.tyt.process.model.dto.ProcessStep;
 import net.tyt.process.model.dto.Task;
 import net.tyt.process.model.dto.TaskEntry;
 import net.tyt.process.model.dto.TaskPage;
@@ -42,8 +42,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 /**
- * Unit-тесты {@link TaskService} (design.md §14.1): без Spring-контекста,
- * фиксированный {@link Clock}, Mockito + AssertJ.
+ * Unit-тесты {@link TaskService} (design.md §14.1; TASK-013, ADR-006/
+ * DEC-006): без Spring-контекста, фиксированный {@link Clock},
+ * Mockito + AssertJ.
+ *
+ * <p>TASK-013: флаг {@code acknoledged} (переименован из {@code launchable},
+ * чистое переименование) — вычисляется по {@code state.id == "initial" &&
+ * processInstanceId == null} (ADR-006 §4); начальная запись создания —
+ * {@code {initial, <process-model.task.initial-state>}};
+ * {@code changeState} — новое тело {@code {"state":{"id"?,"name"}}}.
  *
  * <p>Конвенция импортов (design.md §8): simple-name {@code dto.*};
  * сущности {@code domain.*} — полностью квалифицированные имена.
@@ -70,12 +77,13 @@ class TaskServiceTest {
     }
 
     private static net.tyt.process.model.domain.TaskState state(
-            net.tyt.process.model.domain.Task task, String state,
+            net.tyt.process.model.domain.Task task, String stateId, String state,
             Instant startedAt, long seq) {
-        return new net.tyt.process.model.domain.TaskState(task, state, startedAt, seq);
+        return new net.tyt.process.model.domain.TaskState(
+                task, stateId, state, startedAt, seq);
     }
 
-    // --- createTask (AC-01, AC-02) ---
+    // --- createTask (AC-01, AC-02; TASK-013: {initial, <initial-state>}) ---
 
     @Test
     void createTaskSavesTaskWithSystemCreatedAtAndInitialRecordSeqOne() {
@@ -99,12 +107,14 @@ class TaskServiceTest {
         assertThat(savedTask.getAssignee()).isEqualTo("ivan.petrov");
         assertThat(savedTask.getCreatedAt()).isEqualTo(NOW);
 
-        // ровно одна начальная запись: state = initialState, startedAt = now, seq = 1 (AC-02)
+        // ровно одна начальная запись: {initial, СОЗДАНА}, startedAt = now, seq = 1
+        // (TASK-013, ADR-006 §1: id — системная константа, name — из конфига)
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(stateCaptor.capture());
         net.tyt.process.model.domain.TaskState initial = stateCaptor.getValue();
         assertThat(initial.getTask().getId()).isEqualTo(savedTask.getId());
+        assertThat(initial.getStateId()).isEqualTo(TaskProperties.STATE_ID_INITIAL);
         assertThat(initial.getState()).isEqualTo("СОЗДАНА");
         assertThat(initial.getStartedAt()).isEqualTo(NOW);
         assertThat(initial.getSeq()).isEqualTo(1L);
@@ -112,8 +122,9 @@ class TaskServiceTest {
         assertThat(response.id()).isEqualTo(savedTask.getId());
         assertThat(response.name()).isEqualTo("Мигрировать сервис");
         assertThat(response.createdAt()).isEqualTo(NOW);
-        // новая задача — в начальном состоянии → может быть запущена (DEC-008)
-        assertThat(response.launchable()).isTrue();
+        // новая задача — в начальном состоянии, процесс не запущен →
+        // acknoledged = true (ADR-006 §4)
+        assertThat(response.acknoledged()).isTrue();
         verifyNoMoreInteractions(taskRepository, stateRepository);
     }
 
@@ -151,12 +162,17 @@ class TaskServiceTest {
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.createTask(new Task(null, "Задача", Urgency.LOW, null, null, false, null, null));
+        Task response = service.createTask(
+                new Task(null, "Задача", Urgency.LOW, null, null, false, null, null));
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(stateCaptor.capture());
+        // id — системный "initial", name — из конфига (ADR-006 §1)
+        assertThat(stateCaptor.getValue().getStateId()).isEqualTo(TaskProperties.STATE_ID_INITIAL);
         assertThat(stateCaptor.getValue().getState()).isEqualTo("НОВАЯ");
+        // acknoledged — по id, имя из конфига на расчёт не влияет
+        assertThat(response.acknoledged()).isTrue();
     }
 
     // --- getTask ---
@@ -166,9 +182,11 @@ class TaskServiceTest {
         net.tyt.process.model.domain.Task task =
                 new net.tyt.process.model.domain.Task("Задача", Urgency.LOW, null, NOW);
         when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
-        // текущее состояние = СОЗДАНА (= initialState по умолчанию) → launchable=true
+        // текущее состояние = {initial, СОЗДАНА}, processInstanceId = null
+        // → acknoledged = true (ADR-006 §4)
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(task.getId()))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
 
         Task response = service.getTask(task.getId());
 
@@ -177,7 +195,7 @@ class TaskServiceTest {
         assertThat(response.urgency()).isEqualTo(Urgency.LOW);
         assertThat(response.assignee()).isNull();
         assertThat(response.createdAt()).isEqualTo(NOW);
-        assertThat(response.launchable()).isTrue();
+        assertThat(response.acknoledged()).isTrue();
     }
 
     @Test
@@ -198,9 +216,9 @@ class TaskServiceTest {
         when(taskRepository.existsById(id)).thenReturn(true);
         // репозиторий возвращает записи по seq ASC (derived query)
         when(stateRepository.findByTaskIdOrderBySeqAsc(id)).thenReturn(List.of(
-                state(task(id), "СОЗДАНА", NOW, 1L),
-                state(task(id), "В РАБОТЕ", NOW.plusSeconds(1), 2L),
-                state(task(id), "ГОТОВА", NOW.plusSeconds(2), 3L)));
+                state(task(id), TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L),
+                state(task(id), null, "В РАБОТЕ", NOW.plusSeconds(1), 2L),
+                state(task(id), "stepA", "Шаг А", NOW.plusSeconds(2), 3L)));
 
         List<TaskState> history = service.getHistory(id);
 
@@ -208,8 +226,11 @@ class TaskServiceTest {
                 .extracting(TaskState::seq)
                 .containsExactly(1L, 2L, 3L);
         assertThat(history)
-                .extracting(TaskState::state)
-                .containsExactly("СОЗДАНА", "В РАБОТЕ", "ГОТОВА");
+                .extracting(s -> s.state().id())
+                .containsExactly(TaskProperties.STATE_ID_INITIAL, null, "stepA");
+        assertThat(history)
+                .extracting(s -> s.state().name())
+                .containsExactly("СОЗДАНА", "В РАБОТЕ", "Шаг А");
         assertThat(history)
                 .extracting(TaskState::startedAt)
                 .containsExactly(NOW, NOW.plusSeconds(1), NOW.plusSeconds(2));
@@ -233,11 +254,13 @@ class TaskServiceTest {
         UUID id = UUID.randomUUID();
         when(taskRepository.existsById(id)).thenReturn(true);
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task(id), "В РАБОТЕ", NOW.plusSeconds(5), 3L)));
+                .thenReturn(Optional.of(
+                        state(task(id), null, "В РАБОТЕ", NOW.plusSeconds(5), 3L)));
 
         TaskState response = service.getCurrentState(id);
 
-        assertThat(response.state()).isEqualTo("В РАБОТЕ");
+        assertThat(response.state().name()).isEqualTo("В РАБОТЕ");
+        assertThat(response.state().id()).isNull();
         assertThat(response.startedAt()).isEqualTo(NOW.plusSeconds(5));
         assertThat(response.seq()).isEqualTo(3L);
         assertThat(response.taskId()).isEqualTo(id);
@@ -264,7 +287,7 @@ class TaskServiceTest {
                 .hasMessageContaining(id.toString());
     }
 
-    // --- changeState (AC-03) ---
+    // --- changeState (AC-03; TASK-013: новое тело {"state":{"id"?,"name"}}) ---
 
     @Test
     void changeStateAddsRecordWithSeqMaxPlusOne() {
@@ -272,11 +295,13 @@ class TaskServiceTest {
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        TaskState response = service.changeState(id, new TaskState(null, null, "В РАБОТЕ", null, null));
+        TaskState response = service.changeState(id,
+                new TaskState(null, null, new ProcessStep("stepA", "Шаг А"), null, null));
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
@@ -284,14 +309,60 @@ class TaskServiceTest {
         net.tyt.process.model.domain.TaskState added = stateCaptor.getValue();
         assertThat(added.getTask().getId()).isEqualTo(id);
         assertThat(added.getId()).isNotNull();
-        assertThat(added.getState()).isEqualTo("В РАБОТЕ");
+        assertThat(added.getStateId()).isEqualTo("stepA");
+        assertThat(added.getState()).isEqualTo("Шаг А");
         assertThat(added.getStartedAt()).isEqualTo(NOW);
         assertThat(added.getSeq()).isEqualTo(2L);
 
-        assertThat(response.state()).isEqualTo("В РАБОТЕ");
+        assertThat(response.state().id()).isEqualTo("stepA");
+        assertThat(response.state().name()).isEqualTo("Шаг А");
         assertThat(response.startedAt()).isEqualTo(NOW);
         assertThat(response.seq()).isEqualTo(2L);
         assertThat(response.taskId()).isEqualTo(id);
+    }
+
+    @Test
+    void changeStateWithoutIdKeepsNullStateId() {
+        // id опционален (ADR-006 §6): запись legacy-формы (state_id = null)
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        TaskState response = service.changeState(id,
+                new TaskState(null, null, new ProcessStep(null, "В РАБОТЕ"), null, null));
+
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(stateCaptor.capture());
+        assertThat(stateCaptor.getValue().getStateId()).isNull();
+        assertThat(stateCaptor.getValue().getState()).isEqualTo("В РАБОТЕ");
+        assertThat(response.state().id()).isNull();
+        assertThat(response.state().name()).isEqualTo("В РАБОТЕ");
+    }
+
+    @Test
+    void changeStateTruncatesNameTo100() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.changeState(id, new TaskState(null, null,
+                new ProcessStep(null, "x".repeat(150)), null, null));
+
+        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        verify(stateRepository).save(stateCaptor.capture());
+        assertThat(stateCaptor.getValue().getState()).isEqualTo("x".repeat(100));
     }
 
     @Test
@@ -302,22 +373,26 @@ class TaskServiceTest {
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         service.changeState(id,
-                new TaskState(requestedStateId, id, "В РАБОТЕ", requestedStartedAt, 99L));
+                new TaskState(requestedStateId, id,
+                        new ProcessStep("stepA", "Шаг А"), requestedStartedAt, 99L));
 
         ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
                 ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
         verify(stateRepository).save(stateCaptor.capture());
         net.tyt.process.model.domain.TaskState added = stateCaptor.getValue();
-        // id — системный (новый UUID), startedAt — из Clock, seq — max + 1
+        // id — системный (новый UUID), startedAt — из Clock, seq — max + 1;
+        // id состояния — из тела (не системный)
         assertThat(added.getId()).isNotEqualTo(requestedStateId);
         assertThat(added.getStartedAt()).isEqualTo(NOW).isNotEqualTo(requestedStartedAt);
         assertThat(added.getSeq()).isEqualTo(2L);
         assertThat(added.getTask().getId()).isEqualTo(id);
+        assertThat(added.getStateId()).isEqualTo("stepA");
     }
 
     @Test
@@ -325,7 +400,8 @@ class TaskServiceTest {
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.changeState(id, new TaskState(null, id, "В РАБОТЕ", null, null)))
+        assertThatThrownBy(() -> service.changeState(id,
+                new TaskState(null, id, new ProcessStep(null, "В РАБОТЕ"), null, null)))
                 .isInstanceOf(TaskNotFoundException.class);
     }
 
@@ -335,15 +411,38 @@ class TaskServiceTest {
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service.changeState(id, new TaskState(null, id, "В РАБОТЕ", null, null));
-        service.changeState(id, new TaskState(null, id, "В РАБОТЕ", null, null));
+        service.changeState(id, new TaskState(null, id,
+                new ProcessStep(null, "В РАБОТЕ"), null, null));
+        service.changeState(id, new TaskState(null, id,
+                new ProcessStep(null, "В РАБОТЕ"), null, null));
 
         // append-only: повтор того же состояния — ещё одна запись
         verify(stateRepository, times(2)).save(any(net.tyt.process.model.domain.TaskState.class));
+    }
+
+    @Test
+    void changeStateDoesNotTouchProcessStepTracker() {
+        // ручная смена состояния — трекер активных шагов не изменяется (ADR-006 §6)
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
+        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        service.changeState(id, new TaskState(null, id,
+                new ProcessStep("stepA", "Шаг А"), null, null));
+
+        verify(stateRepository).save(any(net.tyt.process.model.domain.TaskState.class));
+        verifyNoMoreInteractions(stateRepository);
+        verifyNoMoreInteractions(taskRepository);
     }
 
     @Test
@@ -352,14 +451,16 @@ class TaskServiceTest {
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
         when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
                 .thenThrow(new DataIntegrityViolationException(
                         "Violation of UNIQUE or PRIMARY KEY constraint: uq_task_state_task_seq"));
 
         // конфликт UNIQUE (task_id, seq) при параллельных changeState —
         // пробрасывается наверх (→ 500, design.md §6.3/§17)
-        assertThatThrownBy(() -> service.changeState(id, new TaskState(null, id, "В РАБОТЕ", null, null)))
+        assertThatThrownBy(() -> service.changeState(id,
+                new TaskState(null, id, new ProcessStep(null, "В РАБОТЕ"), null, null)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_task_state_task_seq");
     }
@@ -385,8 +486,9 @@ class TaskServiceTest {
         // findLatestByTaskIdIn возвращает последние состояния по seq (max) на задачу
         when(stateRepository.findLatestByTaskIdIn(any()))
                 .thenReturn(List.of(
-                        state(entity1, "В РАБОТЕ", NOW.plusSeconds(5), 3L),
-                        state(entity2, "СОЗДАНА", NOW.plusSeconds(1), 1L)));
+                        state(entity1, "stepA", "В РАБОТЕ", NOW.plusSeconds(5), 3L),
+                        state(entity2, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА",
+                                NOW.plusSeconds(1), 1L)));
 
         TaskPage page = service.listTasks(0, 20);
 
@@ -414,17 +516,19 @@ class TaskServiceTest {
         TaskEntry first = page.content().get(0);
         assertThat(first.task().id()).isEqualTo(id1);
         assertThat(first.task().name()).isEqualTo("Задача 1");
-        // состояние «В РАБОТЕ» ≠ initialState → иконка «Запуск» скрыта (DEC-008)
-        assertThat(first.task().launchable()).isFalse();
-        assertThat(first.currentState().state()).isEqualTo("В РАБОТЕ");
+        // состояние {stepA, …} ≠ initial → acknoledged = false (ADR-006 §4)
+        assertThat(first.task().acknoledged()).isFalse();
+        assertThat(first.currentState().state().id()).isEqualTo("stepA");
+        assertThat(first.currentState().state().name()).isEqualTo("В РАБОТЕ");
         assertThat(first.currentState().seq()).isEqualTo(3L);
         assertThat(first.currentState().taskId()).isEqualTo(id1);
 
         TaskEntry second = page.content().get(1);
         assertThat(second.task().id()).isEqualTo(id2);
-        // состояние = initialState → задача может быть запущена (DEC-008)
-        assertThat(second.task().launchable()).isTrue();
-        assertThat(second.currentState().state()).isEqualTo("СОЗДАНА");
+        // состояние {initial, …}, процесс не запущен → acknoledged = true
+        assertThat(second.task().acknoledged()).isTrue();
+        assertThat(second.currentState().state().id()).isEqualTo(TaskProperties.STATE_ID_INITIAL);
+        assertThat(second.currentState().state().name()).isEqualTo("СОЗДАНА");
         assertThat(second.currentState().seq()).isEqualTo(1L);
     }
 
@@ -455,7 +559,8 @@ class TaskServiceTest {
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
 
         Task response = service.associateProcess(id,
                 new TaskProcessLink("sampleProcess", "pi-123"));
@@ -468,10 +573,10 @@ class TaskServiceTest {
         // до первого события движка остаётся предыдущим — «СОЗДАНА»)
         verify(stateRepository, never()).save(any(net.tyt.process.model.domain.TaskState.class));
 
-        // после привязки processInstanceId != null → launchable = false (AC-08)
+        // после привязки processInstanceId != null → acknoledged = false (AC-08)
         assertThat(response.processInstanceId()).isEqualTo("pi-123");
         assertThat(response.processKey()).isEqualTo("sampleProcess");
-        assertThat(response.launchable()).isFalse();
+        assertThat(response.acknoledged()).isFalse();
     }
 
     @Test
@@ -502,41 +607,88 @@ class TaskServiceTest {
         assertThat(task.getProcessInstanceId()).isEqualTo("pi-1");
     }
 
-    // --- isLaunchable (DEC-008 + ADR-007, AC-08) ---
+    // --- isAcknoledged (ADR-006 §4, TASK-013) ---
 
     @Test
-    void getTaskNotLaunchableWhenProcessInstanceSet() {
+    void getTaskNotAcknoledgedWhenProcessInstanceSet() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         task.setProcessInstanceId("pi-123");
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
-        // состояние == initial (СОЗДАНА), но processInstanceId != null → не запускаема (AC-08)
+        // состояние == initial, но processInstanceId != null → не acknoledged (AC-08)
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
 
         Task response = service.getTask(id);
 
-        assertThat(response.launchable()).isFalse();
+        assertThat(response.acknoledged()).isFalse();
         assertThat(response.processInstanceId()).isEqualTo("pi-123");
     }
 
     @Test
-    void getTaskLaunchableWhenNoProcessInstance() {
+    void getTaskNotAcknoledgedWhenStateIsNotInitial() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        // состояние {undefined, …} (processInstanceId = null) → не acknoledged
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_UNDEFINED, "НЕ ОПРЕДЕЛЕНО",
+                                NOW, 2L)));
+
+        Task response = service.getTask(id);
+
+        assertThat(response.acknoledged()).isFalse();
+    }
+
+    @Test
+    void getTaskNotAcknoledgedWhenStateIsStep() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        // состояние {stepA, …} (processInstanceId = null) → не acknoledged
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(
+                        state(task, "stepA", "Шаг А", NOW, 2L)));
+
+        Task response = service.getTask(id);
+
+        assertThat(response.acknoledged()).isFalse();
+    }
+
+    @Test
+    void getTaskNotAcknoledgedWhenStateIdIsNullLegacy() {
+        UUID id = UUID.randomUUID();
+        net.tyt.process.model.domain.Task task = task(id);
+        when(taskRepository.findById(id)).thenReturn(Optional.of(task));
+        // legacy-запись (state_id = null) → не acknoledged (R12)
+        when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
+                .thenReturn(Optional.of(state(task, null, "СОЗДАНА", NOW, 1L)));
+
+        Task response = service.getTask(id);
+
+        assertThat(response.acknoledged()).isFalse();
+    }
+
+    @Test
+    void getTaskAcknoledgedWhenInitialAndNoProcessInstance() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
-                .thenReturn(Optional.of(state(task, "СОЗДАНА", NOW, 1L)));
+                .thenReturn(Optional.of(
+                        state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
 
         Task response = service.getTask(id);
 
-        assertThat(response.launchable()).isTrue();
+        assertThat(response.acknoledged()).isTrue();
         assertThat(response.processInstanceId()).isNull();
         assertThat(response.processKey()).isNull();
     }
 
     @Test
-    void listTasksNotLaunchableWhenProcessInstanceSet() {
+    void listTasksNotAcknoledgedWhenProcessInstanceSet() {
         UUID id = UUID.randomUUID();
         net.tyt.process.model.domain.Task entity = bindId(
                 new net.tyt.process.model.domain.Task("Задача", Urgency.HIGH,
@@ -545,13 +697,15 @@ class TaskServiceTest {
         PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
         when(taskRepository.findAll(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity), pageRequest, 1));
-        // состояние == initial (СОЗДАНА), но processInstanceId != null → не запускаема (AC-08)
+        // состояние == initial, но processInstanceId != null → не acknoledged (AC-08)
         when(stateRepository.findLatestByTaskIdIn(any()))
-                .thenReturn(List.of(state(entity, "СОЗДАНА", NOW.plusSeconds(1), 1L)));
+                .thenReturn(List.of(
+                        state(entity, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА",
+                                NOW.plusSeconds(1), 1L)));
 
         TaskPage page = service.listTasks(0, 20);
 
-        assertThat(page.content().get(0).task().launchable()).isFalse();
+        assertThat(page.content().get(0).task().acknoledged()).isFalse();
         assertThat(page.content().get(0).task().processInstanceId()).isEqualTo("pi-123");
     }
 
@@ -572,7 +726,7 @@ class TaskServiceTest {
                 .hasMessageContaining(id.toString());
     }
 
-    /** Отсоединённая (детached) сущность Task с заданным id — для мок-сценариев. */
+    /** Отсоединённая (detached) сущность Task с заданным id — для мок-сценариев. */
     private static net.tyt.process.model.domain.Task task(UUID id) {
         return net.tyt.process.model.domain.Task.fromDto(
                 new Task(id, "Задача", Urgency.LOW, null, NOW, false, null, null));

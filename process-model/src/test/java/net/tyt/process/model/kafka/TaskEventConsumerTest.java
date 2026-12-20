@@ -115,7 +115,7 @@ class TaskEventConsumerTest {
         when(taskEventService.applyProcessEvent(
                 UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
-                        "STARTED", NOW, 2L));
+                        new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
         consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
                 "task-events", 2, 10L), ack);
@@ -136,7 +136,7 @@ class TaskEventConsumerTest {
         when(taskEventService.applyProcessEvent(
                 UUID.fromString(businessKey), "STARTED", eventId, "pi-99", TASK_STATUS, TASK_KEY))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
-                        "STARTED", NOW, 2L));
+                        new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
         // в событии businessKey = null, но processInstanceId = pi-99
         consumer.onEvent(record(cloudEventJson(null, eventId, "STARTED", "pi-99"),
@@ -155,7 +155,7 @@ class TaskEventConsumerTest {
         // businessKey не-UUID → резервная ветка по processInstanceId (ADR-007)
         when(taskRepository.findByProcessInstanceId("pi-7")).thenReturn(Optional.of(real));
         when(taskEventService.applyProcessEvent(taskId, "TASK_CREATED", eventId, "pi-7", TASK_STATUS, TASK_KEY))
-                .thenReturn(new TaskState(UUID.randomUUID(), taskId, "TASK_CREATED", NOW, 3L));
+                .thenReturn(new TaskState(UUID.randomUUID(), taskId, new net.tyt.process.model.dto.ProcessStep(null, "TASK_CREATED"), NOW, 3L));
 
         consumer.onEvent(record(cloudEventJson("not-a-uuid", eventId, "TASK_CREATED", "pi-7"),
                 "task-events", 0, 2L), ack);
@@ -244,7 +244,7 @@ class TaskEventConsumerTest {
         when(taskEventService.applyProcessEvent(
                 UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
-                        "STARTED", NOW, 2L));
+                        new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
         try {
             consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),
@@ -283,7 +283,7 @@ class TaskEventConsumerTest {
         when(taskEventService.applyProcessEvent(
                 UUID.fromString(businessKey), "STARTED", eventId, "pi1", TASK_STATUS, TASK_KEY))
                 .thenReturn(new TaskState(UUID.randomUUID(), UUID.fromString(businessKey),
-                        "STARTED", NOW, 2L));
+                        new net.tyt.process.model.dto.ProcessStep(null, "STARTED"), NOW, 2L));
 
         try {
             consumer.onEvent(record(cloudEventJson(businessKey, eventId, "STARTED", "pi1"),

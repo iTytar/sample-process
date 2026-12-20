@@ -29,19 +29,34 @@ process-model:
   kafka:
     topic: task-events      # ADR-004 (переопределяется env PROCESS_MODEL_KAFKA_TOPIC)
   task:
-    initial-state: СОЗДАНА  # DEC-005 (переопределяется окружением, см. §10.3)
-    # DEC-015 (ADR-009, ревизия 3): устаревшие event-state-mapping (ADR-005 — суперседирован
-    # ADR-009) и undefined-state («НЕ ОПРЕДЕЛЕНО», ADR-007 — значение снято) УДАЛЕНЫ.
-    # Источник состояния — data.taskStatus; fallback "! <taskDefinitionKey>";
-    # PROCESS_COMPLETED при пустых taskStatus и taskDefinitionKey → «ЗАВЕРШЕНО» (DEC-014).
+    initial-state: СОЗДАНА  # DEC-005 (переопределяется окружением, см. §10.3);
+                            # TASK-013/ADR-006: это ИМЯ начального состояния,
+                            # id — системная константа "initial" (не конфигурируется)
+  engine:                     # TASK-013 (ADR-001): REST-канал модель → движок
+    # (POST /api/v1/processes/{pi}/steps/complete, контракт TASK-012)
+    base-url: ${PROCESS_MODEL_ENGINE_BASE_URL:http://localhost:8082}
+    connect-timeout: 5s       # таймаут установки соединения (риск R9)
+    read-timeout: 10s         # таймаут чтения ответа (риск R9)
+    # DEC-015 (ADR-009/ADR-014, ревизия 3): устаревшие event-state-mapping (ADR-005 —
+    # суперседирован ADR-009) и undefined-state («НЕ ОПРЕДЕЛЕНО», ADR-007 — значение снято)
+    # УДАЛЕНЫ. Поле data.taskStatus также удалено (ADR-014) — источник состояния задачи —
+    # имя шага data.taskName (DEC-004/006/015); fallback "! <taskDefinitionKey>";
+    # PROCESS_COMPLETED → «ЗАВЕРШЕНО» (DEC-019), COMPLETED → «НЕ ОПРЕДЕЛЕНО» (DEC-020).
 
-# ADR-008 (§8.2): debug-логирование приёма/обработки событий — по умолчанию DEBUG
-# выключен (наследует INFO); включается только для диагностики опозданий/пропусков
-# смены статуса (DEC-010, §5.6) через logging.level.<package>=DEBUG.
+# TASK-010/devops (round-02): усиленный вывод лога process-model (INFO+DEBUG+файл) —
+# зеркально движку (round-01), чтобы пользователь видел имя шага и детали приёма/смены состояния.
+# ADR-008 (§8.2): сохраняем гранулярность по пакетам (kafka / service), но каждый уровень
+# управляется своей env-переменной и имеет DEBUG по умолчанию (см. docker-compose.yml).
+#   - kafka:  INFO-строка «Применено событие движка» (taskName из TASK-010/dev, round-04)
+#             печатается и при INFO; DEBUG добавляет детали приёма/корреляции события.
+#   - service: INFO-лог смены состояния; DEBUG добавляет детали перехода state old->new.
+# Секретов/PII нет (NFR-04). При необходимости уровень можно поднять/опустить через переменные
+# LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_KAFKA / LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_SERVICE
+# (например, INFO для постоянной эксплуатации, DEBUG точечно).
 logging:
   level:
-    net.tyt.process.model.kafka: INFO   # DEBUG для детального лога приёма/корреляции
-    net.tyt.process.model.service: INFO  # DEBUG для лога итоговой смены состояния
+    net.tyt.process.model.kafka: ${LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_KAFKA:DEBUG}
+    net.tyt.process.model.service: ${LOGGING_LEVEL_NET_TYT_PROCESS_MODEL_SERVICE:DEBUG}
 
 management:
   endpoints:

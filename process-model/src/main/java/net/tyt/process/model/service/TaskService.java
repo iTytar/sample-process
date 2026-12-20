@@ -31,9 +31,18 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Конвенция импортов (design.md §8): публичный контракт — simple-name
  * классов {@code dto.*}; сущности {@code domain.*} в этом классе
  * обозначаются полностью квалифицированными именами.
+ *
+ * <p><b>TASK-013 (ADR-006):</b> состояние задачи — {@code ProcessStep{id, name}}
+ * (новая колонка {@code task_state.state_id}); флаг задачи
+ * {@code acknoledged} (переименован из {@code launchable}, DEC-006) —
+ * вычисляется по {@code state.id == "initial" && processInstanceId == null}
+ * (ADR-006 §4).
  */
 @Service
 public class TaskService {
+
+    /** Лимит длины name состояния (колонка {@code task_state.state}, length=100). */
+    private static final int STATE_NAME_LENGTH = 100;
 
     private final TaskRepository taskRepository;
     private final TaskStateRepository stateRepository;
@@ -51,8 +60,8 @@ public class TaskService {
     }
 
     /**
-     * Создаёт задачу и её начальную запись состояния (state —
-     * {@code initialState} из {@link TaskProperties}, {@code seq = 1},
+     * Создаёт задачу и её начальную запись состояния (TASK-013, ADR-006 §1:
+     * {@code {initial, <process-model.task.initial-state>}}, {@code seq = 1},
      * design.md §5.2/§6.3) — атомарно (AC-02). Системные поля
      * {@code id}/{@code createdAt} из тела запроса игнорируются (§7.2).
      */
@@ -63,11 +72,11 @@ public class TaskService {
                 new net.tyt.process.model.domain.Task(
                         request.name(), request.urgency(), request.assignee(), now));
         stateRepository.save(new net.tyt.process.model.domain.TaskState(
-                saved, taskProperties.getTask().getInitialState(), now, 1L));
-        // новая задача: состояние == initial, processInstanceId == null →
-        // может быть запущена (DEC-008 + ADR-007/DEC-010, AC-08)
-        return saved.toDto(isLaunchable(
-                taskProperties.getTask().getInitialState(), null));
+                saved, TaskProperties.STATE_ID_INITIAL,
+                taskProperties.getTask().getInitialState(), now, 1L));
+        // новая задача: состояние {initial, …}, processInstanceId == null →
+        // acknoledged = true (ADR-006 §4)
+        return saved.toDto(true);
     }
 
     /** Возвращает задачу; при отсутствии — {@link TaskNotFoundException} (→ 404). */
@@ -75,7 +84,7 @@ public class TaskService {
     public Task getTask(UUID id) {
         net.tyt.process.model.domain.Task task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException(id));
-        return task.toDto(isLaunchable(currentStateOf(task).getState(),
+        return task.toDto(isAcknoledged(currentStateOf(task).getStateId(),
                 task.getProcessInstanceId()));
     }
 
@@ -111,9 +120,13 @@ public class TaskService {
 
     /**
      * Добавляет запись состояния в историю (append-only, без дедупликации —
-     * DEC-005); {@code seq = max(seq) + 1} (ADR-006); системные поля
-     * {@code id}/{@code taskId}/{@code startedAt}/{@code seq} из тела
-     * запроса игнорируются (§7.2). Возвращает новую запись.
+     * DEC-005); новое тело (TASK-013, ADR-006 §6):
+     * {@code {"state": {"id"?,"name"}}} → запись
+     * {@code {id, name}} (id опционален — {@code null} допустим, legacy-форма);
+     * {@code seq = max(seq) + 1} (ADR-006); тримминг name до 100
+     * (колонка {@code state}); трекер активных шагов <b>не изменяется</b>.
+     * Системные поля {@code id}/{@code taskId}/{@code startedAt}/{@code seq}
+     * из тела запроса игнорируются (§7.2). Возвращает новую запись.
      * Конфликт {@code UNIQUE (task_id, seq)} (параллельные вызовы) —
      * {@code DataIntegrityViolationException} → 500 (design.md §6.3, §17).
      */
@@ -126,7 +139,9 @@ public class TaskService {
                 .orElse(0L) + 1L;
         Instant now = clock.instant();
         net.tyt.process.model.domain.TaskState saved = stateRepository.save(
-                new net.tyt.process.model.domain.TaskState(task, request.state(), now, nextSeq));
+                new net.tyt.process.model.domain.TaskState(task,
+                        request.state().id(),
+                        truncateStateName(request.state().name()), now, nextSeq));
         return saved.toDto();
     }
 
@@ -139,10 +154,11 @@ public class TaskService {
      *   <li>один JPQL-запрос «последнее состояние по набору id»
      *       ({@code findLatestByTaskIdIn}).</li>
      * </ol>
-     * Каждая задача транзакционно создаётся с начальной записью {@code СОЗДАНА}
-     * ({@code seq=1}), поэтому в карте «последних состояний» всегда есть запись
-     * на задачу. Если записи нет — нарушение инварианта →
-     * {@link IllegalStateException} (→ 500, как {@code getCurrentState} §9).
+     * Каждая задача транзакционно создаётся с начальной записью
+     * {@code {initial, <initial-state>}} ({@code seq=1}), поэтому в карте
+     * «последних состояний» всегда есть запись на задачу. Если записи нет —
+     * нарушение инварианта → {@link IllegalStateException} (→ 500, как
+     * {@code getCurrentState} §9).
      */
     @Transactional(readOnly = true)
     public TaskPage listTasks(int page, int size) {
@@ -164,7 +180,7 @@ public class TaskService {
                 throw new IllegalStateException("Отсутствует состояние задачи: " + t.getId());
             }
             content.add(new net.tyt.process.model.dto.TaskEntry(
-                    t.toDto(isLaunchable(st.getState(), t.getProcessInstanceId())),
+                    t.toDto(isAcknoledged(st.getStateId(), t.getProcessInstanceId())),
                     st.toDto()));
         }
         return new TaskPage(content, pageResult.getNumber(), pageResult.getSize(),
@@ -172,17 +188,21 @@ public class TaskService {
     }
 
     /**
-     * Признак «задача может быть запущена в процесс» (DEC-008 + ADR-007/DEC-010,
-     * AC-08): текущее состояние совпадает с {@code process-model.task.initial-state}
-     * (конфигурируемо, DEC-005) <b>и</b> {@code processInstanceId == null}
-     * (задача ещё не запускалась — защита от повторного запуска).
+     * Признак {@code acknoledged} задачи (переименован из «launchable» —
+     * DEC-006, TASK-013; логика вычисления без изменений — ADR-006 §4):
+     * текущее состояние задачи — начальное ({@code state.id == "initial",
+     * TASK-013/ADR-006 §1; ранее — сравнение имени с
+     * {@code process-model.task.initial-state}, DEC-005) <b>и</b>
+     * {@code processInstanceId == null} (задача ещё не запускалась — защита
+     * от повторного запуска, ADR-007/DEC-010, AC-08).
      *
-     * @param currentState        текущее состояние задачи (запись с {@code max(seq)})
-     * @param processInstanceId   идентификатор запущенного инстанса (nullable)
+     * @param stateId           id текущего состояния задачи (запись с
+     *                          {@code max(seq)}; nullable — legacy)
+     * @param processInstanceId идентификатор запущенного инстанса (nullable)
      */
-    private boolean isLaunchable(String currentState, String processInstanceId) {
-        return currentState != null
-                && currentState.equals(taskProperties.getTask().getInitialState())
+    private boolean isAcknoledged(String stateId, String processInstanceId) {
+        return stateId != null
+                && stateId.equals(TaskProperties.STATE_ID_INITIAL)
                 && processInstanceId == null;
     }
 
@@ -200,7 +220,7 @@ public class TaskService {
      *
      * @param id   id задачи
      * @param link вход DTO ({@code processKey}, {@code processInstanceId})
-     * @return DTO задачи (после привязки {@code launchable=false})
+     * @return DTO задачи (после привязки {@code acknoledged=false})
      * @throws TaskNotFoundException       если задача не найдена (→ 404)
      * @throws TaskAlreadyInProcessException если уже привязана (→ 409)
      */
@@ -213,7 +233,7 @@ public class TaskService {
         }
         task.setProcessInstanceId(link.processInstanceId());
         task.setProcessKey(link.processKey());
-        return task.toDto(isLaunchable(currentStateOf(task).getState(),
+        return task.toDto(isAcknoledged(currentStateOf(task).getStateId(),
                 task.getProcessInstanceId()));
     }
 
@@ -223,5 +243,11 @@ public class TaskService {
         return stateRepository.findFirstByTaskIdOrderBySeqDesc(task.getId())
                 .orElseThrow(() -> new IllegalStateException(
                         "История состояний задачи пуста: " + task.getId()));
+    }
+
+    /** Ограничение длины name состояния (колонка {@code state}, length=100). */
+    private String truncateStateName(String stateName) {
+        return stateName.length() > STATE_NAME_LENGTH
+                ? stateName.substring(0, STATE_NAME_LENGTH) : stateName;
     }
 }
