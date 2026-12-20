@@ -1,24 +1,65 @@
 {
-  "task": "TASK-013",
-  "step": "architecture",
+  "task_id": "TASK-013",
+  "step": "01-architecture",
   "round": 1,
-  "status": "completed",
+  "role": "architect",
+  "revision": 2,
+  "revision_basis": "DEC-005 (правки пользователя при ARCHITECTURE_APPROVAL, итерация 1/3; Q-ARCH-01 закрыт DEC-004)",
+  "status": "DONE",
   "verdict": "READY_FOR_APPROVAL",
-  "artifacts": [
-    "design.md (рев. 1)",
-    "adr/ADR-001-канал-модель-движок-rest-steps-complete.md",
-    "adr/ADR-002-трекер-активного-шага-jpa-сущность-active-step.md",
-    "adr/ADR-003-api-ui-в-модель-post-tasks-id-complete-step.md",
-    "adr/ADR-004-сигнал-кликабельности-has-active-step-в-dto-задачи.md",
-    "adr/ADR-005-несколько-активных-шагов-первый-по-порядку-старта.md",
-    "tasks.md (T-01..T-08)",
-    "questions-to-manager.md (Q-ARCH-01)"
+  "inputs": [
+    "artifacts/TASK-013/00-intake/decisions.md (DEC-001..005)",
+    "artifacts/TASK-013/01-architecture/approval.md (CHANGES_REQUESTED, итерация 1/3)",
+    "artifacts/TASK-013/01-architecture/design.md (рев. 1) + adr/ADR-001..005 + tasks.md (рев. 1)",
+    "process-model/src/main/java/net/tyt/process/model/{domain/TaskState.java, dto/TaskState.java, service/TaskEventService.java, service/TaskService.java, controller/TaskController.java}",
+    "process-model/src/test/java/net/tyt/process/model/{TaskApiIT, TaskListIT, PersistenceIT, TaskProcessLinkIT, TaskEventConsumerIT}.java (ассерты state.asText() — обновление под рев. 2)",
+    "process-engine/src/main/java/net/tyt/process/engine/dto/ProcessStep.java (имя/форма для унисона, DEC-005 п.1)",
+    "process-ui/frontend/src/{types/task.ts, components/TaskListView.tsx, components/LaunchControl.tsx, api/tasksApi.ts, App.tsx} (потребители state; changeState не вызывается — проверено)"
+  ],
+  "outputs": [
+    "01-architecture/design.md (рев. 2: §1..§17, история ревизий, READY_FOR_APPROVAL — итерация 2/3)",
+    "01-architecture/adr/ADR-002-…active-step.md (рев. 2: сущность ProcessStep / таблица process_step, взаимодействие с состоянием)",
+    "01-architecture/adr/ADR-003-….md (рев. 2: контракт без изменений, имена/сообщения, hasActiveStep снято)",
+    "01-architecture/adr/ADR-004-….md (рев. 2: SUPERSEDED by ADR-006)",
+    "01-architecture/adr/ADR-005-….md (рев. 2: имена, проверка совместимости со «состояние = ProcessStep»)",
+    "01-architecture/adr/ADR-006-состояние-задачи-processstep-….md (НОВЫЙ: единый тип ProcessStep, системные id, state-машина, launchable, кликабельность из состояния, PUT /state, UI-контракт)",
+    "01-architecture/tasks.md (рев. 2: T-01..T-08; обновление 5 существующих IT ①..⑤)",
+    "01-architecture/questions-to-manager.md (Q-ARCH-01 закрыт DEC-004; новых нет)"
   ],
   "coverage": {
-    "FR": ["FR-01", "FR-02", "FR-03", "FR-04", "FR-05"],
-    "AC": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06"]
+    "DEC-005 п.1 (сущность ProcessStep, таблица по конвенциям)": "ADR-002 рев. 2; design.md §2/§4.1/§6; tasks T-01, T-02",
+    "DEC-005 п.2 (состояние задачи = ProcessStep{id,name})": "ADR-006; design.md §5.2/§5.3/§6 (таблица state-машины, task_state + state_id, без SQL-миграций); tasks T-02, T-04, T-06, T-07",
+    "DEC-005 п.3 (кликабельность из состояния; hasActiveStep снято)": "ADR-006 §5 (ADR-004 superseded); design.md §10; tasks T-04, T-06, T-07",
+    "DEC-004 (docker-compose — devops)": "design.md §4.3/§11.2/§15 R5; tasks T-05",
+    "FR-01": "design.md §5.2/§10, ADR-006 §5; tasks T-02, T-04, T-06, T-07",
+    "FR-02": "design.md §5.1/§5.5/§7, ADR-001/003/005; tasks T-02..T-04, T-07",
+    "FR-03": "design.md §4/§6, ADR-002/006; tasks T-01, T-02, T-04, T-07",
+    "FR-04": "design.md §8/§10, ADR-006 §5; tasks T-06, T-07",
+    "FR-05": "design.md §5.1/§8/§10; tasks T-04, T-06, T-07",
+    "NFR-01..06": "design.md §13; tasks T-01..T-08",
+    "AC-01": "design.md §14; tasks T-06, T-07 (ProcessStepStateIT + UI)",
+    "AC-02": "design.md §14; tasks T-07 (TaskCompleteStepApiIT — тело движка, первый по startedAt)",
+    "AC-03": "design.md §14; tasks T-06, T-07 (COMPLETED → остаточный шаг; PROCESS_COMPLETED → completed)",
+    "AC-04": "design.md §14; tasks T-07 (409/502/503/400/404) + T-06 (error-блок)",
+    "AC-05": "design.md §14; tasks T-08",
+    "AC-06": "design.md §14/§15 R13; tasks T-07 ①..⑤ (обновление существующих IT — следствие DEC-005), T-08 (git diff engine/gateway пустой)"
   },
-  "open_questions": ["Q-ARCH-01"],
-  "next_step": "architecture_approval",
-  "notes": "step.json записан менеджером по итогам отчёта архитектора (файл не был записан в зоне архитектора)."
+  "affected_existing_its": [
+    "TaskApiIT (①: state.name; PUT /state новое тело; 400-валидация)",
+    "TaskListIT (②: state.name)",
+    "PersistenceIT (③: state.name)",
+    "TaskProcessLinkIT (④: state.name)",
+    "TaskEventConsumerIT (⑤: хелперы → state.name; новые кейсы остаточного шага и state.id)"
+  ],
+  "superseded_adrs": {
+    "ADR-004": "superseded by ADR-006 (поле hasActiveStep не вводится; кликабельность — из состояния)"
+  },
+  "open_questions": 0,
+  "resolved_questions": {
+    "Q-ARCH-01": "DEC-004 (devops-шаг T-05)"
+  },
+  "next_step": "architecture_approval (итерация 2/3)",
+  "notes": "Рев. 2 по DEC-005: (1) трекер — сущность ProcessStep / таблица process_step (ADR-002 рев. 2); (2) состояние задачи — единый тип ProcessStep{id, name} (ADR-006): не-шаговые состояния — системные id initial/undefined/completed/unknown с текущими именами (display UI без изменений); новая state-машина (COMPLETED → остаточный активный шаг, иначе «НЕ ОПРЕДЕЛЕНО» — суперседирует DEC-020 для in-process, одиночная цепочка — без изменений); task_state + колонка state_id (Hibernate ddl-auto=update, миграций нет); launchable = stateId==\"initial\" && pi==null; PUT /state — тело {state:{id?,name}}; (3) кликабельность = pi!=null && state.id!=null && state.id не системный (ADR-004 superseded, hasActiveStep снято, Task DTO без новых полей). Без изменений: ADR-001 (REST модель→движок), ADR-005 правило выбора (первый по startedAt ASC), process-engine/gateway — 0 изменений. Ключевые риски: R11 (отображаемый шаг ≠ цель клика при параллельных ветках — сходятся после каждого события), R12 (legacy state_id=null; коллизия activity id с системным), R13 (обновление 5 IT — ожидаемое следствие DEC-005, не регрессия). Косметика: имя файла ADR-006 содержит опечатку «sid» вместо «id» (переименование недоступно без shell; git mv при коммите по усмотрению менеджера).",
+  "started_at": "2026-12-20T09:30:00Z",
+  "finished_at": "2026-12-20T11:00:00Z"
 }

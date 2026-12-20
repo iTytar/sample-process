@@ -1,21 +1,28 @@
-# Tasks: TASK-013 (round-01)
+# Tasks: TASK-013 (round-01, **рев. 2** по DEC-005)
 
-Декомпозиция для реализации. Основание — `design.md` (рев. 1) и
-ADR-001..005. Роли: **dev** — разработчик (process-model; process-engine —
-**не требуется**, обоснование design §2/ADR-001), **fe** —
-frontend-разработчик (process-ui/frontend), **test** — тестировщик
-(`*IT.java`), **devops/менеджер** — 1 строка в `docker-compose.yml`
-(Q-ARCH-01). Зоны записи — по AGENTS.md.
+Декомпозиция для реализации. Основание — `design.md` (рев. 2) и
+ADR-001..006 (ADR-002/003/005 — рев. 2; ADR-004 — superseded; ADR-006 —
+новый). Изменения рев. 2: сущность/сервисы трекера → `ProcessStep` /
+`ProcessStepService`; **состояние задачи — `ProcessStep{id, name}`**
+(новая state-машина, `task_state + state_id`, `launchable` по id,
+`PUT /state` новое тело); кликабельность — из состояния (поле
+`hasActiveStep` **снято**); **обязательное обновление 5 существующих IT**
+process-model (T-07).
+
+Роли: **dev** — разработчик (process-model; process-engine — **не
+требуется**, design §2), **fe** — frontend-разработчик (process-ui/
+frontend), **test** — тестировщик (`*IT.java`), **devops** — 1 строка
+`docker-compose.yml` (T-05, DEC-004). Зоны записи — по AGENTS.md.
 
 ## Зависимости
 
 ```text
-T-01 ──► T-02 ──► T-04          (сущность/репозиторий → трекер → оркестрация)
+T-01 ──► T-02 ──► T-04          (ProcessStep/репозиторий → state-машина+трекер → оркестрация/DTO)
 T-03 ───────────► T-04          (клиент движка → оркестрация)
-T-04 ──► T-07                    (endpoint → IT)
-T-02 ──► T-07                    (трекер → IT)
+T-04 ──► T-07                    (endpoint/DTO → IT)
+T-02 ──► T-07                    (state-машина → IT)
 T-06 — независимо (frontend; контракт зафиксирован в design §5/§10)
-T-05 — независимо (1 строка docker-compose; Q-ARCH-01)
+T-05 — независимо (devops, DEC-004)
 T-07 ──► T-08                    (IT → финальная регрессия/вердикт)
 ```
 
@@ -23,293 +30,252 @@ T-07 ──► T-08                    (IT → финальная регресс
 
 ## Backend (developer — process-model)
 
-### T-01. Сущность трекера + репозиторий (ADR-002)
+### T-01. Сущность `ProcessStep` + репозиторий (ADR-002 рев. 2, DEC-005 п.1)
 
-- Новый `domain/ActiveProcessStep` (таблица `active_process_step`):
-  `id` (UUID, система), `processInstanceId` (64, NOT NULL), `stepId`
-  (255, NOT NULL), `stepName` (255, NULL), `activeCount` (int, NOT NULL,
-  ≥1), `startedAt` (Instant, NOT NULL), `updatedAt` (Instant, NOT NULL);
-  `UNIQUE (process_instance_id, step_id)` + индекс по
-  `process_instance_id` (имена колонок/таблицы — snake_case, конвенция
-  `task`/`task_state`).
-- Новый `repository/ActiveProcessStepRepository` (Spring Data JPA):
-  - `findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(String pi)`;
-  - `findByProcessInstanceIdAndStepId(String pi, String stepId)`;
-  - `existsByProcessInstanceId(String pi)`,
-    `existsByProcessInstanceIdIn(Collection<String> pis)`;
-  - `@Modifying` JPQL атомарные `activeCount = activeCount + 1` /
-    `activeCount = activeCount - 1` (по `(pi, stepId)`, декремент — с
-    условием `activeCount > 0`);
-  - `deleteByProcessInstanceIdAndStepId`, `deleteAllByProcessInstanceId`
-    (`@Modifying`).
-- **DoD**: сущность/репозиторий компилируются, контекст поднимается
-  (таблица создаётся Hibernate `ddl-auto=update` — миграций нет,
-  конвенция ADR-007/DEC-014 process-model).
+- Новый `domain/ProcessStep` (таблица `process_step` — конвенция
+  snake_case `task`/`task_state`): `id` (UUID, система),
+  `processInstanceId` (64, NOT NULL), `stepId` (255, NOT NULL, =
+  `taskDefinitionKey`), `stepName` (255, NULL), `activeCount` (int,
+  NOT NULL, ≥1), `startedAt` (Instant, NOT NULL), `updatedAt` (Instant,
+  NOT NULL); `UNIQUE (process_instance_id, step_id)` + индекс по
+  `process_instance_id`.
+- Новый `repository/ProcessStepRepository` (Spring Data JPA):
+  `findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(pi)`;
+  `findByProcessInstanceIdAndStepId(pi, stepId)`; `@Modifying` JPQL
+  атомарные `activeCount = activeCount + 1 / - 1` (декремент — с
+  условием `activeCount > 0`); `deleteByProcessInstanceIdAndStepId`;
+  `deleteAllByProcessInstanceId`.
+- **DoD**: сущность/репозиторий компилируются; контекст поднимается;
+  таблица создаётся Hibernate `ddl-auto=update` (миграций нет,
+  конвенция ADR-007/DEC-014).
 
-### T-02. `ActiveStepService` + хук в `TaskEventService` (ADR-002, NFR-06)
+### T-02. `ProcessStepService` + новая state-машина `ProcessStep` в `TaskEventService` (ADR-002/006, DEC-005 п.2, NFR-06)
 
-- Новый `service/ActiveStepService` (конструктор-DI, без `@Value`;
-  `@Transactional` REQUIRED — работает в транзакции вызывающего):
-  - `recordStarted(pi, stepId, stepName, Instant now)`: строка есть →
-    атомарный `activeCount+1`, `stepName` = последнее имя, `updatedAt`;
-    нет → insert (`activeCount=1`, `startedAt=now`); unique-конфликт при
-    параллельном insert → повтор как инкремент;
-  - `recordCompleted(pi, stepId)`: строка есть → атомарный `activeCount-1`;
-    стало 0 → удалить строку; строки нет → no-op + DEBUG-лог;
-  - `clearProcess(pi)`: `deleteAllByProcessInstanceId` (идемпотентно).
-  - Guards: `pi`/`stepId` blank → no-op.
-- `service/TaskEventService.applyProcessEvent` (канонический 6-арг
-  метод): **после** append состояния (т.е. **после** early return
-  дедупликации по `sourceEventId` — повторная доставка трекер **не
-  повторяет**) и только при непустом `pi`:
-  - `STARTED` + непустой `taskDefinitionKey` → `recordStarted(pi,
-    taskDefinitionKey, taskName, clock.instant())`;
-  - `COMPLETED` + непустой `taskDefinitionKey` → `recordCompleted(pi,
-    taskDefinitionKey)`;
-  - `PROCESS_COMPLETED` → `clearProcess(pi)`;
-  - прочие (`TASK_*`, `STARTED`/`COMPLETED` без `taskDefinitionKey`) —
-    трекер не меняют.
-  Инжект `ActiveStepRepository`/`ActiveStepService` в конструктор
-  (существующая логика метода — без изменений).
+- Новый `service/ProcessStepService` (конструктор-DI, `@Transactional`
+  REQUIRED): `recordStarted(pi, stepId, stepName, now)` (upsert: есть →
+  `activeCount+1` + новое имя + `updatedAt`; нет → insert `activeCount=1`
+  / `startedAt=now`; unique-конфликт → повтор как инкремент),
+  `recordCompleted(pi, stepId)` (`activeCount-1`; 0 → delete; нет →
+  no-op + DEBUG), `clearProcess(pi)` (deleteAll); guards blank `pi`/
+  `stepId` → no-op.
+- **`domain/TaskState`**: `+ String stateId` (колонка `state_id`,
+  VARCHAR(255), nullable) — **id** состояния; существующая колонка
+  `state` (VARCHAR(100)) — **name** состояния (ProcessStep.name);
+  конструкторы/`toDto`/`fromDto` — под новую форму (toDto возвращает
+  `dto/ProcessStep` — класс из T-04; при необходимости — временный
+  forward-маппинг, синхронизируется в T-04).
+- **Системные id состояний** — константы (ADR-006 §1; размещение на
+  усмотрение — `TaskProperties`/служебный holder, пакет по конвенции):
+  `"initial"`, `"undefined"`, `"completed"`, `"unknown"`.
+- **`service/TaskEventService.applyProcessEvent`** — новая state-машина
+  (таблица design §5.3, ADR-006 §3), порядок в одной транзакции:
+  1. задача → previous → **dedup по `sourceEventId` → early return до
+     записей** (трекер и история не повторяются);
+  2. `STARTED` (node, непустой `key`): `recordStarted(pi, key, taskName,
+     clock.instant())` → append `{key, taskName ?? "! " + key}`;
+  3. `COMPLETED` (node, непустой `key`): `recordCompleted(pi, key)` →
+     append: первый остаточный
+     `findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(pi)` есть →
+     `{stepId, stepName ?? "! " + stepId}`; нет → `{undefined, «НЕ
+     ОПРЕДЕЛЕНО»}`;
+  4. `PROCESS_COMPLETED`: `clearProcess(pi)` → append `{completed,
+     «ЗАВЕРШЕНО»}`;
+  5. прочие (`TASK_*`): трекер не меняет → append `{unknown, "! " + key}`;
+  6. guards: `pi` blank → трекер не трогает; резервная запись `pi` на
+     задачу — без изменений.
 - **Unit-тесты**:
-  - новый `ActiveStepServiceTest`: insert → `activeCount=1`, `startedAt`;
-    повторный `recordStarted` → `activeCount=2`, `startedAt` не сбрасывается;
-    `recordCompleted` → 1 → 0 → строка удалена; `recordCompleted` без
-    строки → no-op; `clearProcess` → пусто; blank-guards.
-  - `TaskEventServiceTest` — обновить конструктор + новые кейсы:
-    `STARTED` → строка в трекере; `COMPLETED` → строка снята;
-    `PROCESS_COMPLETED` → все строки `pi` сняты; **дедупликация
-    (`sourceEventId` повтор) → трекер НЕ повторяется**; `pi=null` →
-    трекер не трогается; `STARTED` без `taskDefinitionKey` → не трогается.
+  - новый `ProcessStepServiceTest`: insert/инкремент/декремент/удаление/
+    no-op/blank-guards (мок репозитория).
+  - `TaskEventServiceTest` — обновить конструктор + **новые кейсы
+    state-машины**: `STARTED` → `{key, name}`; `STARTED` без имени →
+    `{key, "! key"}`; `COMPLETED` без остаточных → `{undefined, «НЕ
+    ОПРЕДЕЛЕНО»}`; **`COMPLETED` при остаточном шаге → `{stepIdB,
+    nameB}`** (DEC-005, новая семантика); `PROCESS_COMPLETED` →
+    `{completed, «ЗАВЕРШЕНО»}` + trекер чист; `TASK_*` → `{unknown,
+    "! key"}`, трекер не трогает; **дедупликация → трекер и история НЕ
+    повторяются**; `pi=null` → трекер не трогает.
 - **DoD**: unit-тесты зелёные; идемпотентность счётчика подтверждена.
 
 ### T-03. `ProcessEngineClient` + конфигурация (ADR-001)
 
-- Новый `client/ProcessEngineClient` (конструктор-DI): `RestClient`
-  (spring-web, 0 новых зависимостей), base URL/таймауты из
-  `TaskProperties.Engine`; метод
-  `completeStep(String pi, String stepId, String stepName)` →
-  типизированный результат `record EngineCompleteResult` (либо enum +
-  поле): `OK` / `INSTANCE_NOT_FOUND` / `STEP_NOT_FOUND` /
-  `ENGINE_ERROR(int status, String message)` / `UNAVAILABLE(String
-  message)`.
-  - Запрос: `POST {base}/api/v1/processes/{pi}/steps/complete`,
-    `Content-Type: application/json`, тело `{"step":{"id":"…",
-    "name":"…"}}` (`step.name` — только если непусто, контракт TASK-012);
-  - 204 → `OK`; 404 → разбор `ApiError.message` по формулировкам TASK-012
-    («Активный инстанс процесса не найден…» → `INSTANCE_NOT_FOUND`,
-    «Активный шаг с id … не найден…» → `STEP_NOT_FOUND`; **нераспознанный
-    404 → `STEP_NOT_FOUND`** — robust, R10); 400/5xx → `ENGINE_ERROR`;
-    `ResourceAccessException`/таймаут → `UNAVAILABLE`.
-  - Логи: DEBUG запрос (pi, stepId); WARN ошибки (без PII).
-- `TaskProperties`: `+` подгруппа `Engine` (`baseUrl` default
-  `http://localhost:8082`, `connectTimeout` default `5s`, `readTimeout`
-  default `10s`) — конвенция `@ConfigurationProperties` (без `@Value`).
-- `application.yml`: `+ process-model.engine.*` (env
-  `PROCESS_MODEL_ENGINE_BASE_URL` для `baseUrl`).
-- **Unit-тесты** (`ProcessEngineClientTest`): фейковый HTTP-сервер (JDK
-  `com.sun.net.httpserver.HttpServer` в test scope — 0 зависимостей) на
-  свободном порту: 204 → `OK` + тело запроса ровно `{"step":{"id","name"}}`
-  (path `/api/v1/processes/{pi}/steps/complete`); 404 с каждым сообщением
-  TASK-012 → соответствующий исход; 400/500 → `ENGINE_ERROR`; закрытый
-  порт → `UNAVAILABLE`; `stepName=null` → в теле нет `name`.
-- **DoD**: unit-тесты зелёные; контекст стартует без доступного движка
-  (ленивый вызов).
+Без изменений относительно рев. 1 (имя/контракт те же):
+`client/ProcessEngineClient` (`RestClient`, body
+`{"step":{"id","name"}}`, исходы `OK`/`INSTANCE_NOT_FOUND`/
+`STEP_NOT_FOUND`/`ENGINE_ERROR`/`UNAVAILABLE`; нераспознанный 404 →
+`STEP_NOT_FOUND`, R10); `TaskProperties.Engine` (`baseUrl` default
+`http://localhost:8082`, таймауты 5 s/10 s); `application.yml` блок
+`process-model.engine.*` (env `PROCESS_MODEL_ENGINE_BASE_URL`);
+unit-тесты (`ProcessEngineClientTest`, JDK `HttpServer`).
+**DoD**: unit-тесты зелёные; контекст стартует без доступного движка.
 
-### T-04. `CompleteStepService` + endpoint + DTO `hasActiveStep` + exceptions (ADR-003/004)
+### T-04. `CompleteStepService` + endpoint + DTO `ProcessStep`/`TaskState` + `launchable` + exceptions (ADR-003/006)
 
-- Новый `service/CompleteStepService` (конструктор-DI: `TaskRepository`,
-  `ActiveProcessStepRepository`/`ActiveStepService`,
-  `ProcessEngineClient`, `TaskStateRepository`, `Clock`):
-  1. `TaskNotFoundException` (404) при отсутствии задачи;
-  2. `pi == null` → `TaskNotInProcessException` (409);
-  3. `findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(pi)` пусто →
-     `TaskHasNoActiveStepException` (409);
-  4. `processEngineClient.completeStep(pi, stepId, stepName)`;
-  5. маппинг: `OK` → 200 + `Task` (INFO-логи); `INSTANCE_NOT_FOUND` →
-     **самоисцеление** `clearProcess(pi)` + `TaskHasNoActiveStepException`
-     (409, сообщение «Процесс уже завершён или удалён: {pi}»);
-     `STEP_NOT_FOUND` → **самоисцеление** `deleteByProcessInstanceIdAnd
-     StepId(pi, stepId)` + `TaskHasNoActiveStepException` (409, «Шаг уже
-     завершён: {pi}»); `ENGINE_ERROR` → `EngineResponseException` (502);
-     `UNAVAILABLE` → `EngineUnavailableException` (503).
-  HTTP-вызов — вне БД-транзакции (чтение → commit → HTTP → при 404 —
-  своя write-транзакция), design §6.
-- Новые exception-классы (`exception/`, стиль существующих):
-  `TaskNotInProcessException`, `TaskHasNoActiveStepException`,
-  `EngineUnavailableException`, `EngineResponseException`;
-  `GlobalExceptionHandler`: +4 обработчика (409/409/503/502, рус.
-  сообщения, единый `ApiError`); существующие — без изменений.
-- `dto/Task`: `+ Boolean hasActiveStep` (существующие поля без изменений;
-  на входе игнорируется, как `launchable`); `domain/Task.toDto` —
-  сигнатура `toDto(boolean launchable, boolean hasActiveStep)`.
-- `service/TaskService`: вычисление `hasActiveStep = pi != null &&
-  existsByProcessInstanceId(pi)` (`getTask`, `associateProcess`),
-  `existsByProcessInstanceIdIn(pis)` (`listTasks` — 3-й запрос на
-  страницу, без N+1), `createTask` → `false`; остальные методы — без
-  изменений.
-- `controller/TaskController`: `+ @PostMapping("/{id}/complete-step")`
-  (без тела) → `CompleteStepService` → 200 `Task`; 7 существующих
-  эндпоинтов — без изменений.
-- **Unit-тесты**:
-  - новый `CompleteStepServiceTest` (mock-репозитории/клиент): 200-кейс
-    (выбран первый по `startedAt`, переданы правильные `stepId`/`stepName`);
-    404 (нет задачи); 409 (pi null); 409 (трекер пуст); `INSTANCE_NOT_FOUND`
-    → deleteAll + 409; `STEP_NOT_FOUND` → delete строки + 409;
-    `ENGINE_ERROR` → 502; `UNAVAILABLE` → 503.
-  - `GlobalExceptionHandlerTest` — +4 обработчика; `TaskControllerTest` —
-    новый endpoint (200 + DTO; делегирование); `TaskServiceTest` /
-    `TaskDtoTest` — новое поле `hasActiveStep` (вычисление, маппинг,
-    `createTask` → `false`).
-- **DoD**: unit-тесты зелёные; контракт §5 design (таблица кодов) и DTO
-  §5.2 выполнены; git diff `process-engine/**` — пустой.
+- Новый `dto/ProcessStep` (record): `String id` (nullable; на входе
+  `PUT /state` — опц., `@Size(max=255)`), `String name`
+  (`@NotBlank @Size(max=100)` на входе).
+- `dto/TaskState`: `state: ProcessStep` (было `String`);
+  `TaskState.toDto`/`fromDto` — финальный маппинг (синхронизация с T-02).
+- `dto/Task` — **без изменений** (`hasActiveStep` не вводится —
+  ADR-004 superseded).
+- `service/TaskService`: `isLaunchable` — **`stateId == "initial" &&
+  pi == null`** (ADR-006 §4); `createTask` → запись состояния
+  `{initial, <process-model.task.initial-state>}`; `changeState` —
+  новое тело `{id?, name}` (append, `seq=max+1`, тримминг name до 100,
+  трекер не трогает); `Task.toDto(launchable)` — без изменений.
+- Новый `service/CompleteStepService` (T-04): задача (404) → guard
+  `pi` (409 `TaskNotInProcessException`) → первый активный
+  `ProcessStep` (`startedAt ASC`, ADR-005) (пусто → 409
+  `TaskHasNoActiveStepException`) → `ProcessEngineClient` → маппинг:
+  `OK` → 200 `Task`; `INSTANCE_NOT_FOUND` → `deleteAllByProcessInstanceId`
+  + 409; `STEP_NOT_FOUND` → `deleteByProcessInstanceIdAndStepId` + 409;
+  `ENGINE_ERROR` → 502 (`EngineResponseException`); `UNAVAILABLE` → 503
+  (`EngineUnavailableException`). HTTP-вызов вне БД-транзакции
+  (design §6). Состояние самоисцелением не правится (append-only).
+- Новые exception-классы + `GlobalExceptionHandler`: +4 обработчика
+  (409/409/503/502, рус. сообщения, единый `ApiError`); валидация
+  `PUT /state` — по `ProcessStep` (существующий
+  `MethodArgumentNotValidException`-обработчик покрывает).
+- `controller/TaskController`: `+ POST /{id}/complete-step` (без тела)
+  → 200 `Task`; `PUT /{id}/state` — новое тело; 7 существующих путей —
+  без изменений.
+- **Unit-тесты**: `CompleteStepServiceTest` (200/404/409×3/502/503,
+  выбор цели по `startedAt ASC`, self-healing-вызовы);
+  `GlobalExceptionHandlerTest` (+4); `TaskControllerTest` (complete-step
+  + `PUT /state` новое тело); `TaskServiceTest` (launchable по
+  `stateId`: `{initial,…}`+pi=null → true; `{undefined,…}`/
+  `{stepA,…}` → false; `createTask` → `{initial, config}`; `changeState`
+  новое тело); `TaskStateDtoTest`/`TaskDtoTest` (маппинг `ProcessStep`,
+  `Task` без изменений).
+- **DoD**: unit-тесты зелёные; контракт §5 design (таблица кодов,
+  форма `TaskState`) выполнен; git diff `process-engine/**` — пустой.
 
 ---
 
-## DevOps / менеджер (Q-ARCH-01)
+## DevOps (DEC-004)
 
 ### T-05. `docker-compose.yml` — 1 строка env (ADR-001)
 
-- Сервис `process-model` → `environment`:
-  `PROCESS_MODEL_ENGINE_BASE_URL: http://process-engine:8082`.
-- Остальное (depends_on, healthchecks, тома) — без изменений.
-- **Зона**: docker-compose.yml не входит в зону разработчика (AGENTS.md) →
-  выполняет devops по решению менеджера либо менеджер выдаёт точечное
-  исключение (Q-ARCH-01). Локальная разработка (без Docker) не зависит от
-  строки (дефолт `http://localhost:8082`).
-- **DoD**: `docker compose config` валиден; на стенде клик → 200 (ручной
-  сценарий, delivery).
+Сервис `process-model` → `environment`:
+`PROCESS_MODEL_ENGINE_BASE_URL: http://process-engine:8082`.
+Остальное — без изменений. **Выполняет devops** (DEC-004; до TESTING).
+**DoD**: `docker compose config` валиден; на стенде клик → 200.
 
 ---
 
 ## Frontend (frontend-разработчик — process-ui/frontend)
 
-### T-06. Кликабельная ячейка «Состояние» + обработчик клика (FR-01/04/05, DEC-001..003)
+### T-06. Кликабельная ячейка «Состояние» + обработчик клика (FR-01/04/05, DEC-001..003, DEC-005 п.3)
 
-- `types/task.ts`: `Task` `+ hasActiveStep: boolean` (документировать:
-  системное поле process-model; отсутствие в JSON → не кликабельно).
-- `api/tasksApi.ts`: `+ completeStep(id: string): Promise<Task>` —
-  `POST ${TASKS_URL}/${encodeURIComponent(id)}/complete-step`, **без
-  тела**, `headers: { Accept: 'application/json' }`, `parseResponse<Task>`
-  (ошибки — существующий `ApiError`/`checkResponse`).
-- `components/LaunchControl.tsx` (или вынесенная ячейка при сохранении
-  структуры/именования конвенции): аргументы `+ task` (или
-  `processInstanceId`/`hasActiveStep`), `completing: boolean`,
-  `onCompleteStep(taskId)`; рендер «Состояния»:
-  - кликабельно (`processInstanceId !== null && hasActiveStep === true` &&
-    `!completing`) → `<button type="button" className="state-action"
-    title="Закончить текущий шаг процесса" aria-label=…>` с текстом
-    состояния; клик → `onCompleteStep(taskId)`;
-  - `completing` → та же кнопка `disabled` (приглушение);
-  - иначе → обычный `<span className="state-text">` (как сейчас).
-  Иконка «Запуск» — без изменений (`launchable` ↔ `processInstanceId ==
-  null` — взаимоисключение с кнопкой).
-- `App.tsx`: `+ const [completingTaskId, setCompletingTaskId] =
-  useState<string | null>(null)`; `onCompleteStep(taskId)`:
-  - записать `prevState`/`prevHasActiveStep` строки задачи (из
-    `page.content`); `setError(null)`; `setCompletingTaskId(taskId)`;
-  - `await completeStep(taskId)`;
-  - при успехе — **ожидание смены** (design §10): цикл ≤10 итераций ×
-    1000 мс: `listTasks(currentPage, PAGE_SIZE)` → искать строку
-    `taskId` → останов при `entry.currentState.state !== prevState`
-    ИЛИ `entry.task.hasActiveStep !== prevHasActiveStep`; после —
-    `setPage(result)` (финальный refresh);
-  - при ошибке — `setError(err instanceof Error ? err.message : 'Не удалось
-    завершить шаг процесса')` (существующий error-блок), `setPage`
-    **не** сбрасывать;
-  - `finally` — `setCompletingTaskId(null)`.
-- `styles.css`: `+ .state-action` (курсор pointer, hover-подчёркивание/
-  цвет — аффорданс кнопки) + состояние `:disabled` (opacity).
-- **Проверка**: `npm run build`, `npx tsc --noEmit` (тест-раннер на
-  фронтенде не настроен — vitest не добавляется, NFR-02); ручной сценарий
-  на Docker-стенде (клик → шаг завершён → состояние обновилось;
-  «СОЗДАНА»/«ЗАВЕРШЕНО» — не кликабельны; ошибка → баннер).
-- **DoD**: контракт §5/§10 design выполнен; кликабельность — ровно
-  `processInstanceId !== null && hasActiveStep === true`; в полёте —
-  только эта ячейка заблокирована.
+- `types/task.ts`: `+ interface ProcessStep { id: string | null; name:
+  string }`; `TaskState.state: ProcessStep` (было `string`);
+  `StateChangeRequest.state: ProcessStep`;
+  `+ const SYSTEM_STATE_IDS: readonly string[] = ['initial',
+  'undefined', 'completed', 'unknown']` (со ссылкой на design §5/ADR-006
+  §5); `Task` — без изменений.
+- `api/tasksApi.ts`: `+ completeStep(id): Promise<Task>` — `POST
+  ${TASKS_URL}/{id}/complete-step`, **без тела**, `parseResponse<Task>`;
+  `changeState` — тип `StateChangeRequest` с `state: ProcessStep`
+  (функция в UI не вызывается — проверено; правка типа только).
+- `components/LaunchControl.tsx` (проп `currentState: ProcessStep`;
+  `+ processInstanceId`, `completing: boolean`, `onCompleteStep(taskId)`;
+  либо вынесенная ячейка при сохранении структуры):
+  - текст — **`currentState.name`**;
+  - кликабельно при `processInstanceId !== null && currentState.id
+    !== null && !SYSTEM_STATE_IDS.includes(currentState.id)` &&
+    `!completing` → `<button type="button" className="state-action"
+    title="Закончить текущий шаг процесса" aria-label=…>`;
+  - `completing` → кнопка `disabled` (приглушение);
+  - иначе → `<span className="state-text">` (как сейчас).
+  Иконка «Запуск» — без изменений.
+- `App.tsx`: `completingTaskId: string | null`; `onCompleteStep(taskId)`:
+  запомнить `prevStateId`/`prevStateName` строки → `setError(null)` →
+  busy → `completeStep(taskId)` → при успехе — ожидание смены
+  (`listTasks` текущей страницы, ≤10 × 1 s, пока `currentState.state.id`
+  И `.name` совпадают с записанными) → `setPage(result)`; при ошибке —
+  `setError(err.message)`, `setPage` не сбрасывать; `finally` — сброс
+  busy.
+- `styles.css`: `+ .state-action` (курсор pointer, hover) + `:disabled`.
+- **Проверка**: `npm run build`, `npx tsc --noEmit` (тест-раннера нет —
+  vitest не добавляется, NFR-02); ручной сценарий на стенде (клик →
+  состояние обновилось; «СОЗДАНА»/«ЗАВЕРШЕНО» — не кликабельны;
+  «НЕ ОПРЕДЕЛЕНО» — не кликабельно; ошибка → баннер).
+- **DoD**: контракт §5/§10 design; кликабельность — ровно по п. «кликабельно»
+  выше; в полёте заблокирована только кликнувшая строка.
 
 ---
 
 ## Testing (тестировщик)
 
-### T-07. Новые IT process-model (сквозные сценарии; `*IT.java`, зона тестировщика)
+### T-07. Новые IT + **обязательное обновление существующих IT** (зона `*IT.java`)
 
-Стек — конвенции существующих IT (`@SpringBootTest(RANDOM_PORT)` +
-`@DynamicPropertySource` временная файловая H2 + JDK `HttpClient`;
-`@EmbeddedKafka(partitions = 1, topics = "task-events")` там, где нужны
-события). Новые IT **не затрагивают** process-engine (его IT — без
-изменений, AC-06).
+Стек — конвенции существующих IT (`@SpringBootTest(RANDOM_PORT)`,
+временная H2, JDK `HttpClient`; `@EmbeddedKafka(partitions=1, topics=
+"task-events")` где нужны события). process-engine — **не
+затрагивается** (его IT без изменений, AC-06).
 
-**`ActiveStepTrackingIT`** (FR-03, ADR-002/004; `@EmbeddedKafka`):
+**Новые IT:**
 
-- `STARTED` (node-level, `taskDefinitionKey`/`taskName`/`pi`) →
-  `hasActiveStep=true` в `GET /api/v1/tasks/{id}` и в `GET /api/v1/tasks`
-  (`TaskEntry.task.hasActiveStep`);
-- `COMPLETED` того же шага → `hasActiveStep=false`;
-- две ветки (`stepA` `STARTED` → `stepB` `STARTED`) → `true`; `COMPLETED`
-  `stepA` → `true` (остался `stepB`); `COMPLETED` `stepB` → `false`;
-- `PROCESS_COMPLETED` при активных шагах → `false` (все строки сняты);
-- **дедупликация**: повторная публикация `STARTED` с тем же
-  `CloudEvent.id` → `hasActiveStep` без дубля (проверить через
-  последующий единственный `COMPLETED` → `false`, т.е. `activeCount=1`);
-- **цикл**: `STARTED` `X` → `COMPLETED` `X` → `STARTED` `X` → снова `true`;
-- задача без процесса (`pi == null`) → `hasActiveStep=false` всегда.
+- `ProcessStepStateIT` (FR-03, ADR-002/006; `@EmbeddedKafka`):
+  - `STARTED` → `state = {id: "stepA", name: «Шаг А»}` в
+    `GET /api/v1/tasks/{id}` (`currentState`) и `GET /api/v1/tasks`
+    (`TaskEntry.currentState`);
+  - `STARTED` без имени → `{id: "stepA", name: "! stepA"}`;
+  - `COMPLETED` (одиночный) → `{id: "undefined", name: «НЕ ОПРЕДЕЛЕНО»}`;
+  - **две ветки** (`stepA` → `stepB`): после `STARTED` обоих —
+    `state.id == "stepB"` (последний event); `COMPLETED(stepA)` →
+    **`state.id == "stepB"` (остаточный, новая семантика DEC-005)**;
+    `COMPLETED(stepB)` → `{undefined,…}`;
+  - `PROCESS_COMPLETED` при активных → `{completed, «ЗАВЕРШЕНО»}`;
+  - **дедупликация**: повтор `STARTED` (тот же `CloudEvent.id`) →
+    дубля нет (единственный последующий `COMPLETED` → `undefined`, т.е.
+    `activeCount=1`);
+  - **цикл**: `STARTED X` → `COMPLETED X` → `STARTED X` → снова `X`;
+  - `TASK_*` → `{unknown, "! key"}`;
+  - задача без процесса — `state.id == "initial"` (создание),
+    `hasActiveStep`-сигнала нет (клик-сигнал — только из `state.id`);
+  - история (GET `/history`) — форма `state: {id, name}` во всех
+    записях, append-only порядок.
+- `TaskCompleteStepApiIT` (FR-02/05, ADR-001/003/005; фейковый движок —
+  JDK `com.sun.net.httpserver.HttpServer`, property
+  `process-model.engine.base-url=http://127.0.0.1:{port}`): кейсы
+  рев. 1 без изменений (200 + точное тело `{"step":{"id","name"}}`;
+  первый по `startedAt` при двух ветках; 404; 400; 409×3 (включая
+  self-healing: после 404-движка `state.id` актуализируется событиями /
+  повторный клик — 409 без вызова движка; 503; 502) + **новый кейс**:
+  после `COMPLETED(A)` из двух веток `state = {B,…}` → клик → в теле
+  движка `step.id == "stepB"`.
 
-**`TaskCompleteStepApiIT`** (FR-02/FR-05, ADR-001/003/005; фейковый
-движок — JDK `com.sun.net.httpserver.HttpServer` на свободном порту,
-property `process-model.engine.base-url=http://127.0.0.1:{port}`):
+**Обновление существующих IT (ожидаемое следствие DEC-005, НЕ регрессия
+AC-06; R13)** — JSON `state` теперь объект; ассерты
+`get("state").asText()` → `get("state").get("name").asText()`, где
+нужен id — `get("state").get("id")`:
 
-- **200 + правильное тело**: задача (создана REST), `associateProcess`
-  (`POST /{id}/process`), `STARTED` (embedded Kafka, `stepId`/`stepName`/
-  `pi`) → `POST /api/v1/tasks/{id}/complete-step` → **200** `Task`;
-  фейковый движок фиксирует: path
-  `/api/v1/processes/{pi}/steps/complete`, метод POST, тело
-  `{"step":{"id":"<stepId>","name":"<stepName>"}}` (ровно);
-- **первый по `startedAt`** (ADR-005): два `STARTED`
-  (`stepA` раньше, `stepB` позже — разные `eventId`) → клик → в теле
-  движка `step.id == "stepA"`;
-- **404** — несуществующий UUID задачи;
-- **400** — не-UUID в пути (существующий обработчик);
-- **409** — задача без процесса (`pi == null`);
-- **409** — задача привязана, но событий не было (трекер пуст);
-- **409 + самоисцеление** — фейковый движок отвечает 404 «Активный
-  инстанс процесса не найден: …» → ответ 409; после —
-  `hasActiveStep=false` (строки `pi` очищены); повторный клик → 409
-  «активный шаг не найден» (без вызова движка);
-- **409 + самоисцеление** — 404 «Активный шаг с id … не найден…» → 409;
-  `hasActiveStep=false` по этому шагу (остальные шаги `pi` — не
-  затронуты: кейс с 2 ветками);
-- **503** — `base-url` на закрытый порт → 503 + `ApiError.message`
-  «Движок процессов временно недоступен»;
-- **502** — фейковый движок 500 → 502;
-- **идемпотентность/гонка**: последовательный повтор клика после «успеха»
-  (движок 204, но трекер уже очищен событиями `COMPLETED`) → 409,
-  движок второй раз **не** вызывается (счётчик запросов фейка);
-- **нерегрессия**: существующие 7 эндпоинтов `/api/v1/tasks` —
-  ассерты кодов/тел без изменений (покрыто существующими IT — T-08).
+| # | IT | Что менять |
+|---|---|---|
+| ① | `TaskApiIT` | все `state.asText()` → `state.name`; `PUT /state` — новое тело `{"state":{"name":"В РАБОТЕ"}}` (и кейс с `id`); 400-кейс валидации — под новое DTO |
+| ② | `TaskListIT` | `currentState.state` → `state.name` (ассерты полей записи: `state` — объект с `id`/`name`) |
+| ③ | `PersistenceIT` | то же: `state.name` |
+| ④ | `TaskProcessLinkIT` | то же (ассерты «СОЗДАНА» → `state.name`) |
+| ⑤ | `TaskEventConsumerIT` | хелперы `awaitState`/`assertState`/`assertHistoryState` → `state.name`; все ожидаемые тексты — без изменений (маппинг display-совместим, ADR-006 §3); **+ новые кейсы**: `COMPLETED` при остаточной ветке → `state.id` остаточного шага (новое поведение DEC-005); `STARTED` → `state.id == taskDefinitionKey` |
 
-**Обновление существующих IT**: не требуется — расширение DTO
-аддитивное (новые ассерты — только в новых IT); при обнаружении
-зависимости тестов от полного JSON-схемного сравнения `Task` — точечная
-поправка в рамках T-07 (фиксировать в changes/testing-репорте).
+Бodies тестов, не зависящие от формы `state`, — без изменений.
 
-**DoD**: все новые IT зелёные (`mvn -pl process-model -B verify`),
-покрытие AC-01..AC-05 зафиксировано в репорте.
+**DoD**: новые IT + обновлённые IT зелёные (`mvn -pl process-model -B
+verify`); покрытие AC-01..AC-05 зафиксировано в репорте.
 
 ### T-08. Финальная регрессия и вердикт (AC-05, AC-06, NFR-01..06)
 
-- `./mvnw -B verify` (все модули: unit + IT process-gateway/process-ui/
-  process-model/process-engine) — BUILD SUCCESS;
-- `npx tsc --noEmit` + `npm run build` (process-ui/frontend) — без ошибок;
-- **нерегрессия**: git diff `process-engine/**` — **пустой**;
-  `process-gateway/**` — **пустой**; все существующие IT process-model
-  (`TaskApiIT`, `TaskProcessLinkIT`, `TaskEventConsumerIT`, `TaskListIT`,
-  `PersistenceIT`) и process-engine (включая TASK-012 «закончить шаг»
-  REST/топик) — зелёные без изменений;
-- git diff `pom.xml`* и `package.json` — 0 новых зависимостей (NFR-02);
-- `docker-compose.yml` — ровно 1 строка (T-05, Q-ARCH-01);
-- **DoD/вердикт**: тест-репорт с покрытием AC-01..06; дефекты — `DEF-…`
-  в `03-testing`.
+Без изменений относительно рев. 1 + рев. 2:
+
+- `./mvnw -B verify` (все модули) — BUILD SUCCESS;
+- `npx tsc --noEmit` + `npm run build` — без ошибок;
+- git diff `process-engine/**`, `process-gateway/**` — **пустые**;
+- существующие IT process-model — зелёные **в обновлённом** виде (①..⑤,
+  T-07); IT process-engine (TASK-012 «закончить шаг») — без изменений;
+- git diff `pom.xml`* / `package.json` — 0 новых зависимостей;
+- `docker-compose.yml` — ровно 1 строка (T-05, DEC-004);
+- **DoD/вердикт**: тест-репорт с покрытием AC-01..06; дефекты —
+  `DEF-…` в `03-testing`.
 
 ---
 
@@ -318,9 +284,11 @@ property `process-model.engine.base-url=http://127.0.0.1:{port}`):
 - `./mvnw -B verify` — BUILD SUCCESS (NFR-01/AC-05);
 - `npx tsc --noEmit`, `npm run build` — без ошибок (AC-05);
 - git diff: `process-engine/**` — 0; `process-gateway/**` — 0;
-  `pom.xml`* / `package.json` — 0 новых зависимостей (NFR-02/04);
+  `pom.xml`* / `package.json` — 0 новых зависимостей;
 - `docker-compose.yml` — 1 строка (T-05);
-- клик UI → движок получает **конкретный** `step.id`/`step.name` для
-  `processInstanceId` (AC-02); после успешного клика — не кликабельно
-  (DEC-003);
+- сущность/таблица трекера — `ProcessStep` / `process_step` (DEC-005
+  п.1); состояние задачи — `ProcessStep{id, name}` во всех DTO
+  (DEC-005 п.2); кликабельность — из состояния (DEC-005 п.3);
+- клик UI → движок получает конкретный `step.id`/`step.name` для `pi`
+  (AC-02); после успешного клика — не кликабельно (DEC-003);
 - артефакты раундов development/frontend/testing заполнены.
