@@ -1,21 +1,21 @@
 {
   "id": "TASK-013",
   "title": "Кликабельное состояние задачи: завершение текущего шага процесса по клику",
-  "status": "DEVELOPMENT",
+  "status": "ARCHITECTURE_REVIEW",
   "round": 2,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "development",
-  "updated_at": "2026-12-20T16:00:00Z",
+  "current_step": "architecture_review",
+  "updated_at": "2026-12-20T17:00:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
     "architecture_approval": "passed",
     "devops": "passed",
-    "development": "rework_required",
+    "development": "ready_for_review_round02",
     "frontend_development": "passed",
-    "architecture_review": "passed",
-    "testing": "passed",
+    "architecture_review": "passed_round01",
+    "testing": "passed_round01",
     "delivery": "rework_requested"
   },
   "rework": {
