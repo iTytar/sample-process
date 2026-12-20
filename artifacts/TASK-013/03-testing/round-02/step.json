@@ -1,0 +1,26 @@
+{
+  "task": "TASK-013",
+  "step": "testing",
+  "round": 2,
+  "status": "DONE",
+  "verdict": "PASS",
+  "artifacts": ["test-plan.md", "test-report.md", "defects.md", "questions-to-manager.md", "step.json"],
+  "results": {
+    "new_it": {
+      "process-model": "TaskEventConsumerIT 18/18 (16 round-01 + 2 DEC-009)",
+      "process-engine": "ProcessCompletionListenerGuaranteeIT 5/5 (DEC-010, новый)"
+    },
+    "regression": {
+      "process-model": "147 unit + 91 IT",
+      "process-engine": "141 unit + 61 IT (56 TASK-012 без изменений + 5 DEC-010)",
+      "process-gateway": "1 unit + 2 IT",
+      "process-ui": "npm ci + vite build OK; npx tsc --noEmit 0 ошибок"
+    },
+    "full_verify": "BUILD SUCCESS (02:49 min)",
+    "manual_scenario": "пройден (а) ключевой: «ЗАВЕРШЕНО» для процесса без listener'ов; (б) негатив 409; (в) нерегрессия round-01"
+  },
+  "cleanup": "compose down выполнен; финальная проверка 0 контейнеров и удаление /tmp/opencode/task013-r2* — devops (подтверждено)",
+  "open_questions": [],
+  "notes": "Артефакты round-02 записаны менеджером по финальному отчёту тестировщика (write/shell роли тестировщика упали permission denied на финальных шагах).",
+  "next_step": "delivery round-02"
+}

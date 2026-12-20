@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-013 round-02 (DEC-010, ADR-007): модель, УЖЕ несущая вшитый
+       process-level завершающий listener (конвенция sample-process.bpmn):
+       start → serviceTask «Шаг с listener'ом» (id dec010ExistingStep) → end.
+       Нормализация должна быть идемпотентной: дубль listener'а НЕ добавляется
+       (ровно один), serviceTask нормализуется в userTask. -->
+  <process id="itDec010ListenerProcess" name="IT DEC-010 Existing Listener Process"
+           isExecutable="true" camunda:historyTimeToLive="30">
+    <extensionElements>
+      <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
+    </extensionElements>
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="dec010ExistingStep"/>
+    <serviceTask id="dec010ExistingStep" name="Шаг с listener'ом"/>
+    <sequenceFlow id="flow2" sourceRef="dec010ExistingStep" targetRef="endEvent"/>
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

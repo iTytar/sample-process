@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-013 round-02 (DEC-010, ADR-007): модель БЕЗ каких-либо
+       process-level listener'ов (как модель, созданная в UI):
+       start → serviceTask «Шаг 1» (id dec010Step1) → userTask «Шаг 2»
+       (id dec010Step2) → end. Движок при REST-деплое (нормализация) должен
+       гарантировать ровно ОДИН process-level camunda:executionListener
+       event="end" delegateExpression="${processCompletionListener}" на
+       <process> — и процесс должен публиковать PROCESS_COMPLETED. -->
+  <process id="itDec010NoListenerProcess" name="IT DEC-010 No Listener Process"
+           isExecutable="true" camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="dec010Step1"/>
+
+    <!-- при REST-деплое нормализуется в userTask (TASK-012, StepNormalizationService) -->
+    <serviceTask id="dec010Step1" name="Шаг 1"/>
+    <sequenceFlow id="flow2" sourceRef="dec010Step1" targetRef="dec010Step2"/>
+
+    <userTask id="dec010Step2" name="Шаг 2"/>
+    <sequenceFlow id="flow3" sourceRef="dec010Step2" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

@@ -550,6 +550,91 @@ class TaskEventConsumerIT {
         assertHistoryState(history, 3, "Шаг Б");
     }
 
+    /**
+     * TASK-013 round-02 (DEC-009, терминальный guard, design §5.3): node-level
+     * {@code COMPLETED}, пришедший <b>после</b> {@code PROCESS_COMPLETED}
+     * (ретрансляция с <b>новым</b> CloudEvent.id — дедупликация по
+     * {@code sourceEventId} не применима), НЕ затирает
+     * {@code {completed, «ЗАВЕРШЕНО»}}: no-op — состояние и история не
+     * меняются (seq не растёт, дубль/«НЕ ОПРЕДЕЛЕНО» в историю не пишется).
+     */
+    @Test
+    void completedRedeliveryWithNewEventIdAfterProcessCompletedIsNoOp() throws Exception {
+        UUID taskId = createTask("DEC-009: guard — COMPLETED после завершения", Urgency.LOW);
+        String pi = UUID.randomUUID().toString();
+
+        // демо-цепочка до «ЗАВЕРШЕНО»: СОЗДАНА → STARTED → COMPLETED → PROCESS_COMPLETED
+        publishTaskName("dec009-started", pi, taskId, "STARTED", true,
+                TASK_DEFINITION_KEY, SAMPLE_TASK_NAME);
+        publishTaskName("dec009-completed", pi, taskId, "COMPLETED", true,
+                TASK_DEFINITION_KEY, SAMPLE_TASK_NAME);
+        publishWithoutTaskName("dec009-process-completed", pi, taskId, "PROCESS_COMPLETED",
+                true, null);
+        awaitSeq(taskId, 4L);
+        JsonNode current = getState(taskId);
+        assertThat(current.get("state").get("id").asText()).isEqualTo("completed");
+        assertThat(current.get("state").get("name").asText()).isEqualTo(COMPLETED_STATE);
+        assertThat(getHistory(taskId).size()).isEqualTo(4);
+
+        // Ретрансляция COMPLETED с НОВЫМ eventId (имитация reorder/ретрансляции:
+        // дедуп по sourceEventId не срабатывает — ловит терминальный guard).
+        publishTaskName("dec009-completed-redelivery-new-event-id", pi, taskId, "COMPLETED",
+                true, TASK_DEFINITION_KEY, SAMPLE_TASK_NAME);
+
+        // Окно «тишины»: потребитель успевает обработать событие; без фикса оно
+        // append'ило бы {undefined, «НЕ ОПРЕДЕЛЕНО»} (seq=5).
+        awaitQuietWindow();
+
+        JsonNode after = getState(taskId);
+        assertThat(after.get("seq").asLong())
+                .as("no-op: seq не растёт (в историю ничего не дописано)").isEqualTo(4L);
+        assertThat(after.get("state").get("id").asText())
+                .as("терминальное состояние не затирается").isEqualTo("completed");
+        assertThat(after.get("state").get("name").asText()).isEqualTo(COMPLETED_STATE);
+        JsonNode history = getHistory(taskId);
+        assertThat(history.size())
+                .as("no-op: дубля записи в append-only истории нет").isEqualTo(4);
+        assertHistoryState(history, 3, COMPLETED_STATE);
+    }
+
+    /**
+     * TASK-013 round-02 (DEC-009, терминальный guard, design §5.3): повторная
+     * доставка {@code PROCESS_COMPLETED} с <b>новым</b> CloudEvent.id после
+     * завершения — тоже no-op: «ЗАВЕРШЕНО» не дублируется в истории,
+     * {@code clearProcess} повторно не применяется (seq и история не меняются).
+     */
+    @Test
+    void processCompletedRedeliveryWithNewEventIdIsNoOp() throws Exception {
+        UUID taskId = createTask("DEC-009: guard — повторный PROCESS_COMPLETED", Urgency.LOW);
+        String pi = UUID.randomUUID().toString();
+
+        publishTaskName("dec009pc-started", pi, taskId, "STARTED", true,
+                TASK_DEFINITION_KEY, SAMPLE_TASK_NAME);
+        publishTaskName("dec009pc-completed", pi, taskId, "COMPLETED", true,
+                TASK_DEFINITION_KEY, SAMPLE_TASK_NAME);
+        publishWithoutTaskName("dec009pc-process-completed", pi, taskId, "PROCESS_COMPLETED",
+                true, null);
+        awaitSeq(taskId, 4L);
+        assertThat(getState(taskId).get("state").get("name").asText()).isEqualTo(COMPLETED_STATE);
+        assertThat(getHistory(taskId).size()).isEqualTo(4);
+
+        // Повтор PROCESS_COMPLETED с НОВЫМ eventId (не дедуплируется)
+        publishWithoutTaskName("dec009pc-process-completed-redelivery-new-event-id", pi, taskId,
+                "PROCESS_COMPLETED", true, null);
+
+        awaitQuietWindow();
+
+        JsonNode after = getState(taskId);
+        assertThat(after.get("seq").asLong())
+                .as("no-op: seq не растёт").isEqualTo(4L);
+        assertThat(after.get("state").get("id").asText()).isEqualTo("completed");
+        assertThat(after.get("state").get("name").asText()).isEqualTo(COMPLETED_STATE);
+        JsonNode history = getHistory(taskId);
+        assertThat(history.size())
+                .as("no-op: «ЗАВЕРШЕНО» в истории не дублируется").isEqualTo(4);
+        assertHistoryState(history, 3, COMPLETED_STATE);
+    }
+
     // ---------------------------------------------------------------
     // Хелперы
     // ---------------------------------------------------------------
@@ -758,6 +843,19 @@ class TaskEventConsumerIT {
         throw new AssertionError("Задача " + taskId + " не достигла seq=" + expectedSeq
                 + "; фактически: " + current.get("seq").asLong() + " (state="
                 + current.get("state").asText() + ")");
+    }
+
+    /**
+     * Окно «тишины» для негативных кейсов no-op (DEC-009, round-02): фиксированная
+     * пауза, за которую потребитель (одна партиция, встроенный брокер) гарантированно
+     * успевает обработать опубликованное событие; далее ассерты проверяют, что
+     * состояние/история <b>не изменились</b>. Нет «позитивного» маркера ожидания —
+     * no-op не создаёт наблюдаемых записей.
+     */
+    private static final long QUIET_WINDOW_MS = 5_000;
+
+    private void awaitQuietWindow() throws InterruptedException {
+        Thread.sleep(QUIET_WINDOW_MS);
     }
 
     /** Ассерт записи истории: seq = index+1 и текст отображения {@code state.name}
