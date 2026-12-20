@@ -1,0 +1,13 @@
+{
+  "task": "TASK-011",
+  "step": "delivery",
+  "round": 1,
+  "status": "completed",
+  "verdict": "ACCEPTED_BY_USER",
+  "iteration": 1,
+  "decision": "DEC-009",
+  "artifacts": ["delivery-report.md"],
+  "next_step": "acceptance",
+  "completed_at": "2026-12-20T04:30:00Z",
+  "notes": "Пользователь принял задачу без замечаний (итерация 1/3). Ручной браузерный чек-лист — на стороне пользователя."
+}

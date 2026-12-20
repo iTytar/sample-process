@@ -1,12 +1,12 @@
 {
   "id": "TASK-011",
   "title": "Редактирование атрибутов задач при редактировании бизнес-процесса",
-  "status": "DELIVERY",
+  "status": "DONE",
   "round": 2,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "delivery",
-  "updated_at": "2026-12-20T04:10:00Z",
+  "current_step": "done",
+  "updated_at": "2026-12-20T04:35:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
@@ -14,13 +14,7 @@
     "frontend_development": "passed",
     "review": "passed",
     "testing": "passed",
-    "delivery": "awaiting_user"
-  },
-  "rework": {
-    "reason": "TESTING_REWORK",
-    "completed": [
-      "DEF-001 (DEC-007) — CLOSED, фикс в IT TASK-010 (изоляция embedded-Kafka-топиков)",
-      "TTL-дефолт create (DEC-008) — CLOSED, frontend ensureHistoryTtl + IT"
-    ]
+    "delivery": "passed",
+    "acceptance": "passed"
   }
 }
