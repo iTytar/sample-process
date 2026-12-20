@@ -1,0 +1,64 @@
+{
+  "task_id": "TASK-011",
+  "step": "01-architecture",
+  "substep": "architecture_review",
+  "round": 1,
+  "role": "architect",
+  "status": "DONE",
+  "verdict": "APPROVED",
+  "review_of": "02-frontend/round-01 (FRONTEND_DEVELOPMENT, READY_FOR_REVIEW)",
+  "inputs": [
+    "skill:project-rules",
+    "references/stacks/frontend-react.md",
+    "artifacts/TASK-011/01-architecture/design.md (рев. 1)",
+    "artifacts/TASK-011/01-architecture/adr/ADR-001..004",
+    "artifacts/TASK-011/01-architecture/tasks.md (T-01..T-07)",
+    "artifacts/TASK-011/00-intake/requirements.md (FR-01..06, NFR-01..05, AC-01..06)",
+    "artifacts/TASK-011/00-intake/decisions.md (DEC-001..DEC-006)",
+    "artifacts/TASK-011/02-frontend/round-01/{plan,changes,self-check,questions-to-manager,step}.md/json",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+    "process-ui/frontend/src/styles.css",
+    "process-ui/frontend/src/types/bpmn-js-properties-panel.d.ts",
+    "process-ui/frontend/src/types/camunda-bpmn-js-behaviors.d.ts",
+    "process-ui/frontend/tests/bpmnDiagram.unit.mjs",
+    "process-ui/frontend/package.json",
+    "process-ui/frontend/package-lock.json",
+    "process-ui/frontend/src/utils/bpmnDiagram.ts (контроль без изменений)",
+    "process-ui/frontend/node_modules/bpmn-js-properties-panel (независимая проверка экспортов/конфига/destroy — гейт T-01)",
+    "process-ui/frontend/node_modules/@bpmn-io/properties-panel/assets (проверка пути CSS)",
+    "process-ui/frontend/node_modules/camunda-bpmn-js-behaviors/lib/camunda-platform (проверка субпути)"
+  ],
+  "outputs": [
+    "01-architecture/review.md",
+    "01-architecture/round-01/step.json"
+  ],
+  "coverage": {
+    "FR-01..06": "покрыты (review.md §1)",
+    "NFR-01..05": "покрыты (review.md §1; NFR-03/05 — по заявленным files_touched/untouched + чтению зоны, git-команды в сессии недоступны)",
+    "AC-01..06": "механизм + unit подтверждены; финальное UI/IT-подтверждение — TESTING/DELIVERY (headless-среда)"
+  },
+  "adr_compliance": {
+    "ADR-001": "OK — ровно +4 bpmn-io-зависимости строгой версии, resolved → registry.npmjs.org",
+    "ADR-002": "OK — bpmn-js@13.2.2 / bpmn-moddle@8.1.0 / camunda-bpmn-moddle@7.0.1 без изменений",
+    "ADR-003": "OK — раскладка canvas+панель (22rem/min 18rem, 60vh), DOM-библиотека без React-состояния, оба режима",
+    "ADR-004": "OK — конвейер saveXML → ensureExecutable → findUnimplementedServiceTasks → File → POST без изменений; utils/api без изменений"
+  },
+  "design_deviation": {
+    "allowed": true,
+    "design_revision_required": false,
+    "basis": "design §9.2 (псевдокод, «точные имена экспортов подтверждает T-01») и §14 R1; гейт T-01 PASS, фолбэк не потребовался; намерения ADR-001..004 сохранены",
+    "details": "BpmnPropertiesPanelModule + propertiesPanel:{parent}; behaviors — default субпути lib/camunda-platform; CSS assets/properties-panel.css; cleanup — modeler.destroy() (detach панели в diagram.destroy, подтверждено в бандле 5.0.0)"
+  },
+  "defects_requiring_rework": [],
+  "observations_for_manager": [
+    "D-1: коммит шага TASK-011 включает всю зону process-ui/frontend/**, в т.ч. незакоммиченные до раунда изменения TASK-009/010 (обосновано frontend: иначе дерево неработоспособно); нарушение зон NFR-05 нет, backend не включён — учесть при приёмке",
+    "D-2: dist +≈0,97 MB (выше оценки R2; бюджета размера в NFR нет) — принято",
+    "D-3: браузерные пункты ручного сценария 1–6 не выполнены (headless) — чек-лист для IT/DELIVERY",
+    "D-4: накопление старых бандлов в target/classes/static — поведение TASK-004, вне скоупа"
+  ],
+  "open_questions": 0,
+  "verification_limitation": "git-команды в сессии недоступны (shell запрещён) — зоны NFR-03/05 проверены по заявленным files_touched/untouched, self-check.md и прямому чтению файлов; независимое git diff — на усмотрение менеджера",
+  "next_step": "testing (по конечному автомату; на усмотрение менеджера)",
+  "started_at": "2026-12-20T00:00:00Z",
+  "finished_at": "2026-12-20T00:45:00Z"
+}
