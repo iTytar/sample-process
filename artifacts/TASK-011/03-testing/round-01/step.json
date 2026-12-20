@@ -1,0 +1,64 @@
+{
+  "task_id": "TASK-011",
+  "step": "03-testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "verdict_rationale": "AC-01..05 подтверждены 6/6 новыми IT (ProcessTaskAttributesIT) на уровне «контракт UI-деплоя + поведение движка»; AC-06 закрыт с исключением — ./mvnw -B verify не достигает BUILD SUCCESS исключительно из-за DEF-001 (major, OPEN), латентного дефекта тестовой инфраструктуры TASK-010 (общий embedded-топик из-за JVM-System.setProperty в @EmbeddedKafka + равные processInstanceId в разных H2 + фильтрация тестами TASK-010 только по pi); базовая линия без нового IT — 3/3 зелёных прогона (31/31), с новым IT — 3/3 прогона с одним известным падением. Открытых blocker/major, связанных с TASK-011, нет — вердикт PASS по правилу менеджера (PASS при закрытых AC и отсутствии открытых blocker/major, связанных с TASK-011). Браузерная часть AC-01..05 — чек-лист DELIVERY (headless-ограничение).",
+  "inputs": [
+    "skill:project-rules",
+    "references/stacks/java-spring.md",
+    "artifacts/TASK-011/00-intake/requirements.md (AC-01..06)",
+    "artifacts/TASK-011/01-architecture/design.md (§11 — способы проверки AC)",
+    "artifacts/TASK-011/01-architecture/tasks.md (раздел «Для тестировщика»)",
+    "artifacts/TASK-011/01-architecture/review.md (D-1..D-4)",
+    "artifacts/TASK-011/02-frontend/round-01/self-check.md (ручной сценарий 1–6, сборки)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/*.java (конвенции: 7 существующих IT)",
+    "process-engine/src/main/** (ProcessService/GlobalExceptionHandler/ProcessEngineConfig — чтение для ожиданий)",
+    "spring-kafka-test 4.0.4 jar (декомпиляция EmbeddedKafkaKraftBroker — доказательство DEF-001)"
+  ],
+  "outputs": [
+    "03-testing/round-01/test-plan.md",
+    "03-testing/round-01/test-report.md",
+    "03-testing/round-01/defects.md",
+    "03-testing/round-01/questions-to-manager.md",
+    "03-testing/round-01/step.json",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessTaskAttributesIT.java"
+  ],
+  "it_added": {
+    "file": "process-engine/src/test/java/net/tyt/process/engine/it/ProcessTaskAttributesIT.java",
+    "tests": 6,
+    "results": "6/6 OK (Tests run: 6, Failures: 0, Errors: 0)",
+    "tests_by_ac": {
+      "AC-01": ["deployBpmnWithCamundaTaskAttributesAttributesPresentInLatestVersion"],
+      "AC-02": ["deployServiceTaskWithDelegateExpressionSucceedsAndEngineExecutesIt", "deployServiceTaskWithCamundaClassSucceedsAndDefinitionRegistered"],
+      "AC-03": ["startProcessWithUserTaskAttributesTaskCarriesAssigneeAndCandidates"],
+      "AC-04": ["redeploySameKeyWithChangedAttributeIncrementsVersionAndKeepsOldVersion"],
+      "AC-05": ["deployServiceTaskWithoutImplementationRejectedWith400"]
+    }
+  },
+  "ac_coverage": {
+    "AC-01": "PASS (IT; браузерная часть — чек-лист DELIVERY)",
+    "AC-02": "PASS (IT ×2: деплой 201 + применение delegateExpression движком; camunda:class — регистрация)",
+    "AC-03": "PASS (IT: атрибуты в XML + assignee/candidate user/group-ссылки у задачи через TaskService)",
+    "AC-04": "PASS (IT: версия +1, GET .../bpmn — последняя версия, старая версия и ресурс сохранены)",
+    "AC-05": "PASS (IT: движок отклоняет serviceTask без реализации — 400 «Некорректный BPMN-файл», определение не регистрируется; клиентская часть — unit 12/12 self-check + чек-лист DELIVERY)",
+    "AC-06": "PASS с исключением: все модули собираются (process-ui npm ci + npm run build — SUCCESS), unit/IT остальных модулей зелёные, IT TASK-011 6/6; ./mvnw -B verify = BUILD FAILURE только по DEF-001 (тест-инфраструктура TASK-010, не связана с TASK-011)"
+  },
+  "commands": {
+    "it_only": "./mvnw -B -pl process-engine verify -Dtest=NothingMatchesHere -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=ProcessTaskAttributesIT → 6/6 OK",
+    "full_verify_final": "./mvnw -B verify → process-parent/ui/gateway/model SUCCESS (process-ui: npm ci + build 9.95 s; process-model 80 unit + 60 IT); process-engine 37 IT, 1 FAILURE (GlobalNodeEventPublishingIT — DEF-001) → BUILD FAILURE",
+    "baseline_without_new_it": "×3: 31/31 BUILD SUCCESS (файл ProcessTaskAttributesIT.java вынесен в /tmp/opencode)",
+    "with_new_it": "×3: 37 IT, падение GlobalNodeEventPublishingIT (и в 1 прогоне TaskNameInCloudEventIT) — детерминированно"
+  },
+  "defects": ["DEF-001 (major, OPEN) — латентный дефект тестовой инфраструктуры TASK-010, воспроизводимость и механизм — defects.md; не связан с продуктовым кодом TASK-011"],
+  "open_questions": ["Q-TEST-01 (DEF-001: принять как known issue / отдельная задача / rework; рекомендация — B)", "Q-TEST-02 (наблюдение: createDiagram() без camunda:historyTimeToLive → 400; пре-екзистинг TASK-009, не блокирует)"],
+  "browser_limitation": "Браузерные действия (работа в панели bpmn-js-properties-panel) в headless-среде не выполнялись: AC-01..05 подтверждены на уровне «контракт UI-деплоя + поведение движка»; браузерная часть — чек-лист DELIVERY (test-plan.md, ручной сценарий self-check frontend 1–6)",
+  "cleanup": {
+    "started_by_me": ["Maven-сборки (все завершены, осадков нет; IT — in-memory H2 + in-JVM embedded Kafka)", "curl-пробы к живому Docker-движку (HTTP только; пробные определения probeDE/itTestProcess удалены DELETE → 204, на стенде остался только sampleProcess)"],
+    "temp_files": "/tmp/opencode (camunda-probe/, kt/, probe*.bpmn, Gen.java, run3.log, final-verify.log и др.) — УДАЛЕНО, каталог пуст (проверено)",
+    "pre_existing_not_mine": ["Docker-стенд process-gateway :8080 / process-engine :8082 / process-model :8081 / process-kafka :9092 — работал до начала проверки, не останавливал", "MCP-контейнеры (ews-mcp, jira-mcp, confluence-mcp, mcp-atlassian, qdrant) — не мои ресурсы"]
+  },
+  "next_step": "DELIVERY (с учётом Q-TEST-01/Q-TEST-02 — решение менеджера)"
+}

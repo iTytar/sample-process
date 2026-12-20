@@ -6,12 +6,14 @@
   "max_rounds": 3,
   "auto_commit": true,
   "current_step": "testing",
-  "updated_at": "2026-12-20T01:30:00Z",
+  "updated_at": "2026-12-20T02:00:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
     "architecture_approval": "passed",
     "frontend_development": "passed",
-    "review": "passed"
-  }
+    "review": "passed",
+    "testing": "passed_with_exception_DEF-001"
+  },
+  "pending_user_decision": "Q-TEST-01 (DEF-001: known issue TASK-010 или фикс в TASK-011)"
 }
