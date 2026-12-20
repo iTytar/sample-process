@@ -28,6 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
  *       (at-least-once Kafka) не создаёт дубля: <b>early return до записей
  *       трекера и до append состояния</b> (счётчик и история не дублируются,
  *       NFR-06, ADR-002);</li>
+ *   <li>защита терминального состояния (TASK-013 round-02, DEC-009): если
+ *       процесс задачи уже завершён (последняя запись истории —
+ *       {@code stateId == "completed"}), node-level {@code COMPLETED} (и
+ *       повторная доставка {@code PROCESS_COMPLETED} с новым
+ *       {@code sourceEventId}) — <b>no-op</b>: без записи в трекер и без
+ *       append в историю (в духе дедуп-early-return) — «ЗАВЕРШЕНО» не
+ *       затирается «НЕ ОПРЕДЕЛЕНО» при reorder/ретрансляции;</li>
  *   <li>{@code seq = max(seq) + 1} — корректный порядок истории (AC-04);</li>
  *   <li>состояние — <b>единый тип {@code ProcessStep{id, name}}</b>
  *       (ADR-006 §3, таблица): {@code STARTED} (node, непустой key) →
@@ -118,7 +125,11 @@ public class TaskEventService {
      * {@code COMPLETED} → {@code recordCompleted} → чтение остаточного шага
      * (та же транзакция) → append; {@code PROCESS_COMPLETED} →
      * {@code clearProcess} → append. Дедупликация — early return <b>до</b>
-     * всех записей.
+     * всех записей. Терминальный guard (DEC-009 round-02): {@code COMPLETED}
+     * / повторный {@code PROCESS_COMPLETED} после применения
+     * {@code PROCESS_COMPLETED} (последнее состояние —
+     * {@code stateId == "completed"}) → no-op <b>до</b> всех записей —
+     * «ЗАВЕРШЕНО» не затирается «НЕ ОПРЕДЕЛЕНО».
      *
      * @param taskId           id доменной задачи (из {@code data.businessKey}
      *                         или резервной корреляции по {@code processInstanceId})
@@ -159,6 +170,28 @@ public class TaskEventService {
                     .map(net.tyt.process.model.domain.TaskState::toDto)
                     .orElseThrow(() -> new IllegalStateException(
                             "История состояний задачи пуста: " + taskId));
+        }
+
+        // Защита терминального состояния (TASK-013 round-02, DEC-009): если процесс
+        // задачи уже завершён (последняя запись истории — stateId == "completed",
+        // запись {@code PROCESS_COMPLETED}), node-level COMPLETED, пришедший ПОСЛЕ
+        // него (reorder между партициями / ретрансляция с новым eventId), НЕ
+        // затирает {completed, «ЗАВЕРШЕНО»} → no-op: без записи в трекер и без
+        // append в историю (в духе дедуп-early-return выше). Обоснование маркера:
+        // при применении PROCESS_COMPLETED уже выполнен clearProcess(pi) — трекер
+        // инстанса очищен, остаточного активного шага по этому pi быть не может
+        // (задача ↔ процесс 1:1); «последнее состояние == completed» — устойчивый
+        // в рамках транзакции маркер завершённости без новой сущности
+        // (append-only история, NFR-06). То же правило — для повторной доставки
+        // PROCESS_COMPLETED с новым sourceEventId (терминальное состояние
+        // не дублируется в истории).
+        if (previous.isPresent()
+                && TaskProperties.STATE_ID_COMPLETED.equals(previous.get().getStateId())
+                && ("COMPLETED".equals(eventType) || "PROCESS_COMPLETED".equals(eventType))) {
+            log.debug("Событие пропущено — процесс уже завершён (терминальное состояние "
+                            + "не затирается): taskId={}, eventType={}, sourceEventId={}",
+                    taskId, eventType, eventId);
+            return previous.get().toDto();
         }
 
         // Новая state-машина (TASK-013, ADR-006 §3): состояние — ProcessStep

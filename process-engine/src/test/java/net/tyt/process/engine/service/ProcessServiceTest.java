@@ -412,8 +412,10 @@ class ProcessServiceTest {
     }
 
     @Test
-    void deployProcessDeploysOriginalBytesWhenNoServiceTask() throws Exception {
-        // Идемпотентность (ADR-002): модель без serviceTask → исходные байты без пересериализации.
+    void deployProcessDeploysOriginalBytesWhenNoServiceTaskAndListenerPresent() throws Exception {
+        // Идемпотентность (ADR-002, расширена DEC-010 TASK-013 round-02): модель
+        // без serviceTask И с вшитым process-level listener'ом (демо-конвенция)
+        // → исходные байты без пересериализации.
         ProcessDefinitionQuery query = org.mockito.Mockito.mock(ProcessDefinitionQuery.class);
         Deployment deployment = org.mockito.Mockito.mock(Deployment.class);
         when(deployment.getId()).thenReturn("deploy-1");
@@ -427,6 +429,17 @@ class ProcessServiceTest {
                 .userTask("step").name("Шаг")
                 .endEvent("end")
                 .done();
+        // DEC-010: process-level завершающий listener (конвенция sample-process.bpmn).
+        org.camunda.bpm.model.bpmn.instance.ExtensionElements ee =
+                model.newInstance(org.camunda.bpm.model.bpmn.instance.ExtensionElements.class);
+        org.camunda.bpm.model.bpmn.instance.camunda.CamundaExecutionListener listener =
+                model.newInstance(
+                        org.camunda.bpm.model.bpmn.instance.camunda.CamundaExecutionListener.class);
+        listener.setCamundaEvent("end");
+        listener.setCamundaDelegateExpression("${processCompletionListener}");
+        ee.addChildElement(listener);
+        model.getModelElementsByType(org.camunda.bpm.model.bpmn.instance.Process.class)
+                .iterator().next().setExtensionElements(ee);
         byte[] input = modelBytes(model);
         MultipartFile file = new MockMultipartFile("file", "nosvc.bpmn",
                 "application/octet-stream", input);

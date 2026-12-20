@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import net.tyt.process.engine.exception.InvalidBpmnException;
 import org.camunda.bpm.model.bpmn.Bpmn;
@@ -15,17 +16,20 @@ import org.camunda.bpm.model.bpmn.BpmnModelInstance;
 import org.camunda.bpm.model.bpmn.instance.BoundaryEvent;
 import org.camunda.bpm.model.bpmn.instance.Documentation;
 import org.camunda.bpm.model.bpmn.instance.EndEvent;
+import org.camunda.bpm.model.bpmn.instance.ExtensionElements;
 import org.camunda.bpm.model.bpmn.instance.Process;
 import org.camunda.bpm.model.bpmn.instance.SequenceFlow;
 import org.camunda.bpm.model.bpmn.instance.ServiceTask;
 import org.camunda.bpm.model.bpmn.instance.StartEvent;
 import org.camunda.bpm.model.bpmn.instance.SubProcess;
 import org.camunda.bpm.model.bpmn.instance.UserTask;
+import org.camunda.bpm.model.bpmn.instance.camunda.CamundaExecutionListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit-тесты {@link StepNormalizationService} (TASK-012, T-01, ADR-001/002).
+ * Unit-тесты {@link StepNormalizationService} (TASK-012, T-01, ADR-001/002;
+ * TASK-013 round-02, DEC-010 — process-level завершающий listener).
  * Без Spring-контекста: реальные BPMN-модели (fluent-билдер Camunda), парсинг
  * результата — через moddle-API.
  */
@@ -49,6 +53,41 @@ class StepNormalizationServiceTest {
 
     private static BpmnModelInstance parse(byte[] xml) {
         return Bpmn.readModelFromStream(new ByteArrayInputStream(xml));
+    }
+
+    /**
+     * Добавляет в процесс идентичный process-level завершающий listener
+     * (конвенция {@code sample-process.bpmn}: {@code event="end"} +
+     * {@code delegateExpression="${processCompletionListener}"}).
+     */
+    private static void addCompletionListener(BpmnModelInstance model, Process process) {
+        ExtensionElements ee = model.newInstance(ExtensionElements.class);
+        CamundaExecutionListener listener =
+                model.newInstance(CamundaExecutionListener.class);
+        listener.setCamundaEvent("end");
+        listener.setCamundaDelegateExpression("${processCompletionListener}");
+        ee.addChildElement(listener);
+        process.setExtensionElements(ee);
+    }
+
+    /**
+     * Идентичные process-level завершающие listener'ы процесса
+     * ({@code event="end"} + {@code delegateExpression="${processCompletionListener}"}).
+     */
+    private static List<CamundaExecutionListener> completionListeners(Process process) {
+        List<CamundaExecutionListener> found = new java.util.ArrayList<>();
+        ExtensionElements ee = process.getExtensionElements();
+        if (ee == null) {
+            return found;
+        }
+        for (CamundaExecutionListener listener :
+                ee.getChildElementsByType(CamundaExecutionListener.class)) {
+            if ("end".equals(listener.getCamundaEvent())
+                    && "${processCompletionListener}".equals(listener.getCamundaDelegateExpression())) {
+                found.add(listener);
+            }
+        }
+        return found;
     }
 
     @Test
@@ -134,8 +173,91 @@ class StepNormalizationServiceTest {
     }
 
     @Test
-    void returnsOriginalBytesWithoutReserializationWhenNoServiceTask() {
-        // Идемпотентность (ADR-002): модель без serviceTask → исходные байты как есть.
+    void returnsOriginalBytesWithoutReserializationWhenNoServiceTaskAndListenerPresent() {
+        // Идемпотентность (ADR-002, расширена DEC-010): без serviceTask И
+        // process-level listener'ы уже на месте (демо-конвенция) → исходные
+        // байты без пересериализации.
+        BpmnModelInstance model = Bpmn.createProcess("p")
+                .startEvent("start")
+                .userTask("u").name("Ручной")
+                .endEvent("end")
+                .done();
+        addCompletionListener(model, (Process) model.getModelElementById("p"));
+        byte[] xml = toBytes(model);
+
+        byte[] normalized = service.normalize(xml);
+
+        assertThat(normalized).isSameAs(xml);
+    }
+
+    // --- DEC-010 (TASK-013 round-02): гарантия process-level завершающего
+    // listener'а на каждом <process> ---
+
+    @Test
+    void addsProcessCompletionListenerWhenAbsent() {
+        // Старое определение без listener'а (в т.ч. без serviceTask'ов — plain
+        // task-узлы не нормализуются): listener гарантируется, пересериализация
+        // допустима и обязательна (XML-формат — конвенция sample-process.bpmn).
+        BpmnModelInstance model = Bpmn.createProcess("p")
+                .startEvent("start")
+                .endEvent("end")
+                .done();
+        Process p = (Process) model.getModelElementById("p");
+        org.camunda.bpm.model.bpmn.instance.Task plain =
+                model.newInstance(org.camunda.bpm.model.bpmn.instance.Task.class);
+        plain.setId("plainStep");
+        plain.setName("Plain");
+        p.addChildElement(plain);
+        org.camunda.bpm.model.bpmn.instance.SequenceFlow f1 =
+                model.newInstance(SequenceFlow.class);
+        f1.setId("f1");
+        org.camunda.bpm.model.bpmn.instance.SequenceFlow f2 =
+                model.newInstance(SequenceFlow.class);
+        f2.setId("f2");
+        p.addChildElement(f1);
+        p.addChildElement(f2);
+        f1.setSource(model.getModelElementsByType(StartEvent.class).iterator().next());
+        f1.setTarget(plain);
+        f2.setSource(plain);
+        f2.setTarget(model.getModelElementsByType(EndEvent.class).iterator().next());
+
+        byte[] normalized = service.normalize(toBytes(model));
+        BpmnModelInstance result = parse(normalized);
+        Process resultProcess = (Process) result.getModelElementById("p");
+
+        // listener добавлен, ровно один, атрибуты — конвенция sample-process.bpmn
+        assertThat(completionListeners(resultProcess)).hasSize(1);
+        String xml = new String(normalized, StandardCharsets.UTF_8);
+        assertThat(xml)
+                .contains("camunda:executionListener")
+                .contains("event=\"end\"")
+                .contains("delegateExpression=\"${processCompletionListener}\"");
+    }
+
+    @Test
+    void doesNotDuplicateExistingProcessCompletionListener() {
+        // Демо-схема (sample-process.bpmn): listener уже вшит → при нормализации
+        // (есть serviceTask) дубль не добавляется.
+        BpmnModelInstance model = Bpmn.createProcess("p")
+                .startEvent("start")
+                .serviceTask("autoStep").name("Авто")
+                .endEvent("end")
+                .done();
+        addCompletionListener(model, (Process) model.getModelElementById("p"));
+
+        byte[] normalized = service.normalize(toBytes(model));
+        BpmnModelInstance result = parse(normalized);
+
+        assertThat(completionListeners((Process) result.getModelElementById("p"))).hasSize(1);
+        // serviceTask при этом нормализован как раньше
+        assertThat((Object) result.getModelElementById("autoStep"))
+                .isNotNull().isInstanceOf(UserTask.class);
+    }
+
+    @Test
+    void ensuresListenerEvenWithoutServiceTask() {
+        // Модель только с userTask и БЕЗ listener'а: listener всё равно
+        // гарантируется (пересериализация допустима — DEC-010).
         BpmnModelInstance model = Bpmn.createProcess("p")
                 .startEvent("start")
                 .userTask("u").name("Ручной")
@@ -144,8 +266,68 @@ class StepNormalizationServiceTest {
         byte[] xml = toBytes(model);
 
         byte[] normalized = service.normalize(xml);
+        BpmnModelInstance result = parse(normalized);
 
-        assertThat(normalized).isSameAs(xml);
+        assertThat(normalized).isNotSameAs(xml);
+        assertThat(completionListeners((Process) result.getModelElementById("p"))).hasSize(1);
+    }
+
+    @Test
+    void addsListenerToEachProcessInMultiProcessModel() {
+        // Несколько <process> — listener гарантируется на каждом.
+        BpmnModelInstance model = Bpmn.createProcess("p1")
+                .startEvent("s1")
+                .endEvent("e1")
+                .done();
+        Process p2 = model.newInstance(Process.class);
+        p2.setId("p2");
+        p2.setExecutable(true);
+        model.getDefinitions().addChildElement(p2);
+        StartEvent s2 = model.newInstance(StartEvent.class);
+        s2.setId("s2");
+        EndEvent e2 = model.newInstance(EndEvent.class);
+        e2.setId("e2");
+        p2.addChildElement(s2);
+        p2.addChildElement(e2);
+
+        byte[] normalized = service.normalize(toBytes(model));
+        BpmnModelInstance result = parse(normalized);
+
+        assertThat(completionListeners((Process) result.getModelElementById("p1"))).hasSize(1);
+        assertThat(completionListeners((Process) result.getModelElementById("p2"))).hasSize(1);
+    }
+
+    @Test
+    void addsListenerToProcessWithoutId() {
+        // Процесс без id: moddle-конвенция — при сериализации moddle автогенерирует
+        // недостающий id, listener гарантируется на ВСЕХ процессах модели (на каждом
+        // {@code <process>} — независимо от id).
+        BpmnModelInstance model = Bpmn.createProcess("p1")
+                .startEvent("s1")
+                .endEvent("e1")
+                .done();
+        Process noId = model.newInstance(Process.class);
+        noId.setExecutable(true);
+        model.getDefinitions().addChildElement(noId);
+        StartEvent s2 = model.newInstance(StartEvent.class);
+        s2.setId("s2");
+        EndEvent e2 = model.newInstance(EndEvent.class);
+        e2.setId("e2");
+        noId.addChildElement(s2);
+        noId.addChildElement(e2);
+
+        byte[] normalized = service.normalize(toBytes(model));
+        BpmnModelInstance result = parse(normalized);
+
+        assertThat(result.getModelElementsByType(Process.class)).hasSize(2);
+        List<Process> processes = result.getModelElementsByType(Process.class).stream()
+                .toList();
+        assertThat(processes.get(0).getId()).isEqualTo("p1");
+        // Второй процесс (создавался без id) — moddle автогенерировал id при
+        // сериализации; listener на нём присутствует ровно один.
+        assertThat(processes.get(1).getId()).isNotNull().isNotEqualTo("p1");
+        assertThat(completionListeners(processes.get(0))).hasSize(1);
+        assertThat(completionListeners(processes.get(1))).hasSize(1);
     }
 
     @Test

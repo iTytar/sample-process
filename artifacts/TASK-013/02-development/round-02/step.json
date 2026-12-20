@@ -1,0 +1,82 @@
+{
+  "task": "TASK-013",
+  "step": "DEVELOPMENT",
+  "round": "02",
+  "role": "developer",
+  "rework_reason": "DELIVERY_REWORK (DEC-009, итерация 1/3) + DEC-010 (решение менеджера по Q-DEV-01, вариант B — в этот же раунд)",
+  "scope": "process-model (service/TaskEventService + TaskEventServiceTest) + process-engine (service/StepNormalizationService + StepNormalizationServiceTest + ProcessServiceTest); диагностика/репрод/демо на стенде; process-gateway/process-ui/pom — 0 изменений",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "design_basis": [
+    "00-intake/decisions.md (DEC-009 — замечания DELIVERY round-01; DEC-010 — вариант B по Q-DEV-01)",
+    "01-architecture/design.md (рев. 3, §5.3 state-машина — дополняется robustness-правилом; DEC-010 расширяет механизм нормализации — синхронизацию в review выполняет архитектор)",
+    "00-devops/round-01/runbook.md",
+    "04-delivery/round-01/delivery-report.md (текст замечания пользователя)"
+  ],
+  "root_cause": "B′ (уточнённый вариант B из задания): PROCESS_COMPLETED не применяется, потому что старое (до-нормализационное) определение его НЕ публикует: process-level end-listener (${processCompletionListener}) регистрировался только вшитым camunda:executionListener на <process> в BPMN-XML; пользовательский Process_1 v3 (plain task-узлы, без listener'ов) его не несёт, глобального process-level механизма в движке не было. Node-level STARTED/COMPLETED публикуются глобальным node parse-listener'ом (TASK-010) → «шаги проскакивают started-completed» (plain task автозавершается); после последнего COMPLETED (трекер пуст) state-машина штатно пишет {undefined, «НЕ ОПРЕДЕЛЕНО»}, «ЗАВЕРШЕНО» применить нечем. Reorder (A)/ретрансляции (C) в репрод-сценарии не наблюдались; robustness-фикс их закрывает независимо (live-проверено).",
+  "fixes": [
+    "DEC-009: process-model TaskEventService — терминальный guard (COMPLETED (с/без key) и повторный PROCESS_COMPLETED после PROCESS_COMPLETED, т.е. при последнем состоянии stateId==completed → no-op без записи в трекер/историю, в духе дедуп-early-return; маркер и обоснование — changes.md); +4 unit-кейса (TaskEventServiceTest 19→23)",
+    "DEC-010: process-engine StepNormalizationService — гарантия process-level camunda:executionListener event=\"end\" delegateExpression=\"${processCompletionListener}\" на каждом <process> при нормализации (конвенция sample-process.bpmn), идемпотентно (идентичный listener — без дубля), покрывает обе точки деплоя (REST deployProcess + classpath EngineDeployer — общий normalize); идемпотентность байтов расширена (без serviceTask И со всеми listener'ами → исходные байты); +5 unit-кейсов (StepNormalizationServiceTest 9→14) + адаптация 2 идемпотентных кейсов (StepNormalizationServiceTest, ProcessServiceTest); process-engine/pom.xml — 0 изменений",
+    "Операционно: «старым определениям — редеплой через UI/API (GET/POST bpmn)» — после редеплоя wait-state шаги + гарантированный движком process-level listener (ручное вшивание listener'а в XML больше не требуется); на стенде Process_1 v3→v4 отредеплоен (демо до DEC-010, listener вшивался вручную)"
+  ],
+  "changed_files": {
+    "process-model/src/main": [
+      "service/TaskEventService.java (терминальный guard в applyProcessEvent + javadoc)"
+    ],
+    "process-model/src/test": [
+      "service/TaskEventServiceTest.java (+4 кейса, 19→23; существующие — без изменений)"
+    ],
+    "process-engine/src/main": [
+      "service/StepNormalizationService.java (ensureProcessCompletionListeners/hasProcessCompletionListener, константы, javadoc)"
+    ],
+    "process-engine/src/test": [
+      "service/StepNormalizationServiceTest.java (+5 кейсов DEC-010, 9→14; 1 идемпотентный кейс переделан под расширенную семантику)",
+      "service/ProcessServiceTest.java (1 кейс дополнен вшитым listener'ом — идемпотентный путь deployProcess при DEC-010)"
+    ],
+    "artifacts": [
+      "artifacts/TASK-013/02-development/round-02/plan.md",
+      "artifacts/TASK-013/02-development/round-02/changes.md",
+      "artifacts/TASK-013/02-development/round-02/self-check.md",
+      "artifacts/TASK-013/02-development/round-02/questions-to-manager.md",
+      "artifacts/TASK-013/02-development/round-02/step.json"
+    ]
+  },
+  "not_touched": [
+    "process-gateway/**, process-ui/**, pom.xml (root, process-model, process-engine)",
+    "*IT.java и src/test/resources/it/** (зона тестировщика; TaskEventConsumerIT — 0 изменений)",
+    "01-architecture/**, 03-testing/**",
+    "чужие незакоммиченные изменения working tree (TASK-009/010, .gitignore, opencode.jsonc, .opencode/**, process-engine/** кроме трёх файлов DEC-010) — в коммит не включены (явный список путей, diff каждого проверен)",
+    "manifest.json/history.md — правки отклонены permissions (зона менеджера), в коммит не входят"
+  ],
+  "build": {
+    "commands": [
+      "./mvnw -B -pl process-engine -am test",
+      "./mvnw -B -pl process-model -am test"
+    ],
+    "result": "BUILD SUCCESS — process-engine 141/141 (StepNormalizationServiceTest 14, ProcessServiceTest 29); process-model 147/147 (TaskEventServiceTest 23)",
+    "full_verify": "не запускался (по заданию: IT — TESTING round-02)",
+    "jib": "./mvnw -pl process-engine jib:dockerBuild + ./mvnw -pl process-model jib:dockerBuild — BUILD SUCCESS (образы для демо/тестирования, в daemon оставлены)"
+  },
+  "stand_repro": {
+    "before_fix": "Process_1 v3: pi=2725, 4 node-события за 5 мс (STARTED/COMPLETED ×2), PROCESS_COMPLETED отсутствует в топике и логах; финал {undefined, «НЕ ОПРЕДЕЛЕНО»} seq=5 — дефект срепродуцирован",
+    "after_fix_control_sampleProcess": "pi=2731: старт → шаг ждёт {sampleTask} → complete-step 200 → PROCESS_COMPLETED → {completed, «ЗАВЕРШЕНО»} seq=6",
+    "after_fix_operational_redeploy_Process_1_v4": "pi=2741: старт → {test_id, «test»} ждёт → complete-step 200 → {test2-id, «test2»} → complete-step 200 → {completed, «ЗАВЕРШЕНО»} seq=6 (listener вшит вручную в демо-BPMN, до DEC-010)",
+    "after_fix_noop_live_check": "ретрансляция COMPLETED (новый eventId, offset 93) после PROCESS_COMPLETED → DEBUG «процесс уже завершён — не затирается», состояние {completed, «ЗАВЕРШЕНО»} seq=6 без изменений",
+    "dec010_demo": "demoProcess v1 (deploymentId 2801) задеплоен БЕЗ listener'ов в XML (grep -c executionListener = 0) → нормализация добавила listener (DEBUG «добавлено process-level listener'ов (DEC-010) = 1») → pi=2804: старт → {step1, «Шаг 1»} ждёт → complete-step 200 → {step2, «Шаг 2»} → complete-step 200 → движок опубликовал PROCESS_COMPLETED (ProcessCompletionListener, 09:53:06.248Z) → {completed, «ЗАВЕРШЕНО»} seq=6; идемпотентность: classpath-автодеплой при старте engine — «добавлено … = 0» (демо-схема не продублирована)"
+  },
+  "cleanup": {
+    "docker": "стенд process-stack остановлен `docker compose down` после демо DEC-010 (контейнеры + сеть), данные сохранены в .data/ (конвенция DEC-001)",
+    "tmp": "/tmp/opencode/task013/ удалено (rm -rf); выдержки — self-check.md/changes.md",
+    "images": "образы process-model (DEC-009) и process-engine (DEC-010) в docker daemon оставлены — артефакты для TESTING round-02/ручных проверок"
+  },
+  "open_questions": [],
+  "closed_questions": [
+    "Q-DEV-01 закрыт DEC-010 (решение менеджера, вариант B) — реализован в этом раунде, демо self-check.md §4"
+  ],
+  "risks": [
+    "Остаточный случай двойного reorder (поздний STARTED, затем поздний COMPLETED) guard'ом не закрывается → финал «НЕ ОПРЕДЕЛЕНО»; док. в changes.md (DEC-010 устранил основную причину — отсутствие PROCESS_COMPLETED)",
+    "Данные стенда .data/ содержат артефакты репрод/демо (задачи, pi 2725/2731/2741/2804, Process_1 v4, demoProcess v1, Kafka-сообщения) — сохранены по конвенции (DEC-001)",
+    "sampleProcess v10 в H2 движка — пользовательская модификация (extra plain-узел test_id), а не classpath-демо — учтите при ручных проверках TESTING/DELIVERY",
+    "DEC-010 меняет результат нормализации для определений БЕЗ listener'а (в XML появляется extensionElements) — на ре-деплой/перепарсинг старых версий не влияет (Camunda парсит заново при каждом деплое)"
+  ]
+}
