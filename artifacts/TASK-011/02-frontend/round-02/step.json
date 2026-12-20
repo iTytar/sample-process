@@ -1,0 +1,72 @@
+{
+  "task_id": "TASK-011",
+  "step": "02-frontend",
+  "round": 2,
+  "role": "frontend",
+  "rework_reason": "TESTING_REWORK",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "skill:project-rules",
+    "references/stacks/frontend-react.md",
+    "artifacts/TASK-011/00-intake/decisions.md (DEC-008 — фикс Q-TEST-02)",
+    "artifacts/TASK-011/03-testing/round-01/test-report.md (раздел Q-TEST-02)",
+    "artifacts/TASK-011/03-testing/round-01/questions-to-manager.md (Q-TEST-02)",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+    "process-ui/frontend/src/utils/bpmnDiagram.ts",
+    "process-ui/frontend/tests/bpmnDiagram.unit.mjs",
+    "backend (только чтение): process-engine/src/main/resources/bpmn/sample-process.bpmn, process-engine/src/test/resources/it/*.bpmn, ProcessTaskAttributesIT.java, ProcessBpmnAndDeleteApiIT.java",
+    "node_modules/camunda-bpmn-moddle/resources/camunda.json (дескриптор camunda:Process — round-trip historyTimeToLive)"
+  ],
+  "outputs": [
+    "02-frontend/round-02/plan.md",
+    "02-frontend/round-02/changes.md",
+    "02-frontend/round-02/self-check.md",
+    "02-frontend/round-02/questions-to-manager.md",
+    "02-frontend/round-02/step.json"
+  ],
+  "rework_item_closed": "DEC-008 (Q-TEST-02: create-поток без camunda:historyTimeToLive → деплой 400 enforceTTL/ENGINE-12018)",
+  "implementation": {
+    "where": "process-ui/frontend/src/utils/bpmnDiagram.ts — новая утилита ensureHistoryTtl(xml) + константа DEFAULT_HISTORY_TIME_TO_LIVE; вызывается в конвейере деплоя ProcessEditorModal.handleDeploy сразу после ensureExecutable (единая точка нормализации deploy-XML: create/edit/«доп. загрузка .bpmn»)",
+    "default_value": "30 (camunda:historyTimeToLive=\"30\", числовая форма Camunda 7, дни)",
+    "value_rationale": "Серверная конвенция: все IT-ресурсы (process-engine/src/test/resources/it/*.bpmn), демо sample-process.bpmn и конструкторы моделей в ProcessTaskAttributesIT/ProcessBpmnAndDeleteApiIT используют \"30\" — то, что принимают IT/движок; ISO-8601 \"P30D\" в проекте не используется",
+    "placement_rationale": "plan.md, «Выбор места установки дефолта TTL»: единая точка deploy-потока по паттерну ensureExecutable; unit-тестируемость (ТЗ требует сценарии в bpmnDiagram.unit.mjs); бонус-покрытие импорта внешнего .bpmn без TTL; не затирает edit-поток (ставит TTL только если отсутствует; при наличии у всех процессов возвращает XML byte-в-byte)",
+    "edit_flow": "не изменяется: существующий camunda:historyTimeToLive не переписывается (unit: byte-в-byte + смешанный документ 45/30)"
+  },
+  "confirmed_commands": {
+    "node_tests_bpmnDiagram_unit": "EXIT 0 (16/16: 12 существующих без регрессии + 4 новых: create→дефолт 30, edit→без изменений byte-в-byte, смешанный документ, idempotency)",
+    "npx_tsc_noEmit": "EXIT 0",
+    "npm_run_build": "EXIT 0 (483 modules; JS 1,699.36 kB + CSS 148.19 kB; chunk-size warning — ожидаемо, R2, не новый)",
+    "mvnw_verify": "не выполнялся — по ТЗ раунда прогоняет тестировщик в TESTING round-02 вместе с фиксом DEF-001 (DEC-007)"
+  },
+  "pre_implementation_check": "Round-trip camunda:historyTimeToLive через bpmn-moddle@8.1.0 + camunda-bpmn-moddle@7.0.1 подтверждён node-проверкой до кода (свойство historyTimeToLive на bpmn:Process, $type не меняется, toXML возвращает атрибут; xmlns:camunda сохраняется)",
+  "files_touched": [
+    "process-ui/frontend/src/utils/bpmnDiagram.ts",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+    "process-ui/frontend/tests/bpmnDiagram.unit.mjs"
+  ],
+  "files_untouched": [
+    "process-ui/frontend/package.json, package-lock.json (новых зависимостей нет, NFR-02)",
+    "process-ui/frontend/src/api/**, src/types/**, src/App.tsx, src/components/ProcessListView.tsx, src/styles.css",
+    "backend (process-engine/process-gateway/process-model, pom.xml, *IT.java — NFR-03/ADR-004)",
+    "bpmn-js@13.2.2, bpmn-moddle@8.1.0, camunda-bpmn-moddle@7.0.1 (ADR-002)",
+    "artifacts/TASK-011/01-architecture/**, 03-testing/**, round-01"
+  ],
+  "open_questions": [],
+  "risks": [
+    "Браузерный сценарий «создать процесс → деплой → 201» в headless-среде суб-агента не выполняется; подтверждение — TESTING round-02 (IT/живой стенд).",
+    "В рабочем дереве есть незакоммиченные изменения других задач (process-engine/** и др.) — не включены в коммит шага (только зоны process-ui/frontend/** и 02-frontend/round-02/**).",
+    "DEF-001 (DEC-007, зона tester) не закрыт в этом раунде — по ТЗ его фикс и полный ./mvnw -B verify — в TESTING round-02."
+  ],
+  "cleanup": {
+    "started_by_me": [
+      "node tests/bpmnDiagram.unit.mjs — завершено",
+      "npx tsc --noEmit — завершено",
+      "npm run build — завершено (dist/ пересобран локально, в git не попадает)",
+      "короткие node-проверки moddle round-trip — завершены, без записи на диск"
+    ],
+    "pre_existing_not_mine": [],
+    "left_running": []
+  },
+  "next_step": "architecture_review (rework round-02)"
+}

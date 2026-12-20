@@ -13,6 +13,7 @@ import { uploadProcess } from '../api/processesApi';
 import {
   ensureDiagram,
   ensureExecutable,
+  ensureHistoryTtl,
   findUnimplementedServiceTasks,
 } from '../utils/bpmnDiagram';
 import 'bpmn-js/dist/assets/bpmn-js.css';
@@ -169,7 +170,13 @@ export default function ProcessEditorModal({
       // Гарантируем isExecutable="true" — иначе Camunda не регистрирует
       // определение и деплой падает «Определение не найдено для деплоя N»
       // (round-04, дефект B, utils/bpmnDiagram.ensureExecutable).
-      const deployable = await ensureExecutable(xml);
+      const executable = await ensureExecutable(xml);
+      // Гарантируем дефолтный camunda:historyTimeToLive — иначе движок с
+      // enforceTTL отклоняет деплой нового процесса (createDiagram не несёт
+      // TTL) с 400 «Некорректный BPMN-файл» (Q-TEST-02, DEC-008,
+      // utils/bpmnDiagram.ensureHistoryTtl). Ставится только если TTL
+      // отсутствует: edit-поток (существующий TTL) не затрагивается.
+      const deployable = await ensureHistoryTtl(executable);
       // Движок Camunda бросает ParseException ENGINE-09005, если у serviceTask
       // нет реализации (class/delegateExpression/type/expression/connector).
       // Реализация задаётся в свойства-панели (TASK-011), но узел, перетащенный

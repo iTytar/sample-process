@@ -19,7 +19,14 @@
  *  (d) `ensureDiagram`: модельная схема без DI → генерируется
  *      `bpmndi:BPMNDiagram`, `camunda:`-атрибуты (assignee, candidateUsers,
  *      delegateExpression, historyTimeToLive) целы в выходном XML; схема с DI
- *      возвращается без изменений.
+ *      возвращается без изменений;
+ *  (e) `ensureHistoryTtl` (rework round-02, DEC-008, Q-TEST-02):
+ *      create-сценарий — XML нового процесса без TTL → дефолт
+ *      `camunda:historyTimeToLive="30"` присутствует; edit-сценарий — XML с
+ *      существующим TTL → возвращается без изменений (значение сохранено);
+ *      смешанный документ (один процесс с TTL, другой без) → дефолт только
+ *      у отсутствующего, существующий не затёрт; idempotency — двойное
+ *      применение не дублирует атрибут.
  */
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -42,6 +49,8 @@ const dataUrl =
 const {
   ensureDiagram,
   ensureExecutable,
+  ensureHistoryTtl,
+  DEFAULT_HISTORY_TIME_TO_LIVE,
   findUnimplementedServiceTasks,
 } = await import(dataUrl);
 
@@ -189,6 +198,63 @@ await test('ensureDiagram: DI уже есть → XML без изменений'
   );
   const out = await ensureDiagram(withDi);
   assert.equal(out, withDi);
+});
+
+// (e) ensureHistoryTtl: дефолтный camunda:historyTimeToLive (DEC-008).
+await test(
+  'ensureHistoryTtl: create — без TTL → дефолт "30" присутствует',
+  async () => {
+    const xml = definitions(
+      '<bpmn:serviceTask id="st1" camunda:delegateExpression="${myDelegate}"/>',
+      { isExecutable: 'true' },
+    );
+    assert.doesNotMatch(xml, /historyTimeToLive/);
+    const out = await ensureHistoryTtl(xml);
+    assert.equal(DEFAULT_HISTORY_TIME_TO_LIVE, '30');
+    assert.match(out, /camunda:historyTimeToLive="30"/);
+    // остальные camunda:-атрибуты не потеряны (round-trip цел)
+    assert.match(out, /camunda:delegateExpression="\$\{myDelegate\}"/);
+  },
+);
+
+await test('ensureHistoryTtl: edit — существующий TTL НЕ изменён', async () => {
+  const base = definitions(
+    '<bpmn:serviceTask id="st1" camunda:delegateExpression="${myDelegate}"/>',
+    { isExecutable: 'true' },
+  );
+  const withTtl = base.replace(
+    '<bpmn:process id="proc1"',
+    '<bpmn:process id="proc1" camunda:historyTimeToLive="45"',
+  );
+  const out = await ensureHistoryTtl(withTtl);
+  // byte-в-byte: edit-поток «не задет» логикой
+  assert.equal(out, withTtl);
+  assert.match(out, /camunda:historyTimeToLive="45"/);
+});
+
+await test('ensureHistoryTtl: смешанный документ — дефолт только у отсутствующего', async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions ${NS} id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="p1" isExecutable="true" camunda:historyTimeToLive="45">
+    <bpmn:endEvent id="e1"/>
+  </bpmn:process>
+  <bpmn:process id="p2" isExecutable="true">
+    <bpmn:endEvent id="e2"/>
+  </bpmn:process>
+</bpmn:definitions>`;
+  const out = await ensureHistoryTtl(xml);
+  // у p1 существующий 45 сохранён, у p2 — дефолт 30
+  assert.match(out, /<bpmn:process id="p1"[^>]*camunda:historyTimeToLive="45"/);
+  assert.match(out, /<bpmn:process id="p2"[^>]*camunda:historyTimeToLive="30"/);
+  assert.equal((out.match(/historyTimeToLive/g) || []).length, 2);
+});
+
+await test('ensureHistoryTtl: idempotency — двойное применение не дублирует', async () => {
+  const xml = definitions('<bpmn:endEvent id="end1"/>', { isExecutable: 'true' });
+  const once = await ensureHistoryTtl(xml);
+  const twice = await ensureHistoryTtl(once);
+  assert.equal(twice, once);
+  assert.equal((twice.match(/historyTimeToLive/g) || []).length, 1);
 });
 
 console.log(`\n${passed} тест(ов) пройдено`);

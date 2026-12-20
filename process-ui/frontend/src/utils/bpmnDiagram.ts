@@ -21,6 +21,13 @@
  *     определение не создаётся → `findDeployed` (ProcessService) бросает
  *     `ProcessEngineException("Определение не найдено для деплоя N")`.
  *     Исправление: на деплое гарантировать `isExecutable="true"` (`ensureExecutable`).
+ *  3. **Q-TEST-02 (rework round-02, DEC-008) «Создать → деплой
+ *     падает: 400 «Некорректный BPMN-файл» (ENGINE-12018)».** Дефолтная схема
+ *     `Modeler.createDiagram()` не несёт `camunda:historyTimeToLive`; движок с
+ *     enforceTTL отклоняет деплой процесса без TTL. Исправление: на деплое
+ *     гарантировать дефолтный TTL у процессов, где его нет
+ *     (`ensureHistoryTtl`, `DEFAULT_HISTORY_TIME_TO_LIVE` — серверная
+ *     конвенция `"30"`); существующий TTL (edit-поток) не меняется.
  *
  * Примечание по типам: элементы moddle не имеют строгой типизации в рамках
  * bpmn-js/bpmn-moddle, поэтому в util используются `any`-касты (согласуется со
@@ -187,6 +194,57 @@ export async function findUnimplementedServiceTasks(
     }
   }
   return missing;
+}
+
+/**
+ * Дефолтное `camunda:historyTimeToLive` для нового процесса (rework round-02,
+ * DEC-008, Q-TEST-02). Значение — серверная конвенция: все IT-ресурсы
+ * (`process-engine/src/test/resources/it/*.bpmn`), демо `sample-process.bpmn`
+ * и конструктор моделей в IT используют `camunda:historyTimeToLive="30"`
+ * (30 дней, числовая форма Camunda 7 — так парсит и движок, и camunda-bpmn-moddle).
+ */
+export const DEFAULT_HISTORY_TIME_TO_LIVE = '30';
+
+/**
+ * Гарантирует, что все процессы документа несут `camunda:historyTimeToLive`.
+ *
+ * Движок с enforceTTL отклоняет деплой процесса без TTL (ENGINE-12018 →
+ * ParseException → 400 «Некорректный BPMN-файл»); дефолтная схема
+ * `Modeler.createDiagram()` TTL не несёт (Q-TEST-02). Функция ставит дефолт
+ * (`DEFAULT_HISTORY_TIME_TO_LIVE`) **только у процессов, где TTL отсутствует**:
+ *  - create-поток (createDiagram / импортированный .bpmn без TTL) — дефолт
+ *    дописывается → деплой проходит;
+ *  - edit-поток (уже задеплоенные процессы TTL имеют) — не трогает вообще:
+ *    если у всех процессов TTL задан, возвращает исходный `xml` без изменений
+ *    (идемпотентна, не дублирует и не затирает существующее значение).
+ *
+ * Вызывается в конвейере деплоя (`ProcessEditorModal.handleDeploy`) сразу
+ * после `ensureExecutable` — единая точка нормализации XML перед POST.
+ */
+export async function ensureHistoryTtl(xml: string): Promise<string> {
+  const moddle = createModdle();
+  const parsed: any = await moddle.fromXML(xml, 'bpmn:Definitions');
+  const definitions = parsed.rootElement;
+  const processes = (definitions.rootElements || []).filter(
+    (e: any) => e.$type === 'bpmn:Process',
+  );
+  if (processes.length === 0) {
+    return xml;
+  }
+  let changed = false;
+  for (const el of processes) {
+    if (el.historyTimeToLive === undefined || el.historyTimeToLive === '') {
+      el.historyTimeToLive = DEFAULT_HISTORY_TIME_TO_LIVE;
+      changed = true;
+    }
+  }
+  if (!changed) {
+    // Edit-поток: TTL уже задан у всех процессов — не сериализуем заново,
+    // возвращаем исходный XML без изменений (идемпотентность).
+    return xml;
+  }
+  const out: any = await moddle.toXML(definitions, { format: true });
+  return out.xml;
 }
 
 /**
