@@ -1,0 +1,61 @@
+{
+  "task_id": "TASK-013",
+  "step": "ARCHITECTURE_REVIEW",
+  "round": "02",
+  "role": "architect",
+  "rework_reason": "DELIVERY_REWORK (DEC-009, итерация 1/3) + DEC-010 (решение менеджера по Q-DEV-01, вариант B, в тот же раунд)",
+  "status": "DONE",
+  "verdict": "APPROVED",
+  "design_revision": 4,
+  "design_revision_basis": "DEC-009 (терминальный guard state-машины) + DEC-010 (process-engine в scope — ADR-007)",
+  "adr": {
+    "unchanged": ["ADR-001", "ADR-002", "ADR-003", "ADR-004 (superseded)", "ADR-005", "ADR-006"],
+    "new": ["ADR-007-garantiiya-process-level-zavershayushchego-listenera.md (DEC-010: гарантия process-level завершающего listener'а в нормализации; выбор «новый ADR» вместо правки ADR-002 обоснован в ADR-007/§4 review)"]
+  },
+  "inputs": [
+    "00-intake/decisions.md (DEC-009 — замечания DELIVERY round-01; DEC-010 — вариант B по Q-DEV-01)",
+    "04-delivery/round-01/delivery-report.md (вердикт REWORK, формулировка дефекта)",
+    "01-architecture/design.md (рев. 3) + adr/ADR-001..006 (round-01)",
+    "02-development/round-02/{plan,changes,self-check,questions-to-manager,step}",
+    "код (working tree на коммите 7722f2f): process-model service/TaskEventService.java + TaskEventServiceTest.java; process-engine service/StepNormalizationService.java + StepNormalizationServiceTest.java + ProcessServiceTest.java; resources/bpmn/sample-process.bpmn; listener/ProcessCompletionListener.java; ProcessService.java; config/EngineDeployer.java"
+  ],
+  "outputs": [
+    "01-architecture/design.md (рев. 4: статус SYNCED; история ревизий +4; §2 scope — process-engine в scope; §3 — гарантия PROCESS_COMPLETED для любого деплоя; §4.3 — таблица StepNormalizationService; §5.3 — строка/правило терминального guard'а + R14; §8 — терминальный guard; §13 NFR-04; §14 AC-06; §15 +R14/R15/R16; §16 +DEC-009/DEC-010)",
+    "01-architecture/adr/ADR-007-garantiiya-process-level-zavershayushchego-listenera.md (новый, DEC-010)",
+    "01-architecture/round-02/review.md (вердикт APPROVED)",
+    "01-architecture/round-02/step.json",
+    "01-architecture/questions-to-manager.md (секция round-02: новых вопросов нет)"
+  ],
+  "coverage": {
+    "DEC-009 п.1 (терминальный guard)": "TaskEventService L188-195: условие previous.stateId==completed && (COMPLETED||PROCESS_COMPLETED), позиция после дедупа (~L166-173) до всех записей, no-op без трекера/append/pi; маркер обоснован (changes.md, design §5.3); +4 unit (TaskEventServiceTest 19→23); негативная граница (незавершённый процесс → {undefined,…} по-прежнему) покрыта",
+    "DEC-009 п.2 (диагностика/репрод)": "self-check.md §2 (B′: PROCESS_COMPLETED не публикуется старыми определениями) + live-проверка no-op §3.3 — подтверждено сверкой кода движка",
+    "DEC-009 п.3 (операционно)": "changes.md «Операционная фиксация» + демо Process_1 v3→v4 (self-check §3.2); риск R15",
+    "DEC-010 (listener на каждом <process>)": "StepNormalizationService.ensureProcessCompletionListeners/hasProcessCompletionListener (L120-160); конвенция сверена с sample-process.bpmn (L8-11); обе точки деплоя через общий normalize (ProcessService L297, EngineDeployer L57; других createDeployment в main нет); байтовая идемпотентность расширена (serviceTasks.isEmpty() && listenersAdded==0); process без id и мультипроцессная модель — unit; pom 0 изменений (moddle-API — существующая зависимость); +5 unit (StepNormalizationServiceTest 9→14) + 2 адаптированных кейса; демо demoProcess без listener'а → «ЗАВЕРШЕНО» (self-check §4)",
+    "остаточный двойной reorder": "принято как документированное ограничение (R14; design §5.3, self-check §1, changes.md)",
+    "NFR-02/03/04/05": "0 новых зависимостей; gateway 0 изменений; контракт TASK-012 наружу без изменений (engine — аддитивные, ADR-007); зоны round-02 — 5 кодовых файлов + артефакты",
+    "AC-06 (уточнён рев. 4)": "diff gateway пуст; diff engine — только 3 файла DEC-010; **IT process-engine (TASK-012) — нерегрессия ОБЯЗАТЕЛЬНА** (TESTING round-02)"
+  },
+  "unit_counts": {
+    "process-engine": "141/141 (StepNormalizationServiceTest 14, ProcessServiceTest 29 — числа методов сверены)",
+    "process-model": "147/147 (TaskEventServiceTest 23 = 19 + 4 — числа методов сверены)",
+    "full_verify": "не запускался (IT — TESTING round-02, по заданию раунда)"
+  },
+  "deviations": [
+    "Расширение scope на process-engine — решение DEC-010 (менеджер, вариант B по Q-DEV-01), зафиксировано ADR-007 + design рев. 4",
+    "Остаточный двойной reorder не закрывается guard'ом — принято (R14, документировано)"
+  ],
+  "observations": [
+    "shell у architect запрещён permissions: git show 7722f2f / mvn test не выполнялись — зоны и сборка по declared-списку путей разработчика + сверке working tree (review §5/§6.1); менеджеру: зафиксировать git show --stat 7722f2f в manifest.json",
+    "guard не проверяет pi в событии — корректно для модели задача↔процесс 1:1 (review §6.2)",
+    "ручной PUT /state с id=completed активирует guard — допустимо (review §6.3)",
+    "Jib-образы process-model/process-engine оставлены в daemon — артефакты для TESTING round-02; данные стенда .data/ сохранены по конвенции; стенд остановлен",
+    "sampleProcess v10 в H2 движка — пользовательская модификация (extra plain-узел test_id) — учесть в ручных проверках (self-check round-02)"
+  ],
+  "open_questions": [],
+  "closed_questions": {
+    "Q-DEV-01": "DEC-010 (решение менеджера, вариант B) — реализован, демо self-check.md §4, review §2.2"
+  },
+  "next_step": "TESTING round-02 (tester): ./mvnw -B verify — IT process-model (+новый кейс no-op после PROCESS_COMPLETED) + IT process-engine (TASK-012) — нерегрессия ОБЯЗАТЕЛЬНА; ручной сценарий — по отредеплоенным процессам (R15)",
+  "started_at": "2026-12-20T13:00:00Z",
+  "finished_at": "2026-12-20T14:30:00Z"
+}

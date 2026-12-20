@@ -1,26 +1,31 @@
 {
   "id": "TASK-013",
   "title": "Кликабельное состояние задачи: завершение текущего шага процесса по клику",
-  "status": "ARCHITECTURE_REVIEW",
+  "status": "TESTING",
   "round": 2,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "architecture_review",
-  "updated_at": "2026-12-20T17:00:00Z",
+  "current_step": "testing",
+  "updated_at": "2026-12-20T18:00:00Z",
   "gates": {
     "intake": "passed",
     "architecture": "passed",
     "architecture_approval": "passed",
     "devops": "passed",
-    "development": "ready_for_review_round02",
+    "development": "passed_round02",
     "frontend_development": "passed",
-    "architecture_review": "passed_round01",
-    "testing": "passed_round01",
+    "architecture_review": "passed_round02",
+    "testing": "in_progress_round02",
     "delivery": "rework_requested"
   },
   "rework": {
     "reason": "DELIVERY_REWORK",
     "iteration": 1,
     "decision": "DEC-009"
+  },
+  "commit_7722f2f": {
+    "note": "состав по self-check/changes round-02 (git show недоступен shell-правами менеджера)",
+    "files": "10: 5 кодовых (process-model: TaskEventService, TaskEventServiceTest; process-engine: StepNormalizationService, StepNormalizationServiceTest, ProcessServiceTest) + 5 артефактов 02-development/round-02",
+    "diff": "1022+/15-"
   }
 }

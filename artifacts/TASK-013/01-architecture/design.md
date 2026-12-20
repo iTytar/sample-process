@@ -1,14 +1,18 @@
 # Design: TASK-013 — кликабельное состояние задачи: завершение текущего шага процесса по клику (UI → model → engine)
 
 - Роль: architect
-- Раунд: 01
-- Ревизия: **3** (2026-12-20)
+- Раунд: 01 (синхронизация рев. 4 — в рамках ARCHITECTURE_REVIEW
+  round-02)
+- Ревизия: **4** (2026-12-20; действующая)
 - Входы: `00-intake/requirements.md` (FR-01..05, NFR-01..06, AC-01..06),
   `00-intake/decisions.md` (DEC-001..003 — обязательны; **DEC-004** —
   Q-ARCH-01 закрыт: строка env — devops-шаг; **DEC-005** — правки
   пользователя при согласовании, итерация 1/3; **DEC-006** — правка
   пользователя при согласовании, итерация 2/3: переименование флага
-  задачи `launchable` → `acknoledged`),
+  задачи `launchable` → `acknoledged`; **DEC-009** — замечания
+  пользователя DELIVERY round-01 (DELIVERY_REWORK); **DEC-010** —
+  решение менеджера по Q-DEV-01 round-02, вариант B: нормализатор
+  process-engine гарантирует process-level end-listener'а),
   `01-architecture/approval.md` (CHANGES_REQUESTED, итерации 1 и 2),
   `01-architecture/design.md` рев. 1 + ADR-001..005, контекст TASK-012
   (`artifacts/TASK-012/01-architecture/design.md` рев. 2:
@@ -27,8 +31,10 @@
   `App.tsx`), `process-gateway` (`gateway-routes.yml`),
   `docker-compose.yml`, `references/stacks/java-spring.md`,
   `references/stacks/frontend-react.md`, `project-rules`
-- Статус: **READY_FOR_APPROVAL** (повторное согласование — итерация 3/3,
-  последняя)
+- Статус: **SYNCED** — синхронизация рев. 4 по итогам ARCHITECTURE_REVIEW
+  round-02 (APPROVED, `round-02/review.md`): DEC-009 (терминальный guard
+  state-машины) + DEC-010 (process-engine в scope — гарантия
+  process-level завершающего listener'а в нормализации, ADR-007)
 
 ## История ревизий
 
@@ -78,6 +84,43 @@
      флага — проверено).
   Всё остальное — без изменений относительно рев. 2 (состояние =
   `ProcessStep`, ADR-001..006, API `complete-step`, канал REST).
+- **Ревизия 4** (2026-12-20, основание **DEC-009** + **DEC-010**;
+  синхронизация в рамках ARCHITECTURE_REVIEW round-02, DELIVERY_REWORK):
+  1. **DEC-009 — терминальный guard state-машины** (§5.3, §8):
+     `COMPLETED` (с ключом или без) и повторный `PROCESS_COMPLETED`,
+     пришедшие ПОСЛЕ применения `PROCESS_COMPLETED` (последняя запись
+     append-only истории задачи — `stateId == "completed"`), → **no-op**:
+     без записи в трекер, без append в историю, без резервной записи
+     `pi` (в духе дедуп-early-return, до всех записей) — «ЗАВЕРШЕНО» не
+     затирается «НЕ ОПРЕДЕЛЕНО» при reorder/ретрансляции. Обоснование
+     маркера и остаточное ограничение (двойной reorder — поздний
+     `STARTED`, затем поздний `COMPLETED` того же шага; R14) — §5.3/§15.
+  2. **DEC-010 — process-engine теперь В SCOPE** (изменение scope,
+     решение менеджера по Q-DEV-01 round-02, вариант B; **ADR-007**,
+     новый): `StepNormalizationService.normalize` гарантирует на каждом
+     `<process>` `camunda:executionListener event="end"`
+     `delegateExpression="${processCompletionListener}"` (конвенция
+     `sample-process.bpmn`) — публикация `PROCESS_COMPLETED` становится
+     свойством любого деплоя (REST `ProcessService.deployProcess` +
+     classpath-автодеплой `EngineDeployer` — общая точка
+     нормализации); идемпотентно (идентичный listener — без дубля;
+     чужие listener'ы не мешают); идемпотентность «исходные байты»
+     расширена: без `serviceTask` **и** со всеми process-level
+     listener'ами. `process-engine/pom.xml` — 0 изменений (moddle-API —
+     существующая зависимость).
+  3. **NFR-04/AC-06 уточнены**: process-engine — с изменениями
+     (аддитивные, контракт TASK-012 наружу — без изменений);
+     **нерегрессия IT process-engine (TASK-012) — ОБЯЗАТЕЛЬНА**
+     (TESTING round-02); process-gateway — 0 изменений (без изменений).
+  4. Риски: +R14 (остаточный двойной reorder — принят), +R15
+     (операционно: определениям, задеплоенным до нормализации
+     TASK-012/DEC-010, нужен редеплой через UI/API), +R16 (DEC-010
+     меняет нормализованные байты моделей без listener'а → новая версия
+     определения при редеплое; дублей версий нет —
+     `enableDuplicateFiltering`).
+  Без изменений относительно рев. 3: ADR-001..006 (суперседирующих
+  правок нет — ADR-007 новый), API `complete-step`, состояние =
+  `ProcessStep`, канал REST, UI.
 
 ---
 
@@ -141,7 +184,16 @@
   - `resources/application.yml` — блок `process-model.engine.*`
     (рев. 1 — без изменений).
 - `process-model/src/test/**` (кроме `*IT.java`): unit-тесты (T-02..T-04,
-  T-06 — см. tasks.md).
+  T-06 — см. tasks.md) + **round-02 (DEC-009)**: `TaskEventServiceTest`
+  (+4 кейса терминального guard'а — 19→23).
+- **`process-engine` (round-02, **DEC-010** — изменение scope, ранее
+  «0 изменений»):**
+  - `service/StepNormalizationService` — гарантия process-level
+    завершающего listener'а на каждом `<process>` (ADR-007, рев. 4);
+  - `src/test/**`: `StepNormalizationServiceTest` (+5 кейсов DEC-010 —
+    9→14; 1 идемпотентный кейс расширен), `ProcessServiceTest` (1 кейс
+    дополнен вшитым listener'ом — расширенная идемпотентность);
+  - `pom.xml` — **0 изменений** (moddle-API — существующая зависимость).
 - `process-ui/frontend` (зона frontend): `types/task.ts`
   (`ProcessStep`, `TaskState.state: ProcessStep`, `StateChangeRequest`,
   `SYSTEM_STATE_IDS`, **`Task.acknoledged`** — переименование из
@@ -156,10 +208,10 @@
 
 **Не меняется (0 изменений):**
 
-- **process-engine** — весь модуль (контракт TASK-012 используется как
-  есть, NFR-04; «+ process-engine при необходимости» — **не требуется**);
 - **process-gateway** — 0 изменений (путь `complete-step` под
   существующим `Path=/api/v1/**` → model);
+- контракты TASK-012 наружу (REST API, `task-events`) — без изменений
+  (NFR-04 в части контракта; см. ниже — DEC-010);
 - контракты `task-events` и TASK-012;
 - CRUD задач, детали задачи, BPMN-визуализация (вне scope intake);
 - канал модель→движок (ADR-001, REST) и правило выбора шага (ADR-005,
@@ -186,8 +238,20 @@
 - **Модель — единый «мозг» шага процесса задачи** (DEC-002): UI шлёт
   команду без параметров; модель знает `pi` и активный шаг.
 - **Канал модель→движок — существующий REST TASK-012** (ADR-001):
-  синхронный, детализированные ошибки (FR-05), движок не меняется, 0
-  новых зависимостей.
+  синхронный, детализированные ошибки (FR-05), 0 новых зависимостей;
+  **рев. 4 (DEC-010)**: движок меняется **аддитивно** — только
+  механизм нормализации (см. следующий пункт), REST-контракт наружу —
+  без изменений.
+- **Гарантия `PROCESS_COMPLETED` для любого деплоя** (DEC-010,
+  ADR-007, рев. 4): `PROCESS_COMPLETED` публикуется process-level
+  `camunda:executionListener event="end"` `${processCompletionListener}`
+  на `<process>`; ранее listener регистрировался **только** вшитым в
+  XML → определения без него (в т.ч. созданные в UI и старые
+  до-нормализационные) никогда не публиковали `PROCESS_COMPLETED`
+  (корневая причина дефекта DELIVERY round-01, B′). Нормализатор теперь
+  **гарантирует** listener на каждом `<process>` при любом деплое
+  (общая точка `normalize` для REST и classpath-автодеплоя) — финал
+  «ЗАВЕРШЕНО» гарантирован движком, ручное вшивание XML не требуется.
 - **Минимум новых элементов**: `RestClient` (spring-web),
   `@ConfigurationProperties`, `GlobalExceptionHandler`/`ApiError`,
   H2+Hibernate (`ddl-auto=update` — без SQL-миграций: новая таблица
@@ -230,8 +294,15 @@
 
 ### 4.3 process-engine / process-gateway / docker-compose
 
-- **process-engine — 0 изменений** (AC-06); **process-gateway — 0
-  изменений** (NFR-03).
+- **process-engine (рев. 4, DEC-010 — В SCOPE, ADR-007):**
+
+| Компонент | Ответственность | Изменения |
+|---|---|---|
+| `service/StepNormalizationService` | Нормализация BPMN перед деплоем (TASK-012: `serviceTask` → `userTask`) **+ гарантия process-level завершающего listener'а на каждом `<process>` (DEC-010)**: `ensureProcessCompletionListeners` — `camunda:executionListener event="end"` `delegateExpression="${processCompletionListener}"` (конвенция `sample-process.bpmn`, namespace camunda); `hasProcessCompletionListener` — поиск идентичного listener'а → без дубля (чужие listener'ы не мешают); идемпотентность байтов расширена: без `serviceTask` **и** со всеми listener'ами → исходные байты; DEBUG-лог со счётчиком добавленных listener'ов | правка (round-02) |
+| `ProcessService.deployProcess` / `EngineDeployer` (classpath-автодеплой) | — (обе точки деплоя вызывают общий `normalize` — **без изменений**) | 0 |
+| `pom.xml` | moddle-API (`org.camunda.bpm.model.bpmn`) — уже в зависимостях (TASK-012) | 0 |
+
+- **process-gateway — 0 изменений** (NFR-03).
 - **`docker-compose.yml`** — 1 строка env `PROCESS_MODEL_ENGINE_BASE_URL:
   http://process-engine:8082` у `process-model` — **выполняет devops**
   (DEC-004, T-05).
@@ -288,12 +359,41 @@
 | `TASK_*`/прочие | `{unknown, "! " + key}` | «! key» (как сейчас) |
 | `PUT /state` | `{id?, name}` из тела | `name` |
 | дедупликация (`sourceEventId`) | не добавляется | — (как сейчас) |
+| **терминальный guard** (рев. 4, **DEC-009**): `COMPLETED` (с ключом или без) либо повторный `PROCESS_COMPLETED`, если **последняя запись append-only истории задачи — `stateId == "completed"`** (процесс уже завершён) | **no-op**: состояние остаётся `{completed, «ЗАВЕРШЕНО»}`; **запись в историю не добавляется**, трекер и резервная запись `pi` не меняются | — |
 
 `COMPLETED` → «НЕ ОПРЕДЕЛЕНО» всегда (DEC-020 TASK-008) —
 **суперседировано** для in-process-состояний (DEC-005): одиночная
 цепочка — поведение идентично; параллельные ветки — состояние =
 остаточный ожидающий шаг (исправление потенциального нарушения
 DEC-001 рев. 1: процесс ждал, а «НЕ ОПРЕДЕЛЕНО» было не кликабельно).
+
+**Терминальный guard (рев. 4, DEC-009)** — правило robustness,
+введённое после DELIVERY round-01 (корневая причина дефекта — B′:
+`PROCESS_COMPLETED` отсутствовал у старых определений; закрыт DEC-010;
+guard закрывает класс сценариев reorder/ретрансляции независимо):
+
+- **Позиция**: в `applyProcessEvent` — **после** дедуп-блока (по
+  `sourceEventId` — первая линия), **до** вычисления перехода и всех
+  записей (в духе дедуп-early-return): без append в историю, без
+  операции трекера, без резервной записи `pi`; возврат — DTO последней
+  записи.
+- **Маркер завершённости** — «последняя запись истории
+  `stateId == "completed"`» (читается в той же транзакции).
+  Обоснование: без новой сущности/колонки; `stateId == "completed"`
+  пишется только `PROCESS_COMPLETED`/ручным `PUT /state`; при
+  применении `PROCESS_COMPLETED` уже выполнен `clearProcess(pi)` —
+  остаточного активного шага по этому pi быть не может (задача ↔
+  процесс 1:1).
+- **Не ломает** штатные переходы: незавершённый процесс → `COMPLETED`
+  без остаточного шага по-прежнему append'ит `{undefined, «НЕ
+  ОПРЕДЕЛЕНО»}` (unit-кейс негативной границы); новый запуск
+  (повторный `STARTED` после `{completed,…}`) не блокируется.
+- **Ограничение (принято, R14)**: двойной reorder — поздний `STARTED`
+  (записал шаг-состояние поверх «ЗАВЕРШЕНО»), затем поздний `COMPLETED`
+  того шага — guard не срабатывает (последнее состояние уже не
+  «completed») → финал «НЕ ОПРЕДЕЛЕНО». Вероятность низка (два
+  последовательных нарушения порядка в одной партиции); при
+  необходимости — отдельный completion-трекер (новая ревизия).
 
 ### 5.4 `PUT /api/v1/tasks/{id}/state` (ADR-006 §6) — **изменено в рев. 2**
 
@@ -376,6 +476,11 @@ UI (кнопка «Состояние», state = {stepA, «Шаг А»})     pro
 - **Дедупликация Kafka** — без изменений: early return по
   `sourceEventId` **до** операций трекера **и** до append состояния
   (счётчик и история не дублируются).
+- **Терминальный guard** (рев. 4, DEC-009): после дедупа —
+  `COMPLETED`/повторный `PROCESS_COMPLETED` при последнем состоянии
+  `stateId == "completed"` → no-op (правило и обоснование — §5.3);
+  дедупликация по `sourceEventId` остаётся первой линией, guard ловит
+  reorder/ретрансляцию с **новым** `sourceEventId`.
 - **Окно «состояние-шаг, но трекер пуст»** (события ещё не пришли /
   потеря `STARTED`): клик → 409 «Активный шаг не найден» (+ при 404
   движка — самоисцеление); состояние актуализируется событиями; UI —
@@ -469,7 +574,7 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | NFR-01 | unit — dev (T-02..T-04), IT — tester (T-07/T-08), UI — fe (T-06) | `./mvnw -B verify`, `npx tsc --noEmit`, `npm run build` |
 | NFR-02 | §11.3: 0 новых | git diff `pom.xml`*, `package.json` |
 | NFR-03 | gateway 0 изменений; путь `complete-step` под `/api/v1/**`; UI — relative | git diff `process-gateway/**` |
-| NFR-04 | контракт TASK-012/`task-events` не меняется; process-engine 0 | git diff `process-engine/**` |
+| NFR-04 | контракт TASK-012/`task-events` наружу не меняется; **рев. 4 (DEC-010)**: process-engine — с **аддитивными** изменениями механизма нормализации (ADR-007); **нерегрессия IT process-engine (TASK-012) — ОБЯЗАТЕЛЬНА** (TESTING round-02) | git diff `process-engine/**` (только `StepNormalizationService` + 2 unit-класса); `mvn verify` process-engine (TASK-012 IT) |
 | NFR-05 | зоны: dev — `process-model/src/**`; fe — `process-ui/**`; tester — `*IT.java`; docker-compose — devops (DEC-004) | git diff по зонам |
 | NFR-06 | §8: dedup `sourceEventId` (до записей), атомарные счётчики, идемпотентные delete | unit (T-02), IT (T-07) |
 
@@ -484,7 +589,7 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | AC-03 (после клика не кликабельно: в полёте и в обновлённом; конец — нет; следующий шаг — да, следующий клик — следующий шаг) | UI: busy + polling (T-06); IT: после `PROCESS_COMPLETED` — `state = {completed,…}` (текст); `COMPLETED(A)` при ветке B — `state = {B,…}` (кликабельно); следующий клик — `step.id == B` |
 | AC-04 (ошибки — видимы; бездействие молча отсутствует) | IT: 409×3 / 404 / 400 / 503 / 502 + `ApiError.message`; UI: error-блок (T-06) |
 | AC-05 (сборка) | TESTING (T-08) |
-| AC-06 (нерегрессия: запуск из UI, task-events, завершение TASK-012) | git diff `process-engine/**`, `process-gateway/**` — пустой; существующие IT process-model **обновлены под новый формат `state`** (T-07, список) и зелёные; IT process-engine (TASK-012) — без изменений, зелёные; `Task` (DTO) — без изменений, кроме переименования флага `launchable` → `acknoledged` (DEC-006) |
+| AC-06 (нерегрессия: запуск из UI, task-events, завершение TASK-012) | git diff `process-gateway/**` — пустой; diff `process-engine/**` — **только** файлы DEC-010 (ADR-007: `StepNormalizationService` + 2 unit-класса — рев. 4); **нерегрессия IT process-engine (TASK-012) — ОБЯЗАТЕЛЬНА и без изменений** (TESTING round-02 — зелёные, в т.ч. кейсы нормализации/деплоя); существующие IT process-model **обновлены под новый формат `state`** (T-07, список) и зелёные; `Task` (DTO) — без изменений, кроме переименования флага `launchable` → `acknoledged` (DEC-006) |
 
 ---
 
@@ -505,6 +610,9 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | **R11** (рев. 2) | Параллельные ветки: отображаемый шаг (последний `STARTED`) ≠ цель клика (первый по `startedAt ASC`, ADR-005 неизменен по DEC-005) — краткое UX-расхождение | Пользователь видит «B», клик завершает «A» (A начался раньше) | После `COMPLETED(A)` состояние = первый остаточный (B) → отображение и цель сходятся (ADR-005 рев. 2); документировано; правило выбора зафиксировано пользователем |
 | **R12** (рев. 2) | (а) Legacy-строки `task_state` (`.data/`): `state_id = null` → не кликабельны/не acknoledged; (б) activity id может совпасть с системным (`"initial"`/`"completed"`/…) → шаг отображается как системное состояние | (а) старые dev-задачи теряют acknoledged/кликабельность; (б) такой шаг не кликабелен через UI | (а) dev-контур — допустимо (`.data/` чистится по необходимости); (б) зафиксировано; при жалобе — префиксирование системных id (новая ревизия) |
 | **R13** (рев. 2) | **Каскад обновления существующих IT** process-model (5 классов) под `state: {id, name}` + новые кейсы machine | `mvn verify` упадёт без обновлений | **Ожидаемое следствие DEC-005, не регрессия** (аналог R3 TASK-012); полный список — tasks.md T-07; фиксация в testing-репорте |
+| **R14** (рев. 4, DEC-009) | **Остаточный двойной reorder**: поздний `STARTED` (после `{completed,…}`) записал шаг-состояние, затем поздний `COMPLETED` того шага → guard не сработает (последнее состояние уже не «completed») | Финал «НЕ ОПРЕДЕЛЕНО» вместо «ЗАВЕРШЕНО» в узком сценарии (два последовательных нарушения порядка одной партиции) | **Принято** (документировано, §5.3): вероятность низкая; основная причина дефекта (отсутствие `PROCESS_COMPLETED`) устранена DEC-010; при необходимости — отдельный completion-трекер (новая ревизия) |
+| **R15** (рев. 4, DEC-009/DEC-010) | **Операционное**: определения, задеплоенные до нормализации TASK-012/DEC-010 (plain `task`, без listener'а), в текущей версии не ждут «закончить шаг» и (до DEC-010) не публикуют `PROCESS_COMPLETED` | Задачи по старым определениям: автозавершение шагов; финал «НЕ ОПРЕДЕЛЕНО» (до редеплоя) | Документация: **редеплой через UI/API** (`GET …/processes/{key}/bpmn` → `POST …/processes`) — новая версия нормализуется движком (wait-state + гарантированный listener, ADR-007); ручной сценарий DELIVERY round-02 — по отредеплоенным процессам |
+| **R16** (рев. 4, DEC-010) | DEC-010 меняет нормализованные байты моделей без вшитого listener'а (появляется `extensionElements` с listener'ом) — при редеплое «такого же» XML без listener'а создается **новая версия** определения | Версии определений растут при повторных редеплоях; автозапуск всегда берёт актуальную версию (создание новой версии — штатная семантика Camunda) | `enableDuplicateFiltering` — дублей **одинаковых** версий нет (нормализованные байты детерминированы, unit `serializationIsDeterministic`); документировано; для пользовательских процессов — осознанный trade-off (listener гарантируется, поведение улучшается) |
 
 ---
 
@@ -524,6 +632,8 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | **DEC-005 п.2** (состояние = `ProcessStep`) | ADR-006; §5.2/§5.3/§6 | T-02, T-04, T-06, T-07 |
 | **DEC-005 п.3** (кликабельность из состояния) | ADR-006 §5 (ADR-004 superseded); §10 | T-04, T-06, T-07 |
 | **DEC-006** (флаг `launchable` → `acknoledged`) | §4.1/§4.2/§10, ADR-006 §4 (рев. 3) | T-04, T-06, T-07 |
+| **DEC-009** (п.1: терминальный guard — «ЗАВЕРШЕНО» не затирается) | §5.3 (строка таблицы + правило), §8; ADR-006 §3 без изменений (guard — расширение, не замена); R14 | round-02: `TaskEventService` + 4 unit-кейса; IT process-model — кейс no-op после `PROCESS_COMPLETED` (TESTING round-02) |
+| **DEC-010** (гарантия process-level listener'а в нормализации) | §2 (scope), §3, §4.3, §13 NFR-04, §14 AC-06, §15 R15/R16; **ADR-007** (новый, рев. 4) | round-02: `StepNormalizationService` + 5 unit-кейсов + адаптация 2 идемпотентных кейсов; **IT process-engine (TASK-012) — нерегрессия ОБЯЗАТЕЛЬНА** (TESTING round-02) |
 | NFR-01..06 | §13 | T-01..T-08 |
 | AC-01..06 | §14 | T-01..T-08 |
 
