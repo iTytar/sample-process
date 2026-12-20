@@ -1,17 +1,24 @@
-# Tasks: TASK-013 (round-01, **рев. 3** по DEC-005/DEC-006)
+# Tasks: TASK-013 (round-01, **рев. 3** по DEC-005/DEC-006; **рев. 5** —
+блок round-03 по DEC-011)
 
-Декомпозиция для реализации. Основание — `design.md` (рев. 3) и
-ADR-001..006 (ADR-002/003/005 — рев. 2; ADR-004 — superseded; ADR-006 —
-новый, рев. 2 по DEC-006). Изменения рев. 2: сущность/сервисы трекера →
-`ProcessStep` / `ProcessStepService`; **состояние задачи —
-`ProcessStep{id, name}`** (новая state-машина, `task_state + state_id`,
-флаг `acknoledged` по id, `PUT /state` новое тело); кликабельность — из
-состояния (поле `hasActiveStep` **снято**); **обязательное обновление
-5 существующих IT** process-model (T-07). Изменения рев. 3 (DEC-006):
-**флаг задачи `launchable` → `acknoledged` — чистое переименование**
-(логика без изменений: `state.id == "initial" && pi == null`;
-UI-кнопка «Запуск» без изменений) — затронуты T-04 (DTO/сервис/
-unit-тесты), T-06 (frontend-тип/проп), T-07 (ассерты IT по полю флага).
+Декомпозиция для реализации. Основание — `design.md` (рев. 3; **рев. 5**
+для round-03) и ADR-001..006 (ADR-002/003/005 — рев. 2; ADR-004 —
+superseded; ADR-006 — новый, рев. 2 по DEC-006), ADR-007 (DEC-010,
+рев. 4), **ADR-008 (DEC-011, рев. 5)**. Изменения рев. 2: сущность/
+сервисы трекера → `ProcessStep` / `ProcessStepService`; **состояние
+задачи — `ProcessStep{id, name}`** (новая state-машина, `task_state +
+state_id`, флаг `acknoledged` по id, `PUT /state` новое тело);
+кликабельность — из состояния (поле `hasActiveStep` **снято**);
+**обязательное обновление 5 существующих IT** process-model (T-07).
+Изменения рев. 3 (DEC-006): **флаг задачи `launchable` → `acknoledged`
+— чистое переименование** (логика без изменений: `state.id ==
+"initial" && pi == null`; UI-кнопка «Запуск» без изменений) —
+затронуты T-04 (DTO/сервис/unit-тесты), T-06 (frontend-тип/проп),
+T-07 (ассерты IT по полю флага). **Изменения рев. 5 (DEC-011,
+DELIVERY round-02, итерация 2/3)**: «каждый шаг должен останавливаться
+и ожидать продолжения по клику» — нормализация расширяется на ВСЕ
+task-узлы кроме `userTask` (ADR-008) — новый блок **round-03**
+(T-09/T-10/T-11) в конце документа.
 
 Роли: **dev** — разработчик (process-model; process-engine — **не
 требуется**, design §2), **fe** — frontend-разработчик (process-ui/
@@ -289,6 +296,105 @@ verify`); покрытие AC-01..AC-05 зафиксировано в репор
 - `docker-compose.yml` — ровно 1 строка (T-05, DEC-004);
 - **DoD/вердикт**: тест-репорт с покрытием AC-01..06; дефекты —
   `DEF-…` в `03-testing`.
+
+---
+
+## Round-03 (DELIVERY_REWORK, **DEC-011**: «каждый шаг — wait-state, ждёт клик»; ADR-008, design рев. 5)
+
+Зона round-03: **process-engine** (main + unit), артефакты. process-model,
+process-ui, process-gateway, `pom.xml` — **0 изменений**.
+
+Зависимости: `T-09 ──► T-10` (код → unit), `T-09/T-10 ──► T-11` (IT),
+`T-11 ──► T-08-обновлённый` (финальная регрессия round-03).
+
+### T-09. Расширение `StepNormalizationService` на ВСЕ task-узлы (developer, ADR-008)
+
+- `process-engine/src/main/java/net/tyt/process/engine/service/
+  StepNormalizationService.java`:
+  - единый проход по семейству `bpmn:Task`: `model.getModelElementsByType(
+    Task.class)` (moddle — **с подтипами**; если семантика API окажется
+    другой — `getModelElements()` + `getType().isA("bpmn:task")`);
+    отбор — **кроме `UserTask`**: `Task` (plain), `ServiceTask`,
+    `ScriptTask`, `BusinessRuleTask`, `SendTask`, `ManualTask`,
+    `ReceiveTask`;
+  - `replaceWithUserTask` — **обобщить с `ServiceTask` на `Task`**
+    (общий код, не копипаст ветки; тело использует только
+    `getId/getName/Documentation/parentElement` — всё на `Task`);
+  - **не трогать**: `UserTask`; `CallActivity`, `SubProcess`,
+    `AdHocSubProcess`, `ImplicitSubProcess`, `Transaction`,
+    события/шлюзы/потоки (шаги **внутри** контейнеров — тем же
+    проходом по всей модели);
+  - camunda-атрибуты реализаций, BPMN-атрибуты (`script`,
+    `messageRef`, …) и extension-элементы узла — **не переносятся**
+    (правило DEC-001 TASK-012 — без изменений);
+  - **условие байтовой идемпотентности расширить**: `serviceTasks.
+    isEmpty() && listenersAdded == 0` → `tasksToConvert.isEmpty() &&
+    listenersAdded == 0` (модель без task-узлов, требующих конверсии,
+    и со всеми process-level listener'ами → исходные байты);
+  - DEBUG-лог: счётчик конвертированных узлов (по типам, напр.
+    «конвертировано task-узлов: task=1, receiveTask=1») + добавленных
+    listener'ов (без PII);
+  - javadoc класса/метода — под ADR-008 (перечень, граничные случаи).
+- **DoD**: компиляция; поведение `serviceTask` — без изменений
+  (нерегрессия TASK-012); обе точки деплоя работают через общий
+  `normalize` (без изменений в `ProcessService`/`EngineDeployer`).
+
+### T-10. Unit-тесты расширения нормализации (developer, ADR-008)
+
+`process-engine/src/test/java/.../service/StepNormalizationServiceTest.java`
+(+`ProcessServiceTest` при необходимости):
+
+- **каждый тип перечня** конвертируется в `userTask` с тем же
+  id/name/documentation, in/out flows + boundary переключены (кейсы:
+  plain `Task`, `ScriptTask`, `BusinessRuleTask`, `SendTask`,
+  `ManualTask`, `ReceiveTask`; `ServiceTask` — существующие кейсы,
+  нерегрессия);
+- camunda-атрибуты/extension-элементы **не переносятся** (расширить
+  существующий кейс на `ScriptTask` с `script`-содержимым);
+- **`UserTask` — не меняется** (id/name/атрибуты intact);
+- **`CallActivity`/`SubProcess` — не трогаются**; task-узел **внутри
+  subprocess** — конвертируется;
+- `ReceiveTask` → `userTask` (решение ADR-008; `messageRef` — не
+  переносится);
+- **байтовая идемпотентность**: модель только с `userTask` (и
+  listener'ами) → исходные байты (`isSameAs`); модель с plain
+  `task`/`scriptTask` → пересериализация; повторная нормализация —
+  детерминизм (`serializationIsDeterministic` — расширить на
+  несколько типов);
+- фиксация семантики `getModelElementsByType(Task.class)` (все
+  подтипы видны) — явный кейс с 7 типами в одной модели.
+- **DoD**: `./mvnw -B -pl process-engine -am test` — зелёный;
+  serviceTask-кейсы TASK-012 без изменений и зелёные.
+
+### T-11. IT: все task-типы — wait-state + клик (тестировщик, ADR-008)
+
+Зона: `*IT.java` (process-engine). Расширение существующих IT
+(`ProcessCompletionListenerGuaranteeIT`, `StandardStepDeploymentIT`)
+или новые IT-классы (на усмотрение, конвенции существующих IT):
+
+- модели с **plain `task`**, `scriptTask`, `businessRuleTask`,
+  `sendTask`, `manualTask`, `receiveTask` (по одному узлу на модель
+  или комбинированно) → после деплоя: `userTask` (GET bpmn —
+  `serviceTask: 0`/`scriptTask: 0`/… + `userTask: N`), **каждый шаг
+  ждёт клик** (автозавершения нет), `POST /tasks/{id}/complete-step`
+  по каждому → 200 → … → `PROCESS_COMPLETED` → `{completed,
+  «ЗАВЕРШЕНО»}` (сквозно, как в round-02);
+- `userTask` — без изменений (существующий кейс);
+- **нерегрессия TASK-012 — ОБЯЗАТЕЛЬНА**: serviceTask-кейсы
+  (`StandardStepDeploymentIT` и др., 15 IT-классов round-02) — без
+  изменений, зелёные;
+- ручное/демо на стенде — по модели «как из UI» с **plain `task`**
+  (кейс пользователя) → «ЗАВЕРШЕНО».
+- **DoD**: `./mvnw -B verify` — BUILD SUCCESS (все модули);
+  матрица типов в тест-репорте; дефекты — `DEF-…` в `03-testing`.
+
+### T-08 (round-03). Финальная регрессия и вердикт (тестировщик)
+
+T-08 round-02 с уточнениями рев. 5: diff `process-engine/**` — только
+файлы DEC-010/DEC-011 (ADR-007/008); нерегрессия IT process-engine
+(TASK-012) — **обязательна**; AC-01/AC-02 — в формулировке рев. 5
+(§14); ручной сценарий DELIVERY round-03 — по **отредеплоенным**
+процессам (R18: включая plain-шаги).
 
 ---
 

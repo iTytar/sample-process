@@ -1,5 +1,35 @@
 # Вопросы менеджеру: TASK-013
 
+## DESIGN_REVISION round-03 (рев. 5, DEC-011)
+
+**Новых вопросов нет.** Точный перечень нормализуемых task-типов и
+граничные случаи — решение архитектора по прямому поручению
+DEC-011, зафиксированы в **ADR-008** и design рев. 5: конвертируются
+`Task` (plain), `ServiceTask`, `ScriptTask`, `BusinessRuleTask`,
+`SendTask`, `ManualTask`, `ReceiveTask` (решение — конвертируется:
+без message-инфраструктуры и tasklist-задачи клик по такому шагу
+невозможен, процесс зависнет); **не трогать**: `UserTask` (нативный
+wait-state), `CallActivity`, `SubProcess`/`AdHocSubProcess`/
+`ImplicitSubProcess`/`Transaction` (не task-узлы).
+
+Наблюдения (не вопросы, для сведения):
+
+1. **R18 — повторный редеплой**: ВСЕМ определениям с non-userTask
+   task-узлами (включая отредеплоенные в round-02: `Process_1` с
+   plain-шагами, `sampleProcess` v10 с extra-plain-узлом `test_id`)
+   нужно **ещё раз** перезагрузить через UI после round-03 —
+   отразить в delivery-report round-03 (ручной чек-лист).
+2. **R17 — `receiveTask`**: для пользователя это изменение
+   семантики («ждёт сообщение» → «ждёт клик»); в движке механизма
+   сообщений никогда не было — сообщить в delivery-report round-03
+   одним пунктом «известные ограничения/изменения».
+3. **Zones round-03**: process-engine (main+unit) + артефакты;
+   process-model/process-ui/process-gateway/pom — 0 изменений
+   (T-09/T-10/T-11 — tasks.md).
+4. **`manifest.json`/`history.md`** — за менеджером (зона менеджера).
+
+---
+
 ## ARCHITECTURE_REVIEW round-02 (рев. 4, DEC-009 + DEC-010)
 
 **Новых вопросов нет.** Q-DEV-01 (developer) закрыт решением менеджера

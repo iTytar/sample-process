@@ -1,9 +1,9 @@
 # Design: TASK-013 — кликабельное состояние задачи: завершение текущего шага процесса по клику (UI → model → engine)
 
 - Роль: architect
-- Раунд: 01 (синхронизация рев. 4 — в рамках ARCHITECTURE_REVIEW
-  round-02)
-- Ревизия: **4** (2026-12-20; действующая)
+- Раунд: 01 (рев. 5 — DESIGN_REVISION по DEC-011, DELIVERY_REWORK
+  round-03)
+- Ревизия: **5** (2026-12-20; действующая)
 - Входы: `00-intake/requirements.md` (FR-01..05, NFR-01..06, AC-01..06),
   `00-intake/decisions.md` (DEC-001..003 — обязательны; **DEC-004** —
   Q-ARCH-01 закрыт: строка env — devops-шаг; **DEC-005** — правки
@@ -121,6 +121,62 @@
   Без изменений относительно рев. 3: ADR-001..006 (суперседирующих
   правок нет — ADR-007 новый), API `complete-step`, состояние =
   `ProcessStep`, канал REST, UI.
+- **Ревизия 5** (2026-12-20, основание **DEC-011** — замечания
+  пользователя DELIVERY round-02, итерация 2/3; DESIGN_REVISION,
+  следующая DELIVERY-итерация (round-03) — финальная):
+  1. **DEC-011 — «каждый шаг должен останавливаться и ожидать
+     продолжения по клику на состояние»**: нормализация
+     (TASK-012/DEC-010) конвертировала **только `serviceTask`** →
+     `userTask`; прочие task-узлы (plain `bpmn:task` из палитры
+     bpmn.io, `scriptTask`, `businessRuleTask`, `sendTask`,
+     `manualTask`, …) Camunda **автозавершает** — такие шаги
+     «проскакивают» started→completed без ожидания клика (диагноз —
+     `02-development/round-02/plan.md`, корень B′). Решение
+     (**ADR-008**, новый): **расширить нормализацию на ВСЕ task-
+     подобные узлы** — любой элемент семейства `bpmn:Task`, **кроме
+     `userTask`** → `userTask` (id/name/documentation, in/out
+     flows, boundary — та же механика, что для `serviceTask`; camunda-
+     атрибуты реализаций и extension-элементы не переносятся — как
+     сейчас). **Точный перечень** (BPMN 2.0, наследники `bpmn:task`
+     в camunda moddle): конвертируются `Task` (plain), `ServiceTask`
+     (уже TASK-012 — нерегрессия), `ScriptTask`, `BusinessRuleTask`,
+     `SendTask`, `ManualTask`, `ReceiveTask` (**решение: конвертируется**
+     — в движке нет message-инфраструктуры, клик работает только
+     через tasklist `taskService.complete`; иначе процесс зависнет
+     на ожидающем-сообщение шаге навсегда — ADR-008 «Граничные
+     случаи»); **остаётся как есть**: `UserTask` (нативный wait-state
+     + задача в tasklist — единственный тип, который завершает
+     `StepCompletionService`). **Не трогать (не task-узлы)**:
+     `CallActivity` (нативный wait-state на вызываемый процесс),
+     `SubProcess`/`AdHocSubProcess`/`ImplicitSubProcess`/`Transaction`
+     (контейнеры; шаги **внутри** контейнеров нормализуются тем же
+     проходом — `getModelElementsByType` по всей модели),
+     события/шлюзы/потoki.
+  2. **Механика** (§3/§4.3): общий код (не копипаст
+     serviceTask-ветки) — единый проход по элементам семейства
+     `Task` (moddle — с подтипами), `replaceWithUserTask`
+     обобщён с `ServiceTask` на `Task`; **байтовая идемпотентность
+     расширена**: модель без task-узлов, требующих конверсии, **и**
+     со всеми process-level listener'ами → исходные байты (условие
+     `serviceTasks.isEmpty()` → `tasksToConvert.isEmpty()`).
+  3. **Последствия**: (а) UI-редактор — **без изменений**
+     (пользователь рисует любые task-типы, бэк нормализует); (б) demo
+     `sampleProcess` — без изменений (`serviceTask` уже в перечне);
+     (в) IT — расширение `ProcessCompletionListenerGuaranteeIT`/
+     `StandardStepDeploymentIT` (модели с plain task/`scriptTask`/…
+     → нормализованы + ждут клик + `PROCESS_COMPLETED`; T-11);
+     (г) **нерегрессия TASK-012 (serviceTask-кейсы) — обязательна**;
+     (д) **операционно (повторно)**: ВСЕМ определениям с
+     non-userTask task-узлами нужен редеплой — **включая
+     отредеплоенные в round-02 с plain-шагами** (R18).
+  4. **AC-01/AC-02 уточнены** (§14): ЛЮБОЙ task-узел задеплоенной
+     модели → wait-state (`userTask`) → клик по состоянию
+     продолжается; AC-06 — diff engine: только файлы
+     DEC-010/DEC-011. Риски: +R17 (семантика `receiveTask`), +R18
+     (повторный редеплой round-03).
+  Без изменений относительно рев. 4: process-model (state-машина,
+  терминальный guard DEC-009), API `complete-step`, ADR-001..007,
+  UI, gateway.
 
 ---
 
@@ -194,6 +250,17 @@
     9→14; 1 идемпотентный кейс расширен), `ProcessServiceTest` (1 кейс
     дополнен вшитым listener'ом — расширенная идемпотентность);
   - `pom.xml` — **0 изменений** (moddle-API — существующая зависимость).
+- **`process-engine` (round-03, **DEC-011** — расширение
+  нормализации, ADR-008):**
+  - `service/StepNormalizationService` — конверсия **всех** task-
+    узлов, кроме `userTask`, в `userTask` (перечень и граничные
+    случаи — ADR-008, §3/§4.3 ниже); обобщение `replaceWithUserTask`
+    на `Task`; расширение условия байтовой идемпотентности;
+  - `src/test/**`: `StepNormalizationServiceTest` (+кейсы на все типы
+    перечня, `userTask`/`callActivity`/`subProcess` — не трогаются,
+    идемпотентность — T-09/T-10), `ProcessServiceTest` при
+    необходимости (T-09);
+  - `pom.xml` — **0 изменений**.
 - `process-ui/frontend` (зона frontend): `types/task.ts`
   (`ProcessStep`, `TaskState.state: ProcessStep`, `StateChangeRequest`,
   `SYSTEM_STATE_IDS`, **`Task.acknoledged`** — переименование из
@@ -252,6 +319,34 @@
   **гарантирует** listener на каждом `<process>` при любом деплое
   (общая точка `normalize` для REST и classpath-автодеплоя) — финал
   «ЗАВЕРШЕНО» гарантирован движком, ручное вшивание XML не требуется.
+- **Все task-узлы — единый wait-state, «каждый шаг ждёт клик»**
+  (DEC-011, **ADR-008**, рев. 5): механизм «закончить шаг»
+  (`StepCompletionService`, TASK-012) завершает шаг только как
+  **задачу tasklist** (`taskService.complete`) — это работает
+  исключительно для `userTask`. Camunda **автозавершает** прочие
+  task-узлы (plain `bpmn:task`, `scriptTask`, `businessRuleTask`,
+  `sendTask`, `manualTask`), а `receiveTask` ждёт **сообщение**,
+  которого в движке нет (message-API отсутствует). Поэтому
+  нормализатор при любом деплое конвертирует **любой элемент
+  семейства `bpmn:Task` кроме `userTask`** → `userTask` (id/name/
+  documentation, in/out flows, boundary — та же механика, что для
+  `serviceTask` в TASK-012; camunda-атрибуты реализаций и
+  extension-элементы — не переносятся). Единый проход (moddle
+  `getModelElementsByType(Task.class)` — с подтипами), один
+  `replaceWithUserTask(model, Task)`; **не трогать**: `UserTask`
+  (нативный wait-state), `CallActivity`/`SubProcess`/
+  `AdHocSubProcess`/`ImplicitSubProcess`/`Transaction` (не task-
+  узлы; шаги **внутри** контейнеров — тем же проходом),
+  события/шлюзы/потоки. Перечень конвертируемых типов (BPMN 2.0,
+  наследники `bpmn:task`): **`Task` (plain), `ServiceTask`,
+  `ScriptTask`, `BusinessRuleTask`, `SendTask`, `ManualTask`,
+  `ReceiveTask`** (решение по `ReceiveTask` — ADR-008: конвертируется,
+  т.к. без message-инфраструктуры и tasklist-задачи клик по такому
+  шагу невозможен — 404 `ActiveStepNotFound`, процесс зависнет).
+  UI-редактор — без изменений (рисует любые task-типы, бэк
+  нормализует); demo `sampleProcess` — без изменений.
+  **Байтовая идемпотентность**: без task-узлов, требующих конверсии,
+  **и** со всеми process-level listener'ами → исходные байты.
 - **Минимум новых элементов**: `RestClient` (spring-web),
   `@ConfigurationProperties`, `GlobalExceptionHandler`/`ApiError`,
   H2+Hibernate (`ddl-auto=update` — без SQL-миграций: новая таблица
@@ -294,11 +389,12 @@
 
 ### 4.3 process-engine / process-gateway / docker-compose
 
-- **process-engine (рев. 4, DEC-010 — В SCOPE, ADR-007):**
+- **process-engine (рев. 4, DEC-010 — В SCOPE, ADR-007; рев. 5,
+  DEC-011 — расширение нормализации, ADR-008):**
 
 | Компонент | Ответственность | Изменения |
 |---|---|---|
-| `service/StepNormalizationService` | Нормализация BPMN перед деплоем (TASK-012: `serviceTask` → `userTask`) **+ гарантия process-level завершающего listener'а на каждом `<process>` (DEC-010)**: `ensureProcessCompletionListeners` — `camunda:executionListener event="end"` `delegateExpression="${processCompletionListener}"` (конвенция `sample-process.bpmn`, namespace camunda); `hasProcessCompletionListener` — поиск идентичного listener'а → без дубля (чужие listener'ы не мешают); идемпотентность байтов расширена: без `serviceTask` **и** со всеми listener'ами → исходные байты; DEBUG-лог со счётчиком добавленных listener'ов | правка (round-02) |
+| `service/StepNormalizationService` | Нормализация BPMN перед деплоем: **(рев. 5, DEC-011, ADR-008) конверсия ВСЕХ task-узлов, кроме `userTask`, в `userTask`** — единый проход по семейству `bpmn:Task` (moddle `getModelElementsByType(Task.class)` — с подтипами): `Task` (plain), `ServiceTask`, `ScriptTask`, `BusinessRuleTask`, `SendTask`, `ManualTask`, `ReceiveTask` → `userTask` с тем же id; копируются `name` и `documentation`; in/out `sequenceFlow` и boundary-события переключаются; camunda-атрибуты реализаций и extension-элементы узла **не переносятся** (DEC-001 TASK-012 — правило без изменений); `replaceWithUserTask` обобщён с `ServiceTask` на `Task` (общий код, не копипаст); `UserTask`, `CallActivity`, `SubProcess`/`AdHocSubProcess`/`ImplicitSubProcess`/`Transaction` — **не трогать**; **+ гарантия process-level завершающего listener'а на каждом `<process>` (DEC-010, ADR-007)**: `ensureProcessCompletionListeners`/`hasProcessCompletionListener` (без дубля, чужие не мешают); идемпотентность байтов: без task-узлов, требующих конверсии, **и** со всеми listener'ами → исходные байты (расширено в рев. 5); DEBUG-лог: счётчик конвертированных узлов (по типам) + добавленных listener'ов | правка (round-02) + правка (round-03, T-09) |
 | `ProcessService.deployProcess` / `EngineDeployer` (classpath-автодеплой) | — (обе точки деплоя вызывают общий `normalize` — **без изменений**) | 0 |
 | `pom.xml` | moddle-API (`org.camunda.bpm.model.bpmn`) — уже в зависимостях (TASK-012) | 0 |
 
@@ -440,6 +536,13 @@ guard закрывает класс сценариев reorder/ретрансл�
 
 ## 7. Последовательность по сценариям
 
+Примечание (рев. 5, DEC-011, ADR-008): в задеплоенной модели **любой
+task-узел** (plain `task`, `serviceTask`, `scriptTask`,
+`businessRuleTask`, `sendTask`, `manualTask`, `receiveTask`) —
+`userTask` (wait-state) после нормализации; шаг всегда представлен
+задачей tasklist, клик — `taskService.complete` (механика §7.1
+независима от исходного типа узла).
+
 ### 7.1 Основной: клик → шаг завершён → процесс продолжается
 
 ```text
@@ -574,7 +677,7 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | NFR-01 | unit — dev (T-02..T-04), IT — tester (T-07/T-08), UI — fe (T-06) | `./mvnw -B verify`, `npx tsc --noEmit`, `npm run build` |
 | NFR-02 | §11.3: 0 новых | git diff `pom.xml`*, `package.json` |
 | NFR-03 | gateway 0 изменений; путь `complete-step` под `/api/v1/**`; UI — relative | git diff `process-gateway/**` |
-| NFR-04 | контракт TASK-012/`task-events` наружу не меняется; **рев. 4 (DEC-010)**: process-engine — с **аддитивными** изменениями механизма нормализации (ADR-007); **нерегрессия IT process-engine (TASK-012) — ОБЯЗАТЕЛЬНА** (TESTING round-02) | git diff `process-engine/**` (только `StepNormalizationService` + 2 unit-класса); `mvn verify` process-engine (TASK-012 IT) |
+| NFR-04 | контракт TASK-012/`task-events` наружу не меняется; **рев. 4 (DEC-010)**: process-engine — с **аддитивными** изменениями механизма нормализации (ADR-007); **рев. 5 (DEC-011)**: расширение нормализации на все task-узлы (ADR-008); **нерегрессия IT process-engine (TASK-012) — ОБЯЗАТЕЛЬНА** (TESTING round-03) | git diff `process-engine/**` (только `StepNormalizationService` + unit-классы DEC-010/DEC-011); `mvn verify` process-engine (TASK-012 IT) |
 | NFR-05 | зоны: dev — `process-model/src/**`; fe — `process-ui/**`; tester — `*IT.java`; docker-compose — devops (DEC-004) | git diff по зонам |
 | NFR-06 | §8: dedup `sourceEventId` (до записей), атомарные счётчики, идемпотентные delete | unit (T-02), IT (T-07) |
 
@@ -584,12 +687,12 @@ consumer/service), с именем сервиса `ActiveStepService` →
 
 | AC | Способ проверки (рев. 2) |
 |---|---|
-| AC-01 (кликабельна только `pi != null` + активный шаг; иначе текст) | IT `ProcessStepStateIT`: `state = {stepA, «…»}` после `STARTED` → кликабельный сигнал (`state.id` не системный); задача без процесса / `{initial,…}` / `{completed,…}` / `{undefined,…}` → `state.id` системный/null → текст. UI: код условия (T-06) + ручной (курсор/hover) |
-| AC-02 (клик → модель шлёт движку именно текущий шаг; процесс продолжается) | IT `TaskCompleteStepApiIT`: фейковый движок фиксирует `step.id`/`step.name` == `STARTED` (первый по `startedAt` при ветках, ADR-005); продолжение — поведение движка TASK-012 (нерегрессия) |
+| AC-01 (кликабельна только `pi != null` + активный шаг; иначе текст; **рев. 5, DEC-011: ЛЮБОЙ task-узел задеплоенной модели → wait-state** — после `STARTED` **любого** шага, включая plain `task`/`scriptTask`/…, состояние = кликабельный шаг) | IT `ProcessStepStateIT`: `state = {stepA, «…»}` после `STARTED` → кликабельный сигнал (`state.id` не системный); задача без процесса / `{initial,…}` / `{completed,…}` / `{undefined,…}` → `state.id` системный/null → текст. UI: код условия (T-06) + ручной (курсор/hover). **round-03 (T-11)**: модель с plain `task`/`scriptTask`/… → шаг **ожидает клик** (не проскакивает) → `state` кликабелен |
+| AC-02 (клик → модель шлёт движку именно текущий шаг; процесс продолжается; **рев. 5: для ЛЮБОГО исходного типа task-узла**) | IT `TaskCompleteStepApiIT`: фейковый движок фиксирует `step.id`/`step.name` == `STARTED` (первый по `startedAt` при ветках, ADR-005); продолжение — поведение движка TASK-012 (нерегрессия). **round-03 (T-11)**: `StandardStepDeploymentIT`/`ProcessCompletionListenerGuaranteeIT` — модели с plain `task`/`scriptTask`/`businessRuleTask`/`sendTask`/`manualTask`/`receiveTask` → нормализованы в `userTask`, каждый шаг ждёт клик, процесс доходит до `PROCESS_COMPLETED` → `{completed, «ЗАВЕРШЕНО»}` |
 | AC-03 (после клика не кликабельно: в полёте и в обновлённом; конец — нет; следующий шаг — да, следующий клик — следующий шаг) | UI: busy + polling (T-06); IT: после `PROCESS_COMPLETED` — `state = {completed,…}` (текст); `COMPLETED(A)` при ветке B — `state = {B,…}` (кликабельно); следующий клик — `step.id == B` |
 | AC-04 (ошибки — видимы; бездействие молча отсутствует) | IT: 409×3 / 404 / 400 / 503 / 502 + `ApiError.message`; UI: error-блок (T-06) |
 | AC-05 (сборка) | TESTING (T-08) |
-| AC-06 (нерегрессия: запуск из UI, task-events, завершение TASK-012) | git diff `process-gateway/**` — пустой; diff `process-engine/**` — **только** файлы DEC-010 (ADR-007: `StepNormalizationService` + 2 unit-класса — рев. 4); **нерегрессия IT process-engine (TASK-012) — ОБЯЗАТЕЛЬНА и без изменений** (TESTING round-02 — зелёные, в т.ч. кейсы нормализации/деплоя); существующие IT process-model **обновлены под новый формат `state`** (T-07, список) и зелёные; `Task` (DTO) — без изменений, кроме переименования флага `launchable` → `acknoledged` (DEC-006) |
+| AC-06 (нерегрессия: запуск из UI, task-events, завершение TASK-012) | git diff `process-gateway/**` — пустой; diff `process-engine/**` — **только** файлы DEC-010/DEC-011 (ADR-007/ADR-008: `StepNormalizationService` + unit-классы — рев. 4/5); **нерегрессия IT process-engine (TASK-012) — ОБЯЗАТЕЛЬНА и без изменений** (в т.ч. serviceTask-кейсы нормализации/деплоя — зелёные; TESTING round-03); существующие IT process-model **обновлены под новый формат `state`** (T-07, список) и зелёные; `Task` (DTO) — без изменений, кроме переименования флага `launchable` → `acknoledged` (DEC-006) |
 
 ---
 
@@ -613,6 +716,9 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | **R14** (рев. 4, DEC-009) | **Остаточный двойной reorder**: поздний `STARTED` (после `{completed,…}`) записал шаг-состояние, затем поздний `COMPLETED` того шага → guard не сработает (последнее состояние уже не «completed») | Финал «НЕ ОПРЕДЕЛЕНО» вместо «ЗАВЕРШЕНО» в узком сценарии (два последовательных нарушения порядка одной партиции) | **Принято** (документировано, §5.3): вероятность низкая; основная причина дефекта (отсутствие `PROCESS_COMPLETED`) устранена DEC-010; при необходимости — отдельный completion-трекер (новая ревизия) |
 | **R15** (рев. 4, DEC-009/DEC-010) | **Операционное**: определения, задеплоенные до нормализации TASK-012/DEC-010 (plain `task`, без listener'а), в текущей версии не ждут «закончить шаг» и (до DEC-010) не публикуют `PROCESS_COMPLETED` | Задачи по старым определениям: автозавершение шагов; финал «НЕ ОПРЕДЕЛЕНО» (до редеплоя) | Документация: **редеплой через UI/API** (`GET …/processes/{key}/bpmn` → `POST …/processes`) — новая версия нормализуется движком (wait-state + гарантированный listener, ADR-007); ручной сценарий DELIVERY round-02 — по отредеплоенным процессам |
 | **R16** (рев. 4, DEC-010) | DEC-010 меняет нормализованные байты моделей без вшитого listener'а (появляется `extensionElements` с listener'ом) — при редеплое «такого же» XML без listener'а создается **новая версия** определения | Версии определений растут при повторных редеплоях; автозапуск всегда берёт актуальную версию (создание новой версии — штатная семантика Camunda) | `enableDuplicateFiltering` — дублей **одинаковых** версий нет (нормализованные байты детерминированы, unit `serializationIsDeterministic`); документировано; для пользовательских процессов — осознанный trade-off (listener гарантируется, поведение улучшается) |
+| **R17** (рев. 5, DEC-011) | **Семантика `receiveTask` меняется**: был нативный wait-state «ждёт сообщение» (в этом движке — зависание навсегда: message-API нет, tasklist-задачи нет → клик 404 `ActiveStepNotFound`), после нормализации — «ждёт клик» | Для моделей, где `receiveTask` использовался как «точка входа по сообщению» (в движке такого механизма и не было), поведение — только улучшение (шаг теперь завершим кликом); `messageRef`/camunda-атрибуты не переносятся (правило DEC-001 TASK-012) | **Решено (ADR-008)**: конвертируется в `userTask` — единственная семантика, при которой «каждый шаг ждёт клик» (DEC-011); зафиксировано в ADR-008 + delivery-report round-03 (информация для пользователя) |
+| **R18** (рев. 5, DEC-011) | **Повторный редеплой (операционно)**: ВСЕ определения с non-userTask task-узлами (plain `task` из палитры bpmn.io, `scriptTask`, …) — **включая отредеплоенные в round-02** (например, `Process_1` с plain-шагами, `sampleProcess` v10 с extra-plain-узлом) — автозавершают такие шаги **до** редеплоя round-03 | Шаги не-`serviceTask`-типов «проскакивают» в старых версиях (тот же симптом DELIVERY round-02) | Документация в delivery-report round-03: **ещё один раз** перезагрузить процессы через UI («Редактировать» → «Загрузить в систему») — новая версия: ВСЕ шаги wait-state + listener (ADR-007/008); R15 остаётся действующим |
+| **R19** (рев. 5, DEC-011) | Конверсия всех task-узлов **теряет camunda-атрибуты реализаций и extension-элементы** (в т.ч. `camunda:multiInstanceLoopCharacteristics`, `messageRef` у send/receive) — правило DEC-001 TASK-012, теперь для всего семейства | Multi-instance/специфичные атрибуты не применяются (было то же самое для `serviceTask`); единая стандартная реализация шага — намеренная семантика продукта | Принято (ADR-008): «ручные» реализации не используются (DEC-001 TASK-012); документировано; IT T-11 покрывает основные типы |
 
 ---
 
@@ -634,6 +740,7 @@ consumer/service), с именем сервиса `ActiveStepService` →
 | **DEC-006** (флаг `launchable` → `acknoledged`) | §4.1/§4.2/§10, ADR-006 §4 (рев. 3) | T-04, T-06, T-07 |
 | **DEC-009** (п.1: терминальный guard — «ЗАВЕРШЕНО» не затирается) | §5.3 (строка таблицы + правило), §8; ADR-006 §3 без изменений (guard — расширение, не замена); R14 | round-02: `TaskEventService` + 4 unit-кейса; IT process-model — кейс no-op после `PROCESS_COMPLETED` (TESTING round-02) |
 | **DEC-010** (гарантия process-level listener'а в нормализации) | §2 (scope), §3, §4.3, §13 NFR-04, §14 AC-06, §15 R15/R16; **ADR-007** (новый, рев. 4) | round-02: `StepNormalizationService` + 5 unit-кейсов + адаптация 2 идемпотентных кейсов; **IT process-engine (TASK-012) — нерегрессия ОБЯЗАТЕЛЬНА** (TESTING round-02) |
+| **DEC-011** («каждый шаг — wait-state, ждёт клик») | §2 (scope), §3, §4.3, §7 (примечание), §13 NFR-04, §14 AC-01/AC-02/AC-06, §15 R17/R18/R19; **ADR-008** (новый, рев. 5) | round-03: T-09 (расширение `StepNormalizationService` на все task-узлы), T-10 (unit: все типы перечня, `userTask`/`callActivity`/`subProcess` — не трогаются, идемпотентность), T-11 (IT: plain task/`scriptTask`/… → `userTask` + ждут клик + `PROCESS_COMPLETED`; **нерегрессия TASK-012 serviceTask-кейсов — обязательна**) |
 | NFR-01..06 | §13 | T-01..T-08 |
 | AC-01..06 | §14 | T-01..T-08 |
 
