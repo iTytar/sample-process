@@ -9,18 +9,13 @@
  * (уже в node_modules как зависимость vite — новые пакеты не добавляются).
  *
  * Сценарии:
- *  (a) `findUnimplementedServiceTasks`: serviceTask с каждым из 5 видов
- *      реализации (class / delegateExpression / type / expression / connector)
- *      → `[]`;
- *  (b) нереализованный serviceTask → его id в списке; смешанная схема →
- *      только нереализованные (поведение DEC-014 не изменилось);
- *  (c) `ensureExecutable`: `isExecutable="false"` → `"true"`,
+ *  (a) `ensureExecutable`: `isExecutable="false"` → `"true"`,
  *      `camunda:`-атрибуты не теряются;
- *  (d) `ensureDiagram`: модельная схема без DI → генерируется
+ *  (b) `ensureDiagram`: модельная схема без DI → генерируется
  *      `bpmndi:BPMNDiagram`, `camunda:`-атрибуты (assignee, candidateUsers,
  *      delegateExpression, historyTimeToLive) целы в выходном XML; схема с DI
  *      возвращается без изменений;
- *  (e) `ensureHistoryTtl` (rework round-02, DEC-008, Q-TEST-02):
+ *  (c) `ensureHistoryTtl` (rework round-02, DEC-008, Q-TEST-02):
  *      create-сценарий — XML нового процесса без TTL → дефолт
  *      `camunda:historyTimeToLive="30"` присутствует; edit-сценарий — XML с
  *      существующим TTL → возвращается без изменений (значение сохранено);
@@ -51,7 +46,6 @@ const {
   ensureExecutable,
   ensureHistoryTtl,
   DEFAULT_HISTORY_TIME_TO_LIVE,
-  findUnimplementedServiceTasks,
 } = await import(dataUrl);
 
 const NS =
@@ -69,15 +63,6 @@ function definitions(processXml, { isExecutable = 'false' } = {}) {
 </bpmn:definitions>`;
 }
 
-const CONNECTOR = `
-<bpmn:serviceTask id="st1" name="Shell">
-  <bpmn:extensionElements>
-    <camunda:connector id="Connector_1" name="shell">
-      <camunda:entry key="command">echo hi</camunda:entry>
-    </camunda:connector>
-  </bpmn:extensionElements>
-</bpmn:serviceTask>`;
-
 let passed = 0;
 async function test(name, fn) {
   await fn();
@@ -85,65 +70,7 @@ async function test(name, fn) {
   console.log(`ok - ${name}`);
 }
 
-// (a) 5 видов реализации → [] (AC-02).
-await test('serviceTask с camunda:class → []', async () => {
-  const xml = definitions(
-    '<bpmn:serviceTask id="st1" camunda:class="net.example.MyDelegate"/>',
-  );
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), []);
-});
-
-await test('serviceTask с camunda:delegateExpression → []', async () => {
-  const xml = definitions(
-    '<bpmn:serviceTask id="st1" camunda:delegateExpression="${myDelegate}"/>',
-  );
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), []);
-});
-
-await test('serviceTask с camunda:type → []', async () => {
-  const xml = definitions('<bpmn:serviceTask id="st1" camunda:type="shell"/>');
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), []);
-});
-
-await test('serviceTask с camunda:expression → []', async () => {
-  const xml = definitions(
-    '<bpmn:serviceTask id="st1" camunda:expression="${bean.method()}"/>',
-  );
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), []);
-});
-
-await test('serviceTask с camunda:connector → []', async () => {
-  const xml = definitions(CONNECTOR);
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), []);
-});
-
-// (b) нереализованный → id в списке (AC-05, DEC-014).
-await test('serviceTask без реализации → [id]', async () => {
-  const xml = definitions('<bpmn:serviceTask id="st1" name="Нет импли"/>');
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), ['st1']);
-});
-
-await test('несколько serviceTask → только нереализованные', async () => {
-  const xml = definitions(
-    '<bpmn:serviceTask id="st1"/>' +
-      '<bpmn:serviceTask id="st2" camunda:delegateExpression="${d}"/>' +
-      '<bpmn:serviceTask id="st3"/>',
-  );
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), [
-    'st1',
-    'st3',
-  ]);
-});
-
-await test('нет serviceTask → []', async () => {
-  const xml = definitions(
-    '<bpmn:userTask id="ut1" camunda:assignee="user1"/>' +
-      '<bpmn:endEvent id="end1"/>',
-  );
-  await assert.deepEqual(await findUnimplementedServiceTasks(xml), []);
-});
-
-// (c) ensureExecutable: isExecutable + round-trip camunda:* (AC-04).
+// (a) ensureExecutable: isExecutable + round-trip camunda:* (AC-04).
 await test('ensureExecutable: isExecutable="true", camunda: цел', async () => {
   const xml = definitions(
     '<bpmn:serviceTask id="st1" camunda:delegateExpression="${myDelegate}"/>',
@@ -161,7 +88,7 @@ await test('ensureExecutable: уже true → без лишнего измене
   assert.match(out, /isExecutable="true"/);
 });
 
-// (d) ensureDiagram: генерация DI + round-trip camunda:* (AC-04).
+// (b) ensureDiagram: генерация DI + round-trip camunda:* (AC-04).
 const MODEL_NO_DI = definitions(
   '<bpmn:startEvent id="start1"/>' +
     '<bpmn:userTask id="ut1" name="UT" camunda:assignee="user1" camunda:candidateUsers="user1,user2"/>' +
@@ -200,7 +127,7 @@ await test('ensureDiagram: DI уже есть → XML без изменений'
   assert.equal(out, withDi);
 });
 
-// (e) ensureHistoryTtl: дефолтный camunda:historyTimeToLive (DEC-008).
+// (c) ensureHistoryTtl: дефолтный camunda:historyTimeToLive (DEC-008).
 await test(
   'ensureHistoryTtl: create — без TTL → дефолт "30" присутствует',
   async () => {

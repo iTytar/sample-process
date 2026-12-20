@@ -14,7 +14,6 @@ import {
   ensureDiagram,
   ensureExecutable,
   ensureHistoryTtl,
-  findUnimplementedServiceTasks,
 } from '../utils/bpmnDiagram';
 import 'bpmn-js/dist/assets/bpmn-js.css';
 import 'bpmn-js/dist/assets/diagram-js.css';
@@ -177,21 +176,6 @@ export default function ProcessEditorModal({
       // utils/bpmnDiagram.ensureHistoryTtl). Ставится только если TTL
       // отсутствует: edit-поток (существующий TTL) не затрагивается.
       const deployable = await ensureHistoryTtl(executable);
-      // Движок Camunda бросает ParseException ENGINE-09005, если у serviceTask
-      // нет реализации (class/delegateExpression/type/expression/connector).
-      // Реализация задаётся в свойства-панели (TASK-011), но узел, перетащенный
-      // из палитры, по-прежнему может уходить на деплой без атрибутов
-      // реализации. Отсекаем такие узлы ДО отправки с точным сообщением
-      // (не «маскируем», ADR-005 TASK-003): деплой не выполняется, пользователь
-      // видит, какой узел нужно реализовать и где (round-05, DEC-014).
-      const missingImpl = await findUnimplementedServiceTasks(deployable);
-      if (missingImpl.length > 0) {
-        throw new Error(
-          `Укажите реализацию для узл(а/ов): ${missingImpl.join(', ')} ` +
-            '(задайте реализацию в свойства-панели: camunda:delegateExpression / ' +
-            'camunda:class / camunda:type / camunda:expression / camunda:connector)',
-        );
-      }
       const file = new File([deployable], resolveFileName(), {
         type: 'application/xml',
       });

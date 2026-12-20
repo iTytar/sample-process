@@ -1,0 +1,32 @@
+{
+  "task": "TASK-012",
+  "role": "frontend",
+  "step": "FRONTEND_DEVELOPMENT",
+  "round": 1,
+  "reason": "FRONTEND_SCOPE (T-06, FR-01/DEC-001)",
+  "date": "2026-12-20",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "summary": "Отменена клиентская блокировка findUnimplementedServiceTasks (FR-01, DEC-001): в ProcessEditorModal.handleDeploy удалён вызов и импорт функции — конвейер деплоя теперь saveXML → ensureExecutable → ensureHistoryTtl → File → uploadProcess; из utils/bpmnDiagram.ts удалена мёртвая функция; из tests/bpmnDiagram.unit.mjs удалены 8 сценариев функции (остальные — ensureExecutable/ensureDiagram/ensureHistoryTtl — без изменений). Свойств-панель, стили, ensureHistoryTtl не тронуты. ./mvnw не запускал (Maven-сборку делает разработчик параллельно).",
+  "tasks_closed": ["T-06"],
+  "files_changed": [
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+    "process-ui/frontend/src/utils/bpmnDiagram.ts",
+    "process-ui/frontend/tests/bpmnDiagram.unit.mjs"
+  ],
+  "checks": {
+    "tsc": "npx tsc --noEmit: 0 errors",
+    "npm_run_build": "BUILD SUCCESS (vite 5.4.21, 483 modules, 3.25s, dist built; chunk-size warning pre-existing)",
+    "unit": "node tests/bpmnDiagram.unit.mjs: 8/8 passed (16 before: 8 scenarios of removed function dropped, rest unchanged)",
+    "grep_findUnimplementedServiceTasks": "NO_REFS_LEFT in src/ and tests/",
+    "mvnw_verify": "intentionally NOT run (parallel developer Maven build; UI part of AC-06 covered by tsc+build)",
+    "new_deps": "none (NFR-02; package.json/lock unchanged)"
+  },
+  "open_questions": [],
+  "notes": [
+    "DoD T-06: деплой любой схемы с serviceTask не блокируется на клиенте — подтверждено отсутствием вызова/ссылок; 201-сценарий с backend-нормализацией (T-01/T-02) проверяется в TESTING (AC-01)",
+    "ensureExecutable/ensureHistoryTtl/ensureDiagram (TASK-011) и DEFAULT_HISTORY_TIME_TO_LIVE — без изменений",
+    "Запущено/остановлено: только короткие проверки (tsc/build/node unit), фоновых процессов и Docker не запускалось — очистка не требуется",
+    "Работал параллельно с разработчиком в общем git-дереве: коммит содержит только файлы T-06 (3 фронтенд-файла) и артефакты 02-frontend"
+  ]
+}

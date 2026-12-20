@@ -149,54 +149,6 @@ export function ensureDiagram(xml: string): Promise<string> {
 }
 
 /**
- * Проверяет, что у всех `bpmn:ServiceTask` документа задана реализация
- * (один из `class`/`delegateExpression`/`type`/`expression` либо
- * `camunda:Connector`). Возвращает список id узлов без реализации — пуст, если
- * все узлы реализованы.
- *
- * Причина (DELIVERY_REWORK round-3, DEC-014, ENGINE-09005): в ядровом
- * `bpmn-js/lib/Modeler` нет свойств-панели (DEC-009), поэтому пользователь,
- * перетащив `serviceTask` из палитры, физически не может задать ему
- * реализацию. Такой узел не имеет ни одного из обязательных атрибутов →
- * движок на деплое бросает `ParseException ENGINE-09005`. Проверка выполняется
- * на клиенте ДО отправки, чтобы не «маскировать» проблему (ADR-005 TASK-003),
- * а дать пользователю точное сообщение.
- */
-export async function findUnimplementedServiceTasks(
-  xml: string,
-): Promise<string[]> {
-  const moddle = createModdle();
-  const parsed: any = await moddle.fromXML(xml, 'bpmn:Definitions');
-  const definitions = parsed.rootElement;
-  const rootElements: any[] = definitions.rootElements || [];
-  const missing: string[] = [];
-
-  for (const root of rootElements) {
-    const flowElements: any[] =
-      (root.$type === 'bpmn:Process' && (root.flowElements || [])) || [];
-    for (const el of flowElements) {
-      if (el.$type !== 'bpmn:ServiceTask') {
-        continue;
-      }
-      const hasConnector = (el.extensionElements &&
-        el.extensionElements.values &&
-        el.extensionElements.values.some(
-          (v: any) => v.$type === 'camunda:Connector',
-        )) as boolean;
-
-      const implemented =
-        !!(el.class || el.delegateExpression || el.type || el.expression) ||
-        hasConnector;
-
-      if (!implemented) {
-        missing.push(el.id || el.$attrs?.id || '<без id>');
-      }
-    }
-  }
-  return missing;
-}
-
-/**
  * Дефолтное `camunda:historyTimeToLive` для нового процесса (rework round-02,
  * DEC-008, Q-TEST-02). Значение — серверная конвенция: все IT-ресурсы
  * (`process-engine/src/test/resources/it/*.bpmn`), демо `sample-process.bpmn`
