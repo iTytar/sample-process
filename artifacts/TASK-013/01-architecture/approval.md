@@ -33,3 +33,21 @@
 ## Вердикт итерации 2
 
 **CHANGES_REQUESTED** (основание DEC-006) → ревизия дизайна (итерация 3/3 — последняя).
+
+---
+
+## Сводка (итерация 3/3)
+
+Дизайн рев. 3 (DEC-006): единственное изменение к рев. 2 — **чистое переименование** флага задачи `launchable` → `acknoledged` по всему периметру (dto/Task, TaskService, unit/IT process-model, types/task.ts, LaunchControl, TaskListView; rename map — в `01-architecture/step.json`); логика вычисления (`state.id == "initial" && pi == null`) и UI-кнопка «Запуск» — без изменений. Остальное — как в рев. 2: состояние задачи = `ProcessStep{id, name}`, сущность `ProcessStep` (`process_step`), API `POST /tasks/{id}/complete-step`, канал REST модель→движок, process-engine/process-gateway — 0 изменений.
+
+## Ответ пользователя (итерация 3/3)
+
+**Согласовать.**
+
+## Итог повторного согласования (итерация 3/3)
+
+**Согласовать** — пользователь утвердил дизайн рев. 3.
+
+## Вердикт
+
+**APPROVED_BY_USER** — итерация 3/3, основание `DEC-007`. Переход: DEVELOPMENT (backend T-01..T-04 + devops T-05 + frontend T-06, затем review, testing T-07..T-08).

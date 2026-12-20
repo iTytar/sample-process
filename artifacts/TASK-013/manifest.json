@@ -1,18 +1,20 @@
 {
   "id": "TASK-013",
   "title": "Кликабельное состояние задачи: завершение текущего шага процесса по клику",
-  "status": "ARCHITECTURE_APPROVAL",
+  "status": "DEVELOPMENT",
   "round": 1,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "architecture_approval",
-  "updated_at": "2026-12-20T12:00:00Z",
+  "current_step": "development",
+  "updated_at": "2026-12-20T12:30:00Z",
   "gates": {
     "intake": "passed",
-    "architecture": "ready_for_approval_rev3"
+    "architecture": "passed",
+    "architecture_approval": "passed"
   },
   "approval": {
     "iteration": 3,
-    "result": "pending"
+    "result": "approved",
+    "decision": "DEC-007"
   }
 }
