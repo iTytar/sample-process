@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-010 (T-16 / DEC-009/DEC-010/DEC-011, ADR-013): «моделлер-добавленные»
+       task-узлы БЕЗ ручного node-listener должны публиковать node-level
+       STARTED/COMPLETED за счёт глобального
+       GlobalActivityNodeEventPublishingBpmnParseListener.
+       Здесь узел autoStepA/autoStepB (serviceTask) не имеет никакого
+       camunda:executionListener; userStep3 (userTask, name="Шаг 3") имеет только
+       task-level taskListener (TASK_CREATED/TASK_COMPLETED, имя НЕ несёт, DEC-003),
+       но НЕ node-level executionListener. Ожидается, что глобальный parse-listener
+       автопроставит node-listener на все три узла. -->
+  <process id="itGlobalNodeEventsProcess" name="IT Global Node Events Process" isExecutable="true"
+           camunda:historyTimeToLive="30">
+    <extensionElements>
+      <!-- process-level: завершение процесса → PROCESS_COMPLETED (ADR-003, не node-уровень) -->
+      <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
+    </extensionElements>
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="autoStepA"/>
+
+    <!-- моделлер-добавленный serviceTask БЕЗ ручного node-listener (глобальный parse-listener) -->
+    <serviceTask id="autoStepA" name="Auto step A"
+                 camunda:delegateExpression="${sampleAutoCompleteDelegate}"/>
+    <sequenceFlow id="flow2" sourceRef="autoStepA" targetRef="userStep3"/>
+
+    <!-- моделлер-добавленный userTask с name="Шаг 3"; только task-level listener -->
+    <userTask id="userStep3" name="Шаг 3" camunda:assignee="demo">
+      <extensionElements>
+        <camunda:taskListener event="create" delegateExpression="${taskEventPublishingTaskListener}"/>
+        <camunda:taskListener event="complete" delegateExpression="${taskEventPublishingTaskListener}"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="flow3" sourceRef="userStep3" targetRef="autoStepB"/>
+
+    <!-- моделлер-добавленный serviceTask БЕЗ ручного node-listener -->
+    <serviceTask id="autoStepB" name="Auto step B"
+                 camunda:delegateExpression="${sampleAutoCompleteDelegate}"/>
+    <sequenceFlow id="flow4" sourceRef="autoStepB" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

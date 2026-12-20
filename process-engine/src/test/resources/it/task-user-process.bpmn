@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-010 (T-07): процесс с userTask для проверки task-уровневых событий
+       TASK_CREATED/TASK_COMPLETED и отсутствия имени шага (taskName == null, DEC-003). -->
+  <process id="itUserTaskProcess" name="IT User Task Process" isExecutable="true"
+           camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="userTask"/>
+    <userTask id="userTask" name="Review step (demo)" camunda:assignee="demo">
+      <extensionElements>
+        <!-- task-уровень: TASK_CREATED/TASK_COMPLETED (имя шага НЕ несёт, DEC-003) -->
+        <camunda:taskListener event="create" delegateExpression="${taskEventPublishingTaskListener}"/>
+        <camunda:taskListener event="complete" delegateExpression="${taskEventPublishingTaskListener}"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="flow2" sourceRef="userTask" targetRef="endEvent"/>
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

@@ -20,7 +20,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.camunda.bpm.engine.TaskService;
-import org.camunda.bpm.engine.task.Task;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,59 +38,80 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Интеграционный тест жизненного цикла события task-узла (design.md §12.2,
- * ADR-002/003, AC-03/AC-04/AC-05; ревизия 6 — ГИБРИД, DEC-018).
+ * ADR-002/003, ADR-009/010, AC-03/AC-04/AC-06; ревизия 3, DEC-016; ревизия
+ * round-03 — DEC-015/ADR-014).
  *
  * <p>Сценарий: {@code POST /api/v1/processes/sampleProcess/start} → 202 +
- * {@code processInstanceId} → завершить user-task → потребить из топика
- * {@code task-events} **ровно пять** событий данного {@code processInstanceId} в
- * фиксированном порядке (design §5.5, TASK-008 — добавлено
- * {@code PROCESS_COMPLETED}):
+ * {@code processInstanceId}. Демо-процесс построен на **автоматически
+ * завершающемся {@code serviceTask}** (DEC-016, ADR-010) — поэтому он **сам доходит
+ * до {@code PROCESS_COMPLETED}** без ручного завершения user-task. Узел
+ * {@code setTaskStatus} и processVariable {@code taskStatus} **удалены**
+ * (DEC-015/ADR-014): демо — единственный шаг {@code sampleTask}. Публикуется
+ * **ровно три** события данного {@code processInstanceId} в фиксированном
+ * порядке (DEC-010/ADR-013 — глобальная публикация node-событий):
  * <ol>
  *   <li>{@code type=net.tyt.process.task.started}, {@code eventType=STARTED},
- *       {@code data.taskId=null} (node-уровень);</li>
- *   <li>{@code type=net.tyt.process.task.task-created}, {@code eventType=TASK_CREATED},
- *       {@code data.taskId} не-null (task-уровень);</li>
- *   <li>{@code type=net.tyt.process.task.task-completed}, {@code eventType=TASK_COMPLETED},
- *       {@code data.taskId} не-null (task-уровень);</li>
+ *       {@code data.taskId=null} (node-уровень {@code sampleTask});</li>
  *   <li>{@code type=net.tyt.process.task.completed}, {@code eventType=COMPLETED},
- *       {@code data.taskId=null} (node-уровень);</li>
- *   <li>{@code type=net.tyt.process.task.process-completed}, {@code eventType=PROCESS_COMPLETED},
- *       {@code data.taskId}={@code null}, {@code data.taskDefinitionKey}={@code null}
- *       (process-уровень, ADR-003/DEC-006).</li>
+ *       {@code data.taskId=null} (node-уровень {@code sampleTask});</li>
+ *   <li>{@code type=net.tyt.process.task.process-completed},
+ *       {@code eventType=PROCESS_COMPLETED}, {@code data.taskId}=null,
+ *       {@code data.taskDefinitionKey}=null (process-уровень, ADR-003).</li>
  * </ol>
  *
- * <p>У каждого события проверяется CloudEvents-контракт AC-05 ({@code specversion=1.0},
- * {@code id} — UUID, {@code source=process-engine}, {@code datacontenttype} =
- * application/json, {@code data} содержит {@code processInstanceId},
- * {@code taskDefinitionKey}, {@code eventType}, {@code timestamp}) и **неизменный**
- * {@code processInstanceId} во всех пяти (FR-02/03/04). Семантика {@code data.taskId} —
- * по двухуровневой модели (DEC-018): node — {@code null}, task — не-null.
- * Событие {@code PROCESS_COMPLETED} — процесс-уровневое: {@code data.taskId} и
- * {@code data.taskDefinitionKey} — {@code null} (ADR-003). Поскольку процесс запущен
- * <b>без</b> {@code taskId} (обратная совместимость), {@code data.businessKey} во всех
- * событиях — {@code null} (ADR-002).
+ * <p>У каждого события проверяется CloudEvents-контракт (AC-05,
+ * {@code specversion=1.0}, {@code id} — UUID, {@code source=process-engine},
+ * {@code datacontenttype}=application/json, {@code data} содержит
+ * {@code processInstanceId}, {@code taskDefinitionKey}, {@code eventType},
+ * {@code timestamp}), **неизменный** {@code processInstanceId} во всех событиях,
+ * {@code data.taskName} == имя узла на node-уровне (DEC-010) и {@code null} на
+ * {@code PROCESS_COMPLETED} (DEC-003), а также **отсутствие поля
+ * {@code data.taskStatus}** (удалено — ADR-014). Семантика {@code data.taskId} — по
+ * двухуровневой модели (DEC-018): node — {@code null}. Событие
+ * {@code PROCESS_COMPLETED} — процесс-уровневое: {@code data.taskId} и
+ * {@code data.taskDefinitionKey} — {@code null} (ADR-003). Поскольку процесс
+ * запущен <b>без</b> {@code taskId} (обратная совместимость),
+ * {@code data.businessKey} во всех событиях — {@code null} (ADR-002).
+ *
+ * <p>**Деградация DEC-016:** у демо-процесса **нет** активного user-task
+ * (только автоматически завершающиеся serviceTask) — это проверяется явно
+ * ({@code taskService.createTaskQuery()...singleResult() == null}). Требование
+ * дизайна ревизии 3: демо сам доходит до {@code PROCESS_COMPLETED}.
  *
  * <p>Механизмы: {@code @SpringBootTest(webEnvironment=RANDOM_PORT)} +
- * {@code @EmbeddedKafka(partitions=1, topics="task-events")} + тестовый профиль
- * (in-memory H2); консумер — {@code KafkaTestUtils}/{@code EmbeddedKafkaBroker}.
- * REST-клиент — JDK {@link HttpClient} (Boot 4.x без {@code TestRestTemplate}).
+ * {@code @EmbeddedKafka(partitions=1, topics={"task-events", "task-events-non-assert"})}
+ * + тестовый профиль (in-memory H2); консумер —
+ * {@code KafkaTestUtils}/{@code EmbeddedKafkaBroker}. REST-клиент — JDK
+ * {@link HttpClient} (Boot 4.x без {@code TestRestTemplate}).
+ *
+ * <p><b>Изоляция (DEF-001 / DEC-007, TASK-011 round-02):</b> события
+ * <i>не-embedded</i> Spring-контекста (свой {@code @TestPropertySource} с
+ * {@code process-engine.kafka.topic=task-events-non-assert}) уходят во второй
+ * топик; тесты данного контекста читают только {@code task-events} →
+ * {@code processInstanceId} из чужого контекста (независимые H2-счётчики)
+ * не попадают в выборку.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@EmbeddedKafka(partitions = 1, topics = "task-events")
+@EmbeddedKafka(partitions = 1, topics = {"task-events", "task-events-non-assert"})
 @ActiveProfiles("test")
 class ProcessLifecycleEventsIT {
 
     private static final String PROCESS_KEY = "sampleProcess";
     private static final String TASK_DEFINITION_KEY = "sampleTask";
+    private static final String SAMPLE_TASK_NAME = "Sample auto task (demo)";
     private static final String TOPIC = "task-events";
     private static final String SOURCE = "process-engine";
     private static final String TYPE_PREFIX = "net.tyt.process.task";
     private static final String TYPE_STARTED = TYPE_PREFIX + ".started";
-    private static final String TYPE_TASK_CREATED = TYPE_PREFIX + ".task-created";
-    private static final String TYPE_TASK_COMPLETED = TYPE_PREFIX + ".task-completed";
     private static final String TYPE_COMPLETED = TYPE_PREFIX + ".completed";
     private static final String TYPE_PROCESS_COMPLETED = TYPE_PREFIX + ".process-completed";
-    private static final int EXPECTED_EVENT_COUNT = 5;
+    /**
+     * Ожидаемое число событий демо (DEC-015/ADR-014): после удаления узла
+     * {@code setTaskStatus} демо-процесс публикует {@code STARTED}/{@code COMPLETED}
+     * для {@code sampleTask} (единственный шаг) + {@code PROCESS_COMPLETED} =
+     * <b>3 события</b> (ранее было 5 — с {@code setTaskStatus}).
+     */
+    private static final int EXPECTED_EVENT_COUNT = 3;
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
 
     @LocalServerPort
@@ -128,18 +148,22 @@ class ProcessLifecycleEventsIT {
     }
 
     /**
-     * AC-03/AC-04/AC-05 (+ часть AC-06), TASK-008 (контракт IT 4→5, DEC-006):
-     * старт процесса без задачи → 202 + pi; завершить user-task → в
-     * {@code task-events} публикуются **5 событий** в порядке STARTED →
-     * TASK_CREATED → TASK_COMPLETED → COMPLETED → PROCESS_COMPLETED; у каждого
-     * контракт CloudEvents v1.0.1, неизменный {@code processInstanceId} и
-     * корректная двухуровневая семантика {@code data.taskId}; у каждого события
-     * {@code data.businessKey} присутствует и равен {@code null} (процесс
-     * запущен без {@code taskId}); {@code PROCESS_COMPLETED} — процесс-уровневое
-     * ({@code taskId}/{@code taskDefinitionKey} = {@code null}).
+     * AC-03/AC-04/AC-05 (+ часть AC-06), TASK-008 (ревизия 3 по DEC-012..DEC-017;
+     * ревизия round-03 — DEC-015/ADR-014): старт процесса без задачи → 202 + pi;
+     * демо-процесс **сам доходит до {@code PROCESS_COMPLETED}** (автоматически
+     * завершающийся {@code serviceTask}, DEC-016), активного user-task у процесса
+     * **нет**; в {@code task-events} публикуются **3 события** (DEC-015: только
+     * {@code sampleTask} — узел {@code setTaskStatus} и поле {@code taskStatus}
+     * удалены) в порядке STARTED → COMPLETED → PROCESS_COMPLETED; у каждого
+     * CloudEvents-контракт v1.0.1, неизменный {@code processInstanceId}, корректная
+     * двухуровневая семантика {@code data.taskId}, {@code data.businessKey} ==
+     * {@code null} (запуск без задачи), {@code data.taskName} == имя шага
+     * (node-уровень, DEC-010), {@code PROCESS_COMPLETED} — процесс-уровневое
+     * ({@code taskId}/{@code taskDefinitionKey} = {@code null}), поле
+     * {@code data.taskStatus} отсутствует.
      */
     @Test
-    void startAndCompletePublishesFiveHybridEventsInOrder() throws Exception {
+    void startAndCompletePublishesThreeEventsInOrder() throws Exception {
         // AC-06 (часть): старт процесса
         HttpResponse<String> startResponse = post("/api/v1/processes/" + PROCESS_KEY + "/start");
         assertThat(startResponse.statusCode()).isEqualTo(HttpStatus.ACCEPTED.value());
@@ -147,30 +171,28 @@ class ProcessLifecycleEventsIT {
         String processInstanceId = startBody.get("processInstanceId").asText();
         assertThat(processInstanceId).isNotBlank();
 
-        // Завершаем user-task
-        Task task = taskService.createTaskQuery()
+        // DEC-016/ADR-010: у демо НЕТ активного user-task (only serviceTask)
+        assertThat(taskService.createTaskQuery()
                 .processInstanceId(processInstanceId)
-                .singleResult();
-        assertThat(task).as("ожидается одна активная user-task у процесса").isNotNull();
-        String taskId = task.getId();
-        assertThat(taskId).isNotBlank();
-        taskService.complete(taskId);
+                .singleResult())
+                .as("демо-процесс полностью автоматический (serviceTask) — активного user-task нет")
+                .isNull();
 
-        // Потребляем пять событий данного processInstanceId
+        // Потребляем три события данного processInstanceId (sampleTask STARTED/COMPLETED + PROCESS_COMPLETED)
         List<JsonNode> events = readEventsFor(processInstanceId);
         assertThat(events)
-                .as("ожидается ровно %d события (STARTED, TASK_CREATED, TASK_COMPLETED, COMPLETED, PROCESS_COMPLETED)",
+                .as("ожидается ровно %d события (STARTED, COMPLETED, PROCESS_COMPLETED)",
                         EXPECTED_EVENT_COUNT)
                 .hasSize(EXPECTED_EVENT_COUNT);
 
-        // Порядок и содержание по design §5.5 (TASK-008) / §9.1.1 (ревизия 6, DEC-018)
-        assertStartedEvent(events.get(0), processInstanceId);
-        assertTaskCreatedEvent(events.get(1), processInstanceId, taskId);
-        assertTaskCompletedEvent(events.get(2), processInstanceId, taskId);
-        assertCompletedEvent(events.get(3), processInstanceId);
-        assertProcessCompletedEvent(events.get(4), processInstanceId);
+        // Порядок и содержание (DEC-015/ADR-014: единственный шаг sampleTask)
+        assertStartedNodeEvent(events.get(0), processInstanceId, TASK_DEFINITION_KEY,
+                SAMPLE_TASK_NAME);
+        assertCompletedNodeEvent(events.get(1), processInstanceId, TASK_DEFINITION_KEY,
+                SAMPLE_TASK_NAME);
+        assertProcessCompletedEvent(events.get(2), processInstanceId);
 
-        // Неизменный processInstanceId и businessKey=null (запуск без taskId) во всех пяти (FR-02/03)
+        // Неизменный processInstanceId, businessKey=null (запуск без taskId) во всех событиях.
         for (JsonNode event : events) {
             assertThat(event.path("data").path("processInstanceId").asText())
                     .as("processInstanceId во всех событиях одного процесса должен быть неизменен")
@@ -181,15 +203,22 @@ class ProcessLifecycleEventsIT {
             assertThat(businessKey.isNull())
                     .as("data.businessKey = null для процесса без задачи (ADR-002)")
                     .isTrue();
+            // ADR-014: поле data.taskStatus удалено из контракта события
+            assertThat(event.path("data").has("taskStatus"))
+                    .as("data.taskStatus должен отсутствовать в сериализованном data (ADR-014)")
+                    .isFalse();
         }
     }
 
-    private void assertStartedEvent(JsonNode event, String processInstanceId) {
-        assertCloudEventEnvelope(event, TYPE_STARTED, processInstanceId);
+    private void assertStartedNodeEvent(JsonNode event, String processInstanceId,
+                                        String taskDefinitionKey, String taskName) {
+        assertCloudEventEnvelope(event, TYPE_STARTED, processInstanceId, taskDefinitionKey);
         JsonNode data = event.get("data");
         // AC-05: data.eventType соответствует type
         assertThat(data.get("eventType").asText()).isEqualTo("STARTED");
-        assertThat(data.get("taskDefinitionKey").asText()).isEqualTo(TASK_DEFINITION_KEY);
+        assertThat(data.get("taskDefinitionKey").asText()).isEqualTo(taskDefinitionKey);
+        // DEC-010: node-уровень несёт имя шага
+        assertTaskName(data, taskName);
         // DEC-018: node-уровень — taskId = null (поле присутствует в JSON как NullNode)
         JsonNode taskId = data.get("taskId");
         assertThat(taskId)
@@ -201,40 +230,14 @@ class ProcessLifecycleEventsIT {
         assertTimestamp(data, "timestamp");
     }
 
-    private void assertTaskCreatedEvent(JsonNode event, String processInstanceId, String taskId) {
-        assertCloudEventEnvelope(event, TYPE_TASK_CREATED, processInstanceId);
-        JsonNode data = event.get("data");
-        // AC-05: data.eventType соответствует type
-        assertThat(data.get("eventType").asText()).isEqualTo("TASK_CREATED");
-        assertThat(data.get("taskDefinitionKey").asText()).isEqualTo(TASK_DEFINITION_KEY);
-        // DEC-018: task-уровень — taskId не-null и равен id завершаемой user-task
-        JsonNode taskIdNode = data.get("taskId");
-        assertThat(taskIdNode).as("в TASK_CREATED (task) taskId не может быть null").isNotNull();
-        assertThat(taskIdNode.asText()).isNotBlank();
-        assertThat(taskIdNode.asText()).isEqualTo(taskId);
-        assertTimestamp(data, "timestamp");
-    }
-
-    private void assertTaskCompletedEvent(JsonNode event, String processInstanceId, String taskId) {
-        assertCloudEventEnvelope(event, TYPE_TASK_COMPLETED, processInstanceId);
-        JsonNode data = event.get("data");
-        // AC-05: data.eventType соответствует type
-        assertThat(data.get("eventType").asText()).isEqualTo("TASK_COMPLETED");
-        assertThat(data.get("taskDefinitionKey").asText()).isEqualTo(TASK_DEFINITION_KEY);
-        // DEC-018: task-уровень — taskId не-null и равен id завершаемой user-task
-        JsonNode taskIdNode = data.get("taskId");
-        assertThat(taskIdNode).as("в TASK_COMPLETED (task) taskId не может быть null").isNotNull();
-        assertThat(taskIdNode.asText()).isNotBlank();
-        assertThat(taskIdNode.asText()).isEqualTo(taskId);
-        assertTimestamp(data, "timestamp");
-    }
-
-    private void assertCompletedEvent(JsonNode event, String processInstanceId) {
-        assertCloudEventEnvelope(event, TYPE_COMPLETED, processInstanceId);
+    private void assertCompletedNodeEvent(JsonNode event, String processInstanceId,
+                                          String taskDefinitionKey, String taskName) {
+        assertCloudEventEnvelope(event, TYPE_COMPLETED, processInstanceId, taskDefinitionKey);
         JsonNode data = event.get("data");
         // AC-05: data.eventType соответствует type
         assertThat(data.get("eventType").asText()).isEqualTo("COMPLETED");
-        assertThat(data.get("taskDefinitionKey").asText()).isEqualTo(TASK_DEFINITION_KEY);
+        assertThat(data.get("taskDefinitionKey").asText()).isEqualTo(taskDefinitionKey);
+        assertTaskName(data, taskName);
         // DEC-018: node-уровень — taskId = null (поле присутствует в JSON как NullNode)
         JsonNode taskId = data.get("taskId");
         assertThat(taskId)
@@ -246,11 +249,22 @@ class ProcessLifecycleEventsIT {
         assertTimestamp(data, "timestamp");
     }
 
+    private void assertTaskName(JsonNode data, String expected) {
+        JsonNode taskName = data.get("taskName");
+        assertThat(taskName).as("data.taskName должен присутствовать").isNotNull();
+        assertThat(taskName.isNull())
+                .as("node-уровень обязан нести имя шага (DEC-010/ADR-013)")
+                .isFalse();
+        assertThat(taskName.asText()).isEqualTo(expected);
+    }
+
     /**
      * {@code PROCESS_COMPLETED} — процесс-уровневое событие (ADR-003, TASK-008):
      * {@code data.taskId} и {@code data.taskDefinitionKey} — {@code null},
      * {@code subject} = {@code processInstanceId + ":null"} (taskDefinitionKey
-     * отсутствует на процесс-уровне). Общий CloudEvents-контракт — как у остальных.
+     * отсутствует на процесс-уровне). {@code data.taskName} — {@code null}
+     * (DEC-003: process-уровень имя шага не несёт). Общий CloudEvents-контракт —
+     * как у остальных.
      */
     private void assertProcessCompletedEvent(JsonNode event, String processInstanceId) {
         // AC-05: CloudEvents-контракт (без привязки к taskDefinitionKey — он null)
@@ -270,10 +284,15 @@ class ProcessLifecycleEventsIT {
         // ADR-003: процесс-уровень — taskId и taskDefinitionKey = null
         assertThat(data.get("taskId").isNull()).isTrue();
         assertThat(data.get("taskDefinitionKey").isNull()).isTrue();
+        // DEC-003: process-уровень имя шага не несёт → taskName = null
+        assertThat(data.get("taskName").isNull())
+                .as("PROCESS_COMPLETED: taskName == null (DEC-003)")
+                .isTrue();
         assertTimestamp(data, "timestamp");
     }
 
-    private void assertCloudEventEnvelope(JsonNode event, String expectedType, String processInstanceId) {
+    private void assertCloudEventEnvelope(JsonNode event, String expectedType,
+                                          String processInstanceId, String taskDefinitionKey) {
         // AC-05: specversion = "1.0", id — UUID, source, type, datacontenttype, data
         assertThat(event.get("specversion").asText()).isEqualTo("1.0");
         assertThat(event.get("id").asText()).isNotBlank();
@@ -281,10 +300,10 @@ class ProcessLifecycleEventsIT {
         assertThat(event.get("source").asText()).isEqualTo(SOURCE);
         assertThat(event.get("type").asText()).isEqualTo(expectedType);
         assertThat(event.get("datacontenttype").asText()).isEqualTo("application/json");
-        assertThat(event.get("subject").asText()).isEqualTo(processInstanceId + ":" + TASK_DEFINITION_KEY);
+        assertThat(event.get("subject").asText()).isEqualTo(processInstanceId + ":" + taskDefinitionKey);
         assertThat(event.get("data")).isNotNull();
         assertThat(event.get("data").get("processInstanceId").asText()).isEqualTo(processInstanceId);
-        assertThat(event.get("data").get("taskDefinitionKey").asText()).isEqualTo(TASK_DEFINITION_KEY);
+        assertThat(event.get("data").get("taskDefinitionKey").asText()).isEqualTo(taskDefinitionKey);
         assertTimeAttribute(event);
     }
 
@@ -321,12 +340,10 @@ class ProcessLifecycleEventsIT {
     }
 
     /**
-     * Читает события из топика до тех пор, пока не соберёт пять сообщений с данным
-     * {@code processInstanceId} (STARTED → TASK_CREATED → TASK_COMPLETED → COMPLETED →
-     * PROCESS_COMPLETED), либо не исчерпает лимит попыток (устойчиво к «остаточным»
-     * сообщениям других прогонов в топике). Порядок возврата — порядок чтения
-     * (партиция 1, ключ=processInstanceId → порядок событий одного процесса
-     * сохраняется).
+     * Читает события из топика до тех пор, пока не соберёт три сообщения с данным
+     * {@code processInstanceId} (STARTED → COMPLETED → PROCESS_COMPLETED), либо не
+     * исчерпает лимит попыток (устойчиво к «остаточным» сообщениям других прогонов в
+     * топике). Порядок возврата — порядок чтения.
      */
     private List<JsonNode> readEventsFor(String processInstanceId) throws Exception {
         List<JsonNode> matching = new ArrayList<>();

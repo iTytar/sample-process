@@ -21,6 +21,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -51,8 +52,17 @@ import tools.jackson.databind.ObjectMapper;
  * эндпоинтов не зависит от брокера (события публикуются ленивым {@code KafkaTemplate}
  * «в фоне», как в {@code ProcessStartApiIT}). Multipart-тело строится вручную
  * (JDK {@link HttpClient} не имеет встроенного билдера multipart).
+ *
+ * <p><b>Изоляция (DEF-001 / DEC-007, TASK-011 round-02):</b> события этого
+ * (не-embedded) Spring-контекста публикуются в отдельный топик
+ * {@code task-events-non-assert} (override {@code process-engine.kafka.topic}
+ * через {@code @TestPropertySource}) — в общий embedded-топик {@code task-events}
+ * они не попадают, поэтому равные {@code processInstanceId} этого и
+ * embedded-контекстов (независимые H2-счётчики) не смешиваются в выборке
+ * event-count-тестов TASK-010/TASK-008.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = "process-engine.kafka.topic=task-events-non-assert")
 @ActiveProfiles("test")
 class ProcessesApiIT {
 

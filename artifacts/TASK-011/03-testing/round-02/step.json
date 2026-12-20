@@ -1,0 +1,89 @@
+{
+  "task_id": "TASK-011",
+  "step": "03-testing",
+  "round": 2,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "verdict_rationale": "AC-01..06 закрыты без исключений. DEF-001 (major, DEC-007) CLOSED: изоляция embedded-Kafka-топиков выполнена только в зоне тестировщика (*IT.java) — 4 не-embedded IT-класса публикуют события в отдельный топик task-events-non-assert (@TestPropertySource, наивысший приоритет), 5 embedded-IT-классов предсоздают его через @EmbeddedKafka(topics={...}); события разных Spring-контекстов (независимые H2-счётчики, равные processInstanceId) не смешиваются в выборке event-count-тестов. ./mvnw -B verify — BUILD SUCCESS 3/3 последовательных прогона (все 5 модулей; process-ui: npm ci + npm run build — frontend round-02 с TTL-дефолтом собирается). ProcessTaskAttributesIT — 7/7 (6 round-01 + 1 новый DEC-008-тест). DEC-008 подтверждён на уровне движка: (а) XML с camunda:historyTimeToLive=\"30\" (дефолт frontend) деплоится и регистрируется; (б) XML без TTL отклоняется (400 «Некорректный BPMN-файл», ENGINE-12018) — зафиксировано новым IT-тестом. Дополнительно закрыт DEF-002 (minor, гонка чтения в TaskNameInCloudEventIT.readAllTaskEvents, пре-екзистинг). Открытых blocker/major нет.",
+  "inputs": [
+    "skill:project-rules",
+    "references/stacks/java-spring.md",
+    "artifacts/TASK-011/00-intake/decisions.md (DEC-007, DEC-008)",
+    "artifacts/TASK-011/00-intake/requirements.md (AC-01..06)",
+    "artifacts/TASK-011/03-testing/round-01/{defects.md,test-report.md,questions-to-manager.md} (диагностика DEF-001)",
+    "artifacts/TASK-011/02-frontend/round-02/changes.md (TTL-дефолт, DEFAULT_HISTORY_TIME_TO_LIVE=30, ensureHistoryTtl)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/*.java (9 IT-классов TASK-008/010/011)",
+    "process-engine/src/main/** (KafkaTaskEventPublisher, EngineProperties, application(-test).yml — чтение: имя топика = process-engine.kafka.topic)",
+    "spring-kafka-test 4.0.4 jar (декомпиляция EmbeddedKafkaKraftBroker/@EmbeddedKafka — подтверждение механизма)"
+  ],
+  "outputs": [
+    "03-testing/round-02/test-plan.md",
+    "03-testing/round-02/test-report.md",
+    "03-testing/round-02/defects.md",
+    "03-testing/round-02/questions-to-manager.md",
+    "03-testing/round-02/step.json",
+    "process-engine/src/test/java/net/tyt/process/engine/it/GlobalNodeEventPublishingIT.java (topics={task-events, task-events-non-assert})",
+    "process-engine/src/test/java/net/tyt/process/engine/it/TaskNameInCloudEventIT.java (топик + фикс гонки чтения readAllTaskEvents, DEF-002)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ManualNodeListenerNoDuplicateIT.java (topics)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessStartWithTaskIdIT.java (topics)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessLifecycleEventsIT.java (topics)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessTaskAttributesIT.java (@TestPropertySource topic + 7-й тест DEC-008 + overload bpmn(...))",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessBpmnAndDeleteApiIT.java (@TestPropertySource topic)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessesApiIT.java (@TestPropertySource topic)",
+    "process-engine/src/test/java/net/tyt/process/engine/it/ProcessStartApiIT.java (@TestPropertySource topic)"
+  ],
+  "def001_fix": {
+    "approach": "изоляция embedded-Kafka-топиков по Spring-контексту (минимальный чистый фикс, только *IT.java)",
+    "non_embedded_context": "4 IT-класса: @TestPropertySource(process-engine.kafka.topic=task-events-non-assert) — события контекста с независимым H2-счётчиком не попадают в читаемый embedded-топик",
+    "embedded_context": "5 IT-классов: @EmbeddedKafka(partitions=1, topics={task-events, task-events-non-assert}) — топик предсоздан; контекст/брокер/H2 общие (аннотации идентичны), processInstanceId внутри контекста уникальны",
+    "production_code_touched": false,
+    "pom_touched": false,
+    "frontend_touched": false
+  },
+  "it_results": {
+    "process_task_attributes": {
+      "file": "process-engine/src/test/java/net/tyt/process/engine/it/ProcessTaskAttributesIT.java",
+      "tests": 7,
+      "results": "7/7 OK",
+      "new_test_dec008": "deployBpmnWithoutHistoryTimeToLiveRejectedWith400 — модель без camunda:historyTimeToLive отклоняется движком (400 «Некорректный BPMN-файл», ENGINE-12018), определение не регистрируется"
+    },
+    "process_engine_total": "38 IT / 0 Failures (unit 93)",
+    "full_verify_modules": {
+      "process-parent": "SUCCESS",
+      "process-ui": "SUCCESS (npm ci + npm run build)",
+      "process-gateway": "SUCCESS (1 unit + 2 IT)",
+      "process-model": "SUCCESS (80 unit + 60 IT)",
+      "process-engine": "SUCCESS (93 unit + 38 IT)"
+    }
+  },
+  "ac_coverage": {
+    "AC-01": "PASS (IT: атрибуты в XML последней версии; XML с TTL=30 — как frontend round-02)",
+    "AC-02": "PASS (IT ×2: 201 + регистрация; движок применяет реализацию)",
+    "AC-03": "PASS (IT: assignee + candidate user/group-ссылки у задачи)",
+    "AC-04": "PASS (IT: версия +1, последняя/старая версии, ресурс v1)",
+    "AC-05": "PASS (IT: 400 «Некорректный BPMN-файл», определение не регистрируется)",
+    "AC-06": "PASS без исключений: ./mvnw -B verify — BUILD SUCCESS 3/3 прогона, все модули; process-ui (frontend round-02) — npm ci + build; все существующие IT зелёные (event-count-тесты TASK-010/TASK-008 в т.ч.); новые IT 7/7"
+  },
+  "dec008_confirmation": {
+    "xml_with_ttl_deploys_and_registers": "PASS (все деплои ProcessTaskAttributesIT с camunda:historyTimeToLive=\"30\" — 201 + регистрация; значение = DEFAULT_HISTORY_TIME_TO_LIVE frontend)",
+    "xml_without_ttl_rejected": "PASS (deployBpmnWithoutHistoryTimeToLiveRejectedWith400: 400, ENGINE-12018, определение не регистрируется)"
+  },
+  "commands": {
+    "engine_after_topic_fix": "./mvnw -B -pl process-engine verify → 38 IT, 1 FAILURE (гонка чтения DEF-002; GlobalNodeEventPublishingIT уже зелёный)",
+    "engine_after_full_fix": "./mvnw -B -pl process-engine verify → 38 IT / 0 Failures, BUILD SUCCESS",
+    "full_verify": "./mvnw -B verify → BUILD SUCCESS ×3 последовательных прогона (все 5 модулей)"
+  },
+  "defects": [
+    "DEF-001 (major) — CLOSED в round-02 (DEC-007): изоляция топиков, 3/3 зелёных полных прогона",
+    "DEF-002 (minor) — CLOSED в round-02: гонка чтения readAllTaskEvents (пре-екзистинг, 1 срыв в round-01), условие выхода на «увидены TASK_CREATED и TASK_COMPLETED»"
+  ],
+  "open_questions": [],
+  "browser_limitation": "Браузерная часть AC-01..05 — чек-лист DELIVERY (test-plan.md round-02, пункты 1–7; пункт 7 — TTL-дефолт create/edit, DEC-008)",
+  "cleanup": {
+    "started_by_me": ["Maven-сборки (5 прогонов, все завершены, осадков нет; IT — in-memory H2 + in-JVM embedded Kafka)"],
+    "temp_files": "/tmp/opencode (kt-check/ — декомпиляция spring-kafka-test; логи engine-verify-r1/r2.log, full-verify-r1/r2/r3.log) — УДАЛЕНО, каталог пуст (проверено)",
+    "pre_existing_not_mine": ["Docker-стенд process-gateway :8080 / process-engine :8082 / process-model :8081 / process-kafka :9092 — работал до начала проверки, не останавливал, не использовал", "MCP-контейнеры (ews-mcp, jira-mcp, confluence-mcp, mcp-atlassian, qdrant) — не мои ресурсы"]
+  },
+  "next_step": "DELIVERY"
+}

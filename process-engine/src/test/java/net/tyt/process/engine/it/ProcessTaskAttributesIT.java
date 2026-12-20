@@ -28,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -64,7 +65,11 @@ import tools.jackson.databind.ObjectMapper;
  *       (400 «Некорректный BPMN-файл», ParseException → {@code InvalidBpmnException},
  *       ADR-002 TASK-007) — защита не регрессирует (DEC-014); клиентская часть
  *       защиты ({@code findUnimplementedServiceTasks} + понятное сообщение UI) —
- *       unit {@code tests/bpmnDiagram.unit.mjs} (12/12, self-check) + DELIVERY-чек-лист.</li>
+ *       unit {@code tests/bpmnDiagram.unit.mjs} (12/12, self-check) + DELIVERY-чек-лист;</li>
+ *   <li><b>DEC-008 (round-02):</b> движок с enforceTTL отклоняет модель <b>без</b>
+ *       {@code camunda:historyTimeToLive} (400 «Некорректный BPMN-файл»,
+ *       ENGINE-12018) — поведение, на которое опирается frontend-дефолт TTL
+ *       ({@code ensureHistoryTtl}, дефолт "30").</li>
  * </ul>
  *
  * <p>Механизм — по конвенции TASK-007/TASK-009 IT: {@code @SpringBootTest(
@@ -75,8 +80,23 @@ import tools.jackson.databind.ObjectMapper;
  * {@code ProcessStartWithTaskIdIT}). Каждый тест — уникальный {@code processKey}
  * (UUID-суффикс) → независимость от порядка. {@code @EmbeddedKafka} не
  * требуется: контракты AC-01..05 от брокера не зависят (ленивый KafkaTemplate).
+ *
+ * <p><b>Изоляция (DEF-001 / DEC-007, TASK-011 round-02):</b> события этого
+ * (не-embedded) Spring-контекста публикуются в отдельный топик
+ * {@code task-events-non-assert} (override {@code process-engine.kafka.topic}
+ * через {@code @TestPropertySource}) — в общий embedded-топик {@code task-events}
+ * они не попадают, поэтому равные {@code processInstanceId} этого и
+ * embedded-контекстов (независимые H2-счётчики) не смешиваются в выборке
+ * event-count-тестов TASK-010/TASK-008.
+ *
+ * <p><b>DEC-008 (round-02):</b> все деплои в этом IT несут
+ * {@code camunda:historyTimeToLive} (дефолт {@code "30"} — конвенция сервера и
+ * дефолт frontend {@code ensureHistoryTtl}); дополнительно зафиксировано, что
+ * движок <b>отклоняет</b> модель без TTL (400 «Некорректный BPMN-файл»,
+ * ENGINE-12018) — поведение enforceTTL, на которое опирается frontend-дефолт.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = "process-engine.kafka.topic=task-events-non-assert")
 @ActiveProfiles("test")
 class ProcessTaskAttributesIT {
 
@@ -414,6 +434,43 @@ class ProcessTaskAttributesIT {
                 .isZero();
     }
 
+    // ---------- DEC-008 (round-02): движок enforceTTL — модель без TTL отклоняется ----------
+
+    /**
+     * DEC-008 (round-02, ответ на Q-TEST-02): фиксируем поведение движка
+     * (enforceTTL), на которое опирается frontend-фикс: корректная модель
+     * <b>без</b> {@code camunda:historyTimeToLive} → движок отклоняет деплой
+     * (ENGINE-12018 → {@code ParseException} → 400 «Некорректный BPMN-файл»),
+     * определение НЕ регистрируется. Frontend round-02
+     * ({@code ensureHistoryTtl}, дефолт {@code "30"}) гарантирует этот атрибут
+     * у всех процессов create-потока (в т.ч. импорта внешнего .bpmn без TTL);
+     * все остальные тесты этого IT деплоят XML c TTL — как генерирует UI после
+     * фикса.
+     */
+    @Test
+    void deployBpmnWithoutHistoryTimeToLiveRejectedWith400() throws Exception {
+        String key = uniqueKey("noTtl");
+        HttpResponse<String> deploy = postMultipart("/api/v1/processes", key + ".bpmn",
+                bpmn(key, "No TTL (DEC-008)",
+                        userTaskWithAttributes(),
+                        diLine("startEvent", "reviewTask", null, "endEvent"),
+                        null) // без camunda:historyTimeToLive
+                        .getBytes(StandardCharsets.UTF_8),
+                null);
+        assertThat(deploy.statusCode())
+                .as("модель без camunda:historyTimeToLive должна отклоняться движком (enforceTTL, не 201/500)")
+                .isEqualTo(HttpStatus.BAD_REQUEST.value());
+        JsonNode body = objectMapper.readTree(deploy.body());
+        assertThat(body.get("status").asInt()).isEqualTo(400);
+        assertThat(body.get("message").asText()).isEqualTo("Некорректный BPMN-файл");
+
+        // Определение не зарегистрировано (деплой откачен)
+        assertThat(repositoryService.createProcessDefinitionQuery()
+                        .processDefinitionKey(key).count())
+                .as("определение после отклонённого деплоя не должно быть создано")
+                .isZero();
+    }
+
     // ---------- хелперы: REST ----------
 
     private HttpResponse<String> get(String path) throws Exception {
@@ -491,6 +548,18 @@ class ProcessTaskAttributesIT {
      * @param di           содержимое {@code BPMNPlane} (shapes/edges)
      */
     private String bpmn(String key, String name, String flowElements, String di) {
+        // camunda:historyTimeToLive обязателен: движок с enforceTTL отклоняет модель
+        // без TTL (ENGINE-12018 → ParseException → 400), конвенция всех IT-ресурсов.
+        return bpmn(key, name, flowElements, di, "30");
+    }
+
+    /**
+     * То же, что {@link #bpmn(String, String, String, String)}, но с явным
+     * {@code camunda:historyTimeToLive}: {@code null} — атрибут <b>не</b>
+     * ставится (тест отклонения движком, DEC-008).
+     */
+    private String bpmn(String key, String name, String flowElements, String di,
+                        String historyTimeToLive) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n");
         sb.append("<definitions xmlns=\"").append(BPMN_NS).append("\"\n")
@@ -500,10 +569,12 @@ class ProcessTaskAttributesIT {
                 .append("             xmlns:camunda=\"http://camunda.org/schema/1.0/bpmn\"\n")
                 .append("             xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n")
                 .append("             targetNamespace=\"http://net.tyt.process/bpmn-test\">\n");
-        // camunda:historyTimeToLive обязателен: движок с enforceTTL отклоняет модель
-        // без TTL (ENGINE-12018 → ParseException → 400), конвенция всех IT-ресурсов.
         sb.append("  <process id=\"").append(key).append("\" name=\"").append(name)
-                .append("\" isExecutable=\"true\" camunda:historyTimeToLive=\"30\">\n");
+                .append("\" isExecutable=\"true\"");
+        if (historyTimeToLive != null) {
+            sb.append(" camunda:historyTimeToLive=\"").append(historyTimeToLive).append("\"");
+        }
+        sb.append(">\n");
         sb.append(flowElements);
         sb.append("  </process>\n");
         sb.append("  <bpmndi:BPMNDiagram id=\"BPMNDiagram_1\">\n");

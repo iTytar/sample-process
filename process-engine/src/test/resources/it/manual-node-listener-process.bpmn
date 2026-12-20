@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-010 (round-05, риск №6 ADR-013): сквозная проверка «ровно один».
+       Сценарий дубликата из diagnostics.md §5 / self-check round-05:
+       во внешне задеплоенной модели на узле остался РУЧНОЙ
+       camunda:executionListener delegateExpression="${taskEventPublishingListener}".
+       Глобальный GlobalActivityNodeEventPublishingBpmnParseListener должен РАСПОЗНАТЬ
+       его (по delegate-выражению) и НЕ добавить свой слушатель -> узел публикует
+       node STARTED/COMPLETED ровно ОДИН раз (без дубля).
+       Здесь ИМИТИРУЕТСЯ именно этот случай: manualStepA имеет ручной node-listener,
+       globalStepB — НЕ имеет (глобальный parse-listener добавляет сам, ровно один раз). -->
+  <process id="itManualNodeListenerProcess" name="IT Manual Node Listener Process" isExecutable="true"
+           camunda:historyTimeToLive="30">
+    <extensionElements>
+      <!-- process-level: завершение процесса -> PROCESS_COMPLETED (не node-уровень) -->
+      <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
+    </extensionElements>
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="manualStepA"/>
+
+    <!-- РУЧНОЙ node-listener (имитация остатка во внешне задеплоенной модели):
+         узел должен публиковать node STARTED/COMPLETED РОВНО один раз (без дубля),
+         т.к. глобальный parse-listener распознаёт ручного публикующего слушателя. -->
+    <serviceTask id="manualStepA" name="Manual step A"
+                 camunda:delegateExpression="${sampleAutoCompleteDelegate}">
+      <extensionElements>
+        <camunda:executionListener event="start" delegateExpression="${taskEventPublishingListener}"/>
+        <camunda:executionListener event="end" delegateExpression="${taskEventPublishingListener}"/>
+      </extensionElements>
+    </serviceTask>
+    <sequenceFlow id="flow2" sourceRef="manualStepA" targetRef="globalStepB"/>
+
+    <!-- БЕЗ ручного node-listener: глобальный parse-listener автопроставляет сам,
+         ровно один раз (DEC-010). -->
+    <serviceTask id="globalStepB" name="Global step B"
+                 camunda:delegateExpression="${sampleAutoCompleteDelegate}"/>
+    <sequenceFlow id="flow3" sourceRef="globalStepB" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

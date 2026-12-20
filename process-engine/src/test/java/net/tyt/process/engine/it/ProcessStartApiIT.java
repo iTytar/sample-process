@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -33,8 +34,17 @@ import tools.jackson.databind.ObjectMapper;
  * а встроенный брокер в текущем состоянии модуля не стартует (Kafka-контур —
  * см. DEF-001 в defects.md, зона pom). Публикация события при запуске выполняется
  * ленивым {@code KafkaTemplate} «в фоне» (как в smoke-тесте AC-02/NFR-03).
+ *
+ * <p><b>Изоляция (DEF-001 / DEC-007, TASK-011 round-02):</b> события этого
+ * (не-embedded) Spring-контекста публикуются в отдельный топик
+ * {@code task-events-non-assert} (override {@code process-engine.kafka.topic}
+ * через {@code @TestPropertySource}) — в общий embedded-топик {@code task-events}
+ * они не попадают, поэтому равные {@code processInstanceId} этого и
+ * embedded-контекстов (независимые H2-счётчики) не смешиваются в выборке
+ * event-count-тестов TASK-010/TASK-008.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = "process-engine.kafka.topic=task-events-non-assert")
 @ActiveProfiles("test")
 class ProcessStartApiIT {
 
