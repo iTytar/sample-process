@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-013 round-03 (DEC-011, ADR-008, T-11): модель со ВСЕМИ task-типами
+       в одной цепи: plain task → scriptTask → businessRuleTask → sendTask →
+       manualTask → receiveTask → serviceTask → userTask → end. Движок при
+       REST-деплое должен сконвертировать в userTask ВСЕ, кроме userTask
+       (wait-state: каждый шаг ждёт «закончить шаг»); camunda-реализации,
+       script/implementation/messageRef — не переносятся; userTask — intact. -->
+  <message id="dec011Msg" name="dec011Msg"/>
+  <process id="itAllTaskTypesProcess" name="IT All Task Types Process"
+           isExecutable="true" camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="f1" sourceRef="startEvent" targetRef="plainTask"/>
+
+    <!-- plain task — именно его рисует палитра bpmn.io (кейс пользователя) -->
+    <task id="plainTask" name="Plain шаг">
+      <documentation>Doc plain</documentation>
+    </task>
+    <sequenceFlow id="f2" sourceRef="plainTask" targetRef="scriptStep"/>
+
+    <!-- script/implementation/«чужая» реализация/messageRef — проверяется,
+         что НЕ переносятся (правило DEC-001, ADR-008 п.2) -->
+    <scriptTask id="scriptStep" name="Script шаг" camunda:scriptFormat="javascript">
+      <script>console.log('dec011-script')</script>
+    </scriptTask>
+    <sequenceFlow id="f3" sourceRef="scriptStep" targetRef="ruleStep"/>
+
+    <businessRuleTask id="ruleStep" name="Rule шаг" implementation="DMN"/>
+    <sequenceFlow id="f4" sourceRef="ruleStep" targetRef="sendStep"/>
+
+    <sendTask id="sendStep" name="Send шаг"
+              camunda:class="net.tyt.process.engine.delegate.NoOpTestDelegate"/>
+    <sequenceFlow id="f5" sourceRef="sendStep" targetRef="manualStep"/>
+
+    <manualTask id="manualStep" name="Manual шаг"/>
+    <sequenceFlow id="f6" sourceRef="manualStep" targetRef="receiveStep"/>
+
+    <!-- receiveTask: конвертируется (ADR-008 «Граничные случаи»),
+         messageRef не переносится -->
+    <receiveTask id="receiveStep" name="Receive шаг" messageRef="dec011Msg"/>
+    <sequenceFlow id="f7" sourceRef="receiveStep" targetRef="serviceStep"/>
+
+    <!-- serviceTask — нерегрессия TASK-012 -->
+    <serviceTask id="serviceStep" name="Service шаг"/>
+    <sequenceFlow id="f8" sourceRef="serviceStep" targetRef="userStep"/>
+
+    <!-- userTask — нативный wait-state, не трогается -->
+    <userTask id="userStep" name="User шаг">
+      <documentation>Doc user</documentation>
+    </userTask>
+    <sequenceFlow id="f9" sourceRef="userStep" targetRef="endEvent"/>
+
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

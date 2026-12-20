@@ -1,0 +1,41 @@
+{
+  "task": "TASK-013",
+  "step": "testing",
+  "round": 3,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "reason": "DELIVERY_REWORK (DEC-011, ADR-008, итерация 2/3, финальная DELIVERY-итерация round-03)",
+  "artifacts": ["test-plan.md", "test-report.md", "defects.md", "questions-to-manager.md", "step.json"],
+  "results": {
+    "new_it": {
+      "process-engine": "AllTaskTypesWaitStateIT 5/5 (DEC-011, новый) + ресурсы it/all-task-types-process.bpmn, it/plain-task-process.bpmn, it/user-task-only-listener.bpmn"
+    },
+    "regression": {
+      "process-engine": "153 unit (141 round-02 + 12 DEC-011: StepNormalizationServiceTest 26 = 14+12) + 66 IT = 56 TASK-012 (15 классов, без изменений, зелёные) + 5 ProcessCompletionListenerGuaranteeIT (round-02) + 5 AllTaskTypesWaitStateIT (round-03)",
+      "process-model": "147 unit + 91 IT (round-01/02, без изменений, зелёные; TaskEventConsumerIT 18/18 вкл. DEC-009)",
+      "process-gateway": "1 unit + 2 IT (без изменений, зелёные)",
+      "process-ui": "npm ci + vite build OK (3.6s); npx tsc --noEmit — TSC OK; process-ui/** — 0 изменений"
+    },
+    "full_verify": "BUILD SUCCESS (02:54 min): gateway 1u+2i; model 147u+91i; engine 153u+66i; ui build OK",
+    "manual_scenario": "пройден (а) КЛЮЧЕВОЙ: plain-task-процесс (3 × bpmn:task, палитра bpmn.io, 0 listener'ов в XML) — КАЖДЫЙ из 3 шагов остановился и ждал клик (200) → финал {completed, «ЗАВЕРШЕНО»} (до round-03 проскакивали); (б) scriptTask+receiveTask — оба шага ждут клик → «ЗАВЕРШЕНО»; (в) нерегрессия: demoProcess (serviceTask) — шаги ждут клик → «ЗАВЕРШЕНО», повторный клик → 409, состояние не изменилось"
+  },
+  "ac_coverage": {
+    "AC-01": "PASS — IT 1–3: любой task-узел → wait-state (8 типов); ручной (а): после STARTED любого шага state = {id шага, имя} + pi != null (кликабельно)",
+    "AC-02": "PASS — IT 2 (8 шагов по очереди → steps/complete 204 → PROCESS_COMPLETED, 0 инстансов), IT 3 (plain → 204 → конец); ручной (а)/(б): каждый клик 200 → «ЗАВЕРШЕНО»",
+    "AC-03": "PASS — нерегрессия (TaskCompleteStepApiIT 12/12, ProcessStepStateIT 13/13, TaskEventConsumerIT 18/18 без изменений); ручной (в): после «ЗАВЕРШЕНО» — клик 409, состояние не изменилось",
+    "AC-04": "PASS — нерегрессия (409/404/400/503/502 + ApiError зелёные); ручной (в): 409 с ApiError.message",
+    "AC-05": "PASS — verify BUILD SUCCESS; tsc --noEmit 0 ошибок; vite build OK",
+    "AC-06": "PASS — git diff fde48b5 по process-model/**, process-gateway/**, process-ui/**, pom.xml* — ПУСТО; изменения process-engine = только StepNormalizationService + StepNormalizationServiceTest (fde48b5, разработчик) + новые IT (тестировщик); 15 IT-классов TASK-012 без изменений зелёные; IT process-model без изменений зелёные; Task (DTO) не тронут"
+  },
+  "dec011_by_type": "plain task ✅ (IT + ручной (а) 3 шага), scriptTask ✅ (IT + ручной (б)), businessRuleTask ✅ (IT), sendTask ✅ (IT), manualTask ✅ (IT), receiveTask ✅ (IT + ручной (б)), serviceTask ✅ (IT, нерегрессия TASK-012 + ручной (в)), userTask intact ✅ (IT)",
+  "defects": [
+    "DEF-001 (minor, open): модель с <documentation> без явного id при конверсии → недетерминированные байты (случайный UUID в id documentation) → редеплой «тех же» XML создаёт новую версию (repro: v1 depId 3033 → v2 depId 3036). Функционального влияния нет; решение — Q-TEST-01"
+  ],
+  "open_questions": [
+    "Q-TEST-01: DEF-001 (minor) — A) принять как остаточный риск (рекомендация) / B) фикс в round-03 / C) отдельная задача"
+  ],
+  "cleanup": "docker compose down выполнен: 0 process-контейнеров, 0 сетей (подтверждено docker ps / docker network ls); образ process-engine пересобран Jib (round-03, sha256 StepNormalizationService.class target == image) — оставлен в daemon; process-model/process-gateway — без изменений; /tmp/opencode/task013-r3/ и /tmp/opencode/task-013-verify-r3.log — удалены (rm -r/rm -f), подтверждено; embedded Kafka/Tomcat/H2 IT — остановлены JUnit",
+  "git_zones": "Зона тестировщика: 1 новый *IT.java (AllTaskTypesWaitStateIT) + 3 новых src/test/resources/it/*.bpmn + artifacts/TASK-013/03-testing/round-03/**. src/main, unit-тесты, process-ui, pom.xml* — НЕ тронуты. Коммиты не делаются (менеджер)",
+  "next_step": "delivery round-03 (финальная итерация DELIVERY)"
+}

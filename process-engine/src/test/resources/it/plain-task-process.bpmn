@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-013 round-03 (DEC-011, ADR-008, T-11): процесс, нарисованный
+       plain-задачами (палитра bpmn.io «Task» — &lt;bpmn:task&gt;):
+       start → task → end. ДО round-03 такой шаг автозавершался
+       («проскакивал» started→completed); ПОСЛЕ — ожидает «закончить шаг». -->
+  <process id="itPlainTaskProcess" name="IT Plain Task Process"
+           isExecutable="true" camunda:historyTimeToLive="30">
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="f1" sourceRef="startEvent" targetRef="plainStep"/>
+    <task id="plainStep" name="Plain шаг (палитра)"/>
+    <sequenceFlow id="f2" sourceRef="plainStep" targetRef="endEvent"/>
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>

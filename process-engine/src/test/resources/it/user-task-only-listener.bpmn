@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://net.tyt.process/bpmn-test">
+  <!-- TASK-013 round-03 (DEC-011, ADR-008 п.4, T-11): модель БЕЗ task-узлов,
+       требующих конверсии (только userTask), СО ВСЕМИ process-level
+       listener'ами → расширенная байтовая идемпотентность: исходные байты
+       без пересериализации (GET .../bpmn == исходный XML). -->
+  <process id="itUserTaskOnlyProcess" name="IT UserTask Only Process"
+           isExecutable="true" camunda:historyTimeToLive="30">
+    <extensionElements>
+      <camunda:executionListener event="end" delegateExpression="${processCompletionListener}"/>
+    </extensionElements>
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="f1" sourceRef="startEvent" targetRef="utStep"/>
+    <userTask id="utStep" name="User шаг intact"/>
+    <sequenceFlow id="f2" sourceRef="utStep" targetRef="endEvent"/>
+    <endEvent id="endEvent" name="End"/>
+  </process>
+</definitions>
