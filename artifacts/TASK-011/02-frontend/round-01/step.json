@@ -1,0 +1,75 @@
+{
+  "task_id": "TASK-011",
+  "step": "02-frontend",
+  "round": 1,
+  "role": "frontend",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "inputs": [
+    "skill:project-rules",
+    "references/stacks/frontend-react.md",
+    "artifacts/TASK-011/00-intake/requirements.md",
+    "artifacts/TASK-011/00-intake/decisions.md (DEC-001..DEC-006)",
+    "artifacts/TASK-011/01-architecture/design.md (рев. 1, §7.1/§7.2/§9)",
+    "artifacts/TASK-011/01-architecture/adr/ADR-001..004",
+    "artifacts/TASK-011/01-architecture/tasks.md (T-01..T-07)",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+    "process-ui/frontend/src/utils/bpmnDiagram.ts",
+    "process-ui/frontend/src/types/bpmn-moddle.d.ts",
+    "process-ui/frontend/src/styles.css",
+    "process-ui/frontend/package.json",
+    "registry.npmjs.org: bpmn-js-properties-panel@5.0.0 (установлен, экспорты проверены — гейт T-01 PASS)"
+  ],
+  "outputs": [
+    "02-frontend/round-01/plan.md",
+    "02-frontend/round-01/changes.md",
+    "02-frontend/round-01/self-check.md",
+    "02-frontend/round-01/questions-to-manager.md",
+    "02-frontend/round-01/step.json"
+  ],
+  "gate_t01": {
+    "verdict": "PASS",
+    "camunda_platform7_provider": "присутствует (CamundaPlatformPropertiesProviderModule; camunda: поля serviceTask/userTask подтверждены в бандле)",
+    "fallback_used": false,
+    "notes": "Фактический API 5.0.0 отличается от псевдокода design §9.2 (уточнение, предусмотренное §9.2/§14 R1): панель — внутренний модуль BpmnPropertiesPanelModule + конфиг propertiesPanel:{parent}; behaviors — default-экспорт субпути lib/camunda-platform (корневой lib/index.js отсутствует в тарабале); CSS assets/properties-panel.css. Подробности — plan.md."
+  },
+  "tasks_closed": ["T-01", "T-02", "T-03", "T-04", "T-05", "T-06", "T-07"],
+  "confirmed_commands": {
+    "npm_install_public_registry": "EXIT 0 (added 43, removed 7; без --legacy-peer-deps, без ERESOLVE)",
+    "node_tests_bpmnDiagram_unit": "EXIT 0 (12/12 тестов)",
+    "npx_tsc_noEmit": "EXIT 0",
+    "npm_run_build": "EXIT 0 (483 modules; chunk-size warning — ожидаемо, R2)",
+    "mvnw_verify": "BUILD SUCCESS (02:16 min; все 4 модуля; process-ui: npm ci + npm run build + копирование dist; process-engine IT: 31/0)"
+  },
+  "dist_size": { "before": "1020K (JS 726691 B + CSS 114991 B)", "after": "2.0M (JS 1700285 B + CSS 148406 B)", "delta": "+≈0,97 MB (R2)" },
+  "package_json": "+4 прямые зависимости bpmn.io строгой версии (NFR-02): bpmn-js-properties-panel@5.0.0, @bpmn-io/properties-panel@3.3.2, camunda-bpmn-js-behaviors@1.0.0, zeebe-bpmn-moddle@0.19.0; lock — в коммите, resolved новых → registry.npmjs.org (DEC-003)",
+  "files_touched": [
+    "process-ui/frontend/package.json",
+    "process-ui/frontend/package-lock.json",
+    "process-ui/frontend/src/components/ProcessEditorModal.tsx",
+    "process-ui/frontend/src/styles.css",
+    "process-ui/frontend/src/types/bpmn-js-properties-panel.d.ts",
+    "process-ui/frontend/src/types/camunda-bpmn-js-behaviors.d.ts",
+    "process-ui/frontend/tests/bpmnDiagram.unit.mjs"
+  ],
+  "files_untouched": [
+    "process-ui/frontend/src/utils/bpmnDiagram.ts",
+    "process-ui/frontend/src/api/processesApi.ts",
+    "process-ui/frontend/src/types/process.ts",
+    "process-ui/frontend/src/App.tsx",
+    "process-ui/frontend/src/components/ProcessListView.tsx",
+    "backend (process-engine/process-gateway/process-model, pom.xml — NFR-03)",
+    "bpmn-js@13.2.2 / bpmn-moddle@8.1.0 / camunda-bpmn-moddle@7.0.1 (ADR-002)"
+  ],
+  "open_questions": [],
+  "risks": [
+    "Браузерный ручной сценарий 1–6 не выполнен в headless-среде суб-агента — закреплён чек-листом для IT/DELIVERY (self-check.md).",
+    "В рабочем дереве были незакоммиченные изменения других задач; коммит шага включает всю зону process-ui/frontend/** (см. self-check.md, «Git-статус зоны») — менеджеру для учёта при приёмке.",
+    "CSS панели — глобальные классы .bio-properties-panel*, не переопределялись (R5); визуальная проверка — в DELIVERY."
+  ],
+  "cleanup": {
+    "started_by_me": ["./mvnw -B verify (фоновый) — завершён"],
+    "pre_existing_not_mine": ["Docker-стенд process-gateway/process-engine/process-model/kafka — работал до начала раунда, не останавливал"]
+  },
+  "next_step": "delivery"
+}

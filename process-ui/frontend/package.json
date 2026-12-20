@@ -7,8 +7,15 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@bpmn-io/properties-panel": "3.3.2",
+    "bpmn-js": "13.2.2",
+    "bpmn-js-properties-panel": "5.0.0",
+    "bpmn-moddle": "8.1.0",
+    "camunda-bpmn-js-behaviors": "1.0.0",
+    "camunda-bpmn-moddle": "7.0.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "zeebe-bpmn-moddle": "0.19.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

@@ -5,16 +5,24 @@ interface Props {
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
+  /** «Редактировать» — App подгружает текущий BPMN и открывает моделлер (DEC-003). */
+  onEdit: (process: ProcessDefinition) => void;
+  /** «Удалить» — App открывает подтверждение каскадного удаления (DEC-004). */
+  onDelete: (process: ProcessDefinition) => void;
 }
 
 /** Таблица загруженных определений процессов (FR-03, DESIGN.md §9.2):
  *  ключ/имя/версия/время деплоя + кнопка перезагрузки + состояния
- *  (загрузка / ошибка / пусто). */
+ *  (загрузка / ошибка / пусто). Нативная колонка «Действия» с кнопками
+ *  «Редактировать»/«Удалить» на каждую строку (ADR-005, NFR-02 — без
+ *  иконочных библиотек). */
 export default function ProcessListView({
   processes,
   loading,
   error,
   onRefresh,
+  onEdit,
+  onDelete,
 }: Props) {
   return (
     <div>
@@ -42,6 +50,7 @@ export default function ProcessListView({
               <th>Имя</th>
               <th>Версия</th>
               <th>Время деплоя</th>
+              <th>Действия</th>
             </tr>
           </thead>
           <tbody>
@@ -51,6 +60,22 @@ export default function ProcessListView({
                 <td>{process.name ?? '—'}</td>
                 <td>{process.version}</td>
                 <td>{formatInstant(process.deploymentTime)}</td>
+                <td className="process-actions">
+                  <button
+                    type="button"
+                    className="action-btn"
+                    onClick={() => onEdit(process)}
+                  >
+                    Редактировать
+                  </button>
+                  <button
+                    type="button"
+                    className="action-btn danger"
+                    onClick={() => onDelete(process)}
+                  >
+                    Удалить
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

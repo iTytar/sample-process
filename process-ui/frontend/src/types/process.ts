@@ -14,5 +14,18 @@ export interface ProcessDefinition {
   resourceName: string | null;
 }
 
+/** Текущий BPMN-ресурс последней версии определения — зеркало dto.ProcessBpmnDto
+ *  (design.md §4.1, ADR-002). Отдаётся по GET /api/v1/processes/{key}/bpmn. */
+export interface ProcessBpmn {
+  processKey: string;
+  version: number;
+  deploymentId: string;
+  /** Имя BPMN-ресурса (может быть null) — используется как имя файла при
+   *  обратном деплое из моделлера (ADR-001). */
+  resourceName: string | null;
+  /** Содержимое BPMN 2.0 XML последней версии. */
+  bpmnXml: string;
+}
+
 /** Разделы приложения (боковое меню, ADR-004): 'tasks' | 'processes'. */
 export type ActiveView = 'tasks' | 'processes';

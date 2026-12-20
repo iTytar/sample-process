@@ -289,3 +289,85 @@ header h1 {
 button:disabled {
   opacity: 0.6;
 }
+
+/* --- Кнопки действий в таблице процессов (ADR-005, NFR-02: нативные) --- */
+.process-actions {
+  white-space: nowrap;
+}
+
+.process-actions .action-btn {
+  padding: 0.2rem 0.6rem;
+  margin-right: 0.4rem;
+  cursor: pointer;
+}
+
+.process-actions .action-btn.danger {
+  color: #b00020;
+}
+
+/* --- Панель моделлера bpmn-js (design.md §9.1/§9.2, ADR-003/004): широкая
+       панель «canvas + свойства-панель», стили локализованы под классами
+       .process-editor*, не конфликтуют с styles.css; точечные переопределения
+       CSS самой панели — только под .process-editor-props (design §14, R5) --- */
+.modal-panel:has(.process-editor) {
+  max-width: 88rem;
+  width: 95vw;
+}
+
+.process-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.process-editor h2 {
+  margin: 0;
+}
+
+/* Раскладка: canvas слева, свойства-панель справа (ADR-003, FR-01) */
+.process-editor-body {
+  display: flex;
+  flex-direction: row;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.process-editor-canvas {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 60vh;
+  min-height: 24rem;
+  border: 1px solid #888;
+  border-radius: 0.25rem;
+  background: #fff;
+}
+
+/* Свойства-панель bpmn.io (контейнер `propertiesPanel: { parent }`):
+   фиксированная ширина, высота как у canvas; на узких экранах сжимается
+   до min 18rem (design §9.1). Контент панели рендерит сама библиотека —
+   её внутренние классы (.bio-properties-panel*) глобально не переопределяем. */
+.process-editor-props {
+  flex: 0 0 22rem;
+  min-width: 18rem;
+  height: 60vh;
+  min-height: 24rem;
+  overflow: auto;
+  border: 1px solid #888;
+  border-radius: 0.25rem;
+  background: #fff;
+}
+
+.process-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.process-editor-actions input[type='file'] {
+  max-width: 100%;
+}
+
+/* --- Подтверждение каскадного удаления (ADR-005, DEC-004) --- */
+.delete-confirm p {
+  margin: 0 0 0.75rem;
+}

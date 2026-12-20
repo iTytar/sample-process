@@ -1,5 +1,5 @@
 import { ApiError } from './tasksApi';
-import type { ProcessDefinition } from '../types/process';
+import type { ProcessBpmn, ProcessDefinition } from '../types/process';
 
 // Доступ к API — через process-gateway (same-origin, DEC-003, ADR-003):
 // браузер обращается только к 8080 (gateway), который проксирует
@@ -57,6 +57,28 @@ export async function startProcess(
     },
   );
   return parseResponse<StartProcessResponse>(response);
+}
+
+/** Текущий BPMN-XML последней версии определения — GET /api/v1/processes/{key}/bpmn
+ *  (design.md §4.1, ADR-002). Для кнопки «Редактировать». Пути — относительные (NFR-03). */
+export async function getProcessBpmn(processKey: string): Promise<ProcessBpmn> {
+  const response = await fetch(
+    `${PROCESSES_URL}/${encodeURIComponent(processKey)}/bpmn`,
+    { headers: { Accept: 'application/json' } },
+  );
+  return parseResponse<ProcessBpmn>(response);
+}
+
+/** Каскадное удаление всех версий процесса — DELETE /api/v1/processes/{key}
+ *  (design.md §4.2, ADR-003). Успех — 204 No Content (тело отсутствует), поэтому
+ *  тело не читаем: `checkResponse` (response.ok покрывает 204), 404/400/500
+ *  бросают `ApiError` с сообщением. Пути — относительные (NFR-03). */
+export async function deleteProcess(processKey: string): Promise<void> {
+  const response = await fetch(
+    `${PROCESSES_URL}/${encodeURIComponent(processKey)}`,
+    { method: 'DELETE', headers: { Accept: 'application/json' } },
+  );
+  await checkResponse(response);
 }
 
 // --- вспомогательные (минимальная копия логики tasksApi, ADR-005) ---

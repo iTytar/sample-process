@@ -1,24 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
-import { associateTaskProcess, listTasks } from './api/tasksApi';
-import { listProcesses } from './api/processesApi';
+import { ApiError, associateTaskProcess, listTasks } from './api/tasksApi';
+import {
+  deleteProcess,
+  getProcessBpmn,
+  listProcesses,
+} from './api/processesApi';
 import type { TaskPage } from './types/task';
-import type { ActiveView, ProcessDefinition } from './types/process';
+import type { ActiveView, ProcessBpmn, ProcessDefinition } from './types/process';
 import TaskListView from './components/TaskListView';
 import TaskCreateForm from './components/TaskCreateForm';
 import ProcessListView from './components/ProcessListView';
-import ProcessCreateModal from './components/ProcessCreateModal';
+import ProcessEditorModal from './components/ProcessEditorModal';
 import LaunchProcessModal from './components/LaunchProcessModal';
 import Sidebar from './components/Sidebar';
 import Modal from './components/Modal';
 
 const PAGE_SIZE = 20;
 
-/** Корневой компонент (design.md §9.1, ADR-004): постоянное боковое меню
- *  «Задачи / Процессы» (Sidebar) + условный контент. Раздел «Задачи» — это
+/** Корневой компонент (design.md §9.1-/9.3, ADR-004/005): постоянное боковое
+ *  меню «Задачи / Процессы» (Sidebar) + условный контент. Раздел «Задачи» — это
  *  существующая функциональность TASK-006 (список, модал создания) + иконка
- *  «Запуск»/модал запуска процесса (ADR-006, TASK-008) — ручная смена статуса
- *  удалена (FR-05, DEC-004). Раздел «Процессы» — ProcessListView + модал
- *  деплоя BPMN. Данные — через gateway (same-origin). */
+ *  «Запуск»/модал запуска процесса (ADR-006, TASK-008) — без изменений.
+ *  Раздел «Процессы» — ProcessListView + моделлер bpmn-js (ProcessEditorModal,
+ *  create/edit) + подтверждение каскадного удаления. Данные — через gateway
+ *  (same-origin). */
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('tasks');
 
@@ -82,11 +87,10 @@ export default function App() {
     [closeLaunch, refreshCurrent],
   );
 
-  // --- раздел «Процессы» (FR-03..06) ---
+  // --- раздел «Процессы» (FR-01..06) ---
   const [processes, setProcesses] = useState<ProcessDefinition[] | null>(null);
   const [processError, setProcessError] = useState<string | null>(null);
   const [processLoading, setProcessLoading] = useState(false);
-  const [isCreateProcessOpen, setIsCreateProcessOpen] = useState(false);
 
   const loadProcesses = useCallback(async () => {
     setProcessLoading(true);
@@ -110,12 +114,86 @@ export default function App() {
     }
   }, [activeView, loadProcesses]);
 
-  const closeCreateProcess = useCallback(() => setIsCreateProcessOpen(false), []);
+  /** Состояние панели моделлера (design.md §3.3, ADR-005): null — закрыта;
+   *  'create' — новый процесс; 'edit' — предзагрузка текущего BPMN. */
+  const [editor, setEditor] = useState<{
+    mode: 'create' | 'edit';
+    processKey?: string;
+    initialBpmn?: string;
+    resourceName?: string;
+  } | null>(null);
+  /** Ключ процесса, ожидающего подтверждения каскадного удаления (ADR-005). */
+  const [deleteKey, setDeleteKey] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const onProcessCreated = useCallback(() => {
-    closeCreateProcess();
-    void loadProcesses(); // после деплоя — перезапросить список (design.md §9.3)
-  }, [closeCreateProcess, loadProcesses]);
+  const closeEditor = useCallback(() => setEditor(null), []);
+  const closeDelete = useCallback(() => {
+    setDeleteKey(null);
+    setDeleteError(null);
+  }, []);
+
+  /** После успешного деплоя (201): закрыть панель и обновить список (AC-02). */
+  const onSaved = useCallback(() => {
+    closeEditor();
+    void loadProcesses();
+  }, [closeEditor, loadProcesses]);
+
+  /** «Редактировать» (DEC-003): подгрузить текущий BPMN по ключу и открыть
+   *  моделлер в режиме 'edit'. Ошибка загрузки (404/500) — error-блок в списке,
+   *  редактор не открывается (AC-05). */
+  const onEdit = useCallback(
+    async (process: ProcessDefinition) => {
+      try {
+        const bpmn: ProcessBpmn = await getProcessBpmn(process.processKey);
+        setEditor({
+          mode: 'edit',
+          processKey: bpmn.processKey,
+          initialBpmn: bpmn.bpmnXml,
+          resourceName: bpmn.resourceName ?? undefined,
+        });
+      } catch (err) {
+        setProcessError(
+          err instanceof Error ? err.message : 'Не удалось загрузить схему',
+        );
+      }
+    },
+    [],
+  );
+
+  /** «Удалить» (DEC-004): подтверждение каскадного удаления по подтверждению. */
+  const onDelete = useCallback((process: ProcessDefinition) => {
+    setDeleteError(null);
+    setDeleteKey(process.processKey);
+  }, []);
+
+  /** По «Удалить» в модале подтверждения: deleteProcess(key) → 204 → закрыть +
+   *  refresh; 404 (уже удалено) → сообщение + перезапрос; иные → error-блок. */
+  const confirmDelete = useCallback(async () => {
+    if (!deleteKey) {
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await deleteProcess(deleteKey);
+      setDeleteKey(null);
+      await loadProcesses();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        // уже удалён: сообщение в списке + перезапрос списка (AC-04)
+        setDeleteKey(null);
+        setProcessError('Процесс уже был удалён — список обновлён.');
+        await loadProcesses();
+      } else {
+        setDeleteError(
+          err instanceof Error ? err.message : 'Ошибка удаления процесса',
+        );
+      }
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [deleteKey, loadProcesses]);
 
   return (
     <div className="app">
@@ -181,15 +259,61 @@ export default function App() {
             </>
           ) : (
             <>
-              <Modal
-                open={isCreateProcessOpen}
-                onClose={closeCreateProcess}
-                title="Добавить процесс"
-              >
-                <ProcessCreateModal
-                  onCancel={closeCreateProcess}
-                  onCreated={onProcessCreated}
+              {/* Моделлер (create/edit) — поверх списка. Монтируется только при
+                  открытии: моделлер переинициализируется при каждом открытии. */}
+              {editor?.mode === 'create' && (
+                <ProcessEditorModal
+                  mode="create"
+                  processKey={editor.processKey}
+                  onCancel={closeEditor}
+                  onSaved={onSaved}
                 />
+              )}
+              {editor?.mode === 'edit' && (
+                <ProcessEditorModal
+                  mode="edit"
+                  processKey={editor.processKey}
+                  initialBpmn={editor.initialBpmn}
+                  resourceName={editor.resourceName}
+                  onCancel={closeEditor}
+                  onSaved={onSaved}
+                />
+              )}
+
+              {/* Подтверждение каскадного удаления (ADR-005, DEC-004) */}
+              <Modal
+                open={deleteKey !== null}
+                onClose={closeDelete}
+                title="Удалить процесс"
+              >
+                <div className="delete-confirm">
+                  <p>
+                    Удалить процесс {deleteKey}? Все версии и инстансы будут
+                    удалены безвозвратно.
+                  </p>
+                  {deleteError && (
+                    <div className="error" role="alert">
+                      {deleteError}
+                    </div>
+                  )}
+                  <div className="form-actions">
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={confirmDelete}
+                      disabled={deleteBusy}
+                    >
+                      {deleteBusy ? 'Удаление…' : 'Удалить'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeDelete}
+                      disabled={deleteBusy}
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                </div>
               </Modal>
 
               <section>
@@ -198,7 +322,7 @@ export default function App() {
                   <button
                     type="button"
                     className="new-task-btn"
-                    onClick={() => setIsCreateProcessOpen(true)}
+                    onClick={() => setEditor({ mode: 'create' })}
                   >
                     Добавить процесс
                   </button>
@@ -208,6 +332,8 @@ export default function App() {
                   loading={processLoading}
                   error={processError}
                   onRefresh={loadProcesses}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
                 />
               </section>
             </>
