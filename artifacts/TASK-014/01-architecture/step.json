@@ -1,0 +1,59 @@
+{
+  "task_id": "TASK-014",
+  "step": "01-architecture",
+  "round": 1,
+  "role": "architect",
+  "revision": 1,
+  "status": "DONE",
+  "verdict": "READY_FOR_DEVELOPMENT",
+  "inputs": [
+    "artifacts/TASK-014/00-intake/requirements.md (FR-01..07, NFR-01..05, AC-01..05)",
+    "artifacts/TASK-014/00-intake/decisions.md (DEC-001..003)",
+    "artifacts/TASK-014/00-intake/questions.md (Q-USER-01..03)",
+    "root pom.xml; process-model/pom.xml; process-engine/pom.xml; process-gateway/pom.xml",
+    "process-model/src/main/java/net/tyt/process/model/{domain,dto,event,client,controller,service,repository,kafka,exception}/**",
+    "process-engine/src/main/java/net/tyt/process/engine/{dto,event,controller,service,kafka,listener,exception}/**",
+    "process-model/src/test/** (unit + IT — ссылки на пакеты, grep), process-engine/src/test/** (IT — без Java-импортов event/dto, grep)"
+  ],
+  "outputs": [
+    "01-architecture/design.md (цели, целевая структура пакетов/модулей, состав process-common, сигнатуры toDomain/fromDomain, план миграции T-01..T-06, риски R1..R8, матрица покрытия FR/NFR/AC)",
+    "01-architecture/adr/ADR-001-модуль-process-common-и-направление-зависимостей.md",
+    "01-architecture/adr/ADR-002-состав-process-common-и-фабрика-CloudEvent-of.md",
+    "01-architecture/adr/ADR-003-конверсии-entity-domain-todomain-fromdomain.md",
+    "01-architecture/adr/ADR-004-размещение-urgency-и-enum-ов-typetype-string.md",
+    "01-architecture/tasks.md (T-01..T-06 + блок тестировщика; без UI-задач)",
+    "01-architecture/questions-to-manager.md (Q-ARCH-01)"
+  ],
+  "coverage": {
+    "FR-01": "design.md §3.3; ADR-003; tasks T-02",
+    "FR-02": "design.md §7 (сигнатуры); ADR-003; tasks T-04",
+    "FR-03": "design.md §3.3; tasks T-03 (ApiError — T-05)",
+    "FR-04": "design.md §3.1/§3.2/§4; ADR-001/002; tasks T-01",
+    "FR-05": "design.md §4 (перенос + удаление дублей); ADR-002; tasks T-01/T-05/T-06",
+    "FR-06": "design.md §7.2; ADR-003; tasks T-04",
+    "FR-07": "design.md §3.3; ADR-004 (Urgency — domain)",
+    "NFR-01": "design.md §5/§11; ADR-002/004 (JSON-совместимость, eventType=String)",
+    "NFR-02": "design.md §6 (схема/DDL без изменений, @Enumerated STRING)",
+    "NFR-03": "design.md §12 (зелёный reactor после каждой задачи, исключение Q-ARCH-01)",
+    "NFR-04": "design.md §3.2/§11 (common: jackson-annotations + starter-test; версии из BOM)",
+    "NFR-05": "design.md §2 (process-ui/gateway — 0 изменений)",
+    "AC-01": "tasks T-02 (jpa/*Entity, @Entity вне domain)",
+    "AC-02": "design.md §7.1 п.3; ADR-003; tasks T-04 (round-trip unit-тесты)",
+    "AC-03": "tasks T-03 (dto→domain) + T-05 (ApiError, пакет dto исчезает)",
+    "AC-04": "tasks T-01 (модуль + 4 контракта), T-05/T-06 (отсутствие дублей, grep-критерии)",
+    "AC-05": "все T + TESTING (IT без изменения JSON-ассертов)"
+  },
+  "key_decisions": {
+    "process-common": "4 класса: api.ApiError(+FieldError), event.CloudEvent(+of(source,type,payload)), event.TaskEventPayload(String eventType, 6-арг конструктор), engine.EngineOutcome; пакет net.tyt.process.common; без Spring/JPA; без Jib/spring-boot-maven-plugin",
+    "не в common": "ProcessStep (model vs engine — разные лимиты валидации, NFR-01), TaskEvent (engine-specific), CompleteStep*/StartProcess*/ProcessDefinition/ProcessBpmnDto (только engine), Urgency/Task/TaskState/TaskPage/TaskEntry/TaskProcessLink (только model)",
+    "конверсии": "toDomain()/fromDomain(...) — ADR-003: acknoledged = derived (Task.withAcknoledged), sourceEventId = persistence-only, новый domain-record ProcessStepTracker, firstActiveStep → Optional<ProcessStepTracker>",
+    "Urgency/enum": "Urgency — model.domain (ADR-004 U1); TaskEvent — engine (E1): common eventType = String, JSON байт-совместим (event.name())"
+  },
+  "open_questions": 1,
+  "open_question_ids": ["Q-ARCH-01 (3 model-IT импортируют удаляемый model.event; гейт 'mvn verify зелёный' недостижим без отклонения зоны; рекомендация: механическое обновление импортов разработчиком по прямому указанию пользователя)"],
+  "risks": ["R1: IT-импорты (Q-ARCH-01, блокирующий до решения)", "R2: JPQL FQN", "R3: версионный разнобой Jackson model 4.2.0 / engine 4.0.4", "R4: поведение на неизвестный eventType (снято: String)", "R5: derived/persistence-only поля", "R6: DDL при переименовании (явные @Table)", "R7: порядок/имена полей record в JSON", "R8: 3 вызова event.name() в engine-слушателях"],
+  "next_step": "architecture_approval (менеджер; после решения Q-ARCH-01 — либо сразу, либо рев. 2 design/tasks)",
+  "notes": "UI-задач нет (process-ui не затрагивается). process-gateway — 0 изменений (зависимость от common не получает). Обновление manifest.json/history.md и git-коммит 'TASK-014: 01-architecture round-1' — зона менеджера (авто-коммит включён).",
+  "started_at": "2026-12-22T10:30:00Z",
+  "finished_at": "2026-12-22T11:30:00Z"
+}
