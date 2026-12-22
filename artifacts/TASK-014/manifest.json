@@ -1,14 +1,15 @@
 {
   "id": "TASK-014",
   "title": "Рефакторинг: jpa-слой со сущностями *Entity, доменная модель из dto, общий модуль process-common",
-  "status": "ARCHITECTURE_APPROVAL",
+  "status": "DEVELOPMENT",
   "round": 1,
   "max_rounds": 3,
   "auto_commit": true,
-  "current_step": "architecture_approval",
-  "updated_at": "2026-12-22T11:35:00Z",
+  "current_step": "development",
+  "updated_at": "2026-12-22T12:00:00Z",
   "gates": {
     "intake": "passed",
-    "architecture": "passed_rev1"
+    "architecture": "passed_rev1",
+    "architecture_approval": "passed"
   }
 }
