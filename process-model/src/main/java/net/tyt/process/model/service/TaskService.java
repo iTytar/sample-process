@@ -10,10 +10,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import net.tyt.process.model.TaskProperties;
-import net.tyt.process.model.dto.Task;
-import net.tyt.process.model.dto.TaskPage;
-import net.tyt.process.model.dto.TaskProcessLink;
-import net.tyt.process.model.dto.TaskState;
+import net.tyt.process.model.domain.Task;
+import net.tyt.process.model.domain.TaskPage;
+import net.tyt.process.model.domain.TaskProcessLink;
+import net.tyt.process.model.domain.TaskState;
 import net.tyt.process.model.exception.TaskAlreadyInProcessException;
 import net.tyt.process.model.exception.TaskNotFoundException;
 import net.tyt.process.model.repository.TaskRepository;
@@ -28,9 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
  * Сервис задач (design.md §9, §6.3). Публичный интерфейс — контракт
  * unit-тестов (§14.1). Системные времена — через инжектируемый {@link Clock}.
  *
- * <p>Конвенция импортов (design.md §8): публичный контракт — simple-name
- * классов {@code dto.*}; сущности {@code domain.*} в этом классе
- * обозначаются полностью квалифицированными именами.
+ * <p>Конвенция импортов (TASK-014, design.md §7.2): публичный контракт —
+ * simple-name классов доменной модели {@code domain.*}; сущности
+ * {@code jpa.*Entity} в этом классе обозначаются полностью
+ * квалифицированными именами, конвертация на границе —
+ * {@code toDomain()}/{@code fromDomain()} (FR-06).
  *
  * <p><b>TASK-013 (ADR-006):</b> состояние задачи — {@code ProcessStep{id, name}}
  * (новая колонка {@code task_state.state_id}); флаг задачи
@@ -68,23 +70,23 @@ public class TaskService {
     @Transactional
     public Task createTask(Task request) {
         Instant now = clock.instant();
-        net.tyt.process.model.domain.Task saved = taskRepository.save(
-                new net.tyt.process.model.domain.Task(
+        net.tyt.process.model.jpa.TaskEntity saved = taskRepository.save(
+                new net.tyt.process.model.jpa.TaskEntity(
                         request.name(), request.urgency(), request.assignee(), now));
-        stateRepository.save(new net.tyt.process.model.domain.TaskState(
+        stateRepository.save(new net.tyt.process.model.jpa.TaskStateEntity(
                 saved, TaskProperties.STATE_ID_INITIAL,
                 taskProperties.getTask().getInitialState(), now, 1L));
         // новая задача: состояние {initial, …}, processInstanceId == null →
         // acknoledged = true (ADR-006 §4)
-        return saved.toDto(true);
+        return saved.toDomain().withAcknoledged(true);
     }
 
     /** Возвращает задачу; при отсутствии — {@link TaskNotFoundException} (→ 404). */
     @Transactional(readOnly = true)
     public Task getTask(UUID id) {
-        net.tyt.process.model.domain.Task task = taskRepository.findById(id)
+        net.tyt.process.model.jpa.TaskEntity task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException(id));
-        return task.toDto(isAcknoledged(currentStateOf(task).getStateId(),
+        return task.toDomain().withAcknoledged(isAcknoledged(currentStateOf(task).getStateId(),
                 task.getProcessInstanceId()));
     }
 
@@ -98,7 +100,7 @@ public class TaskService {
             throw new TaskNotFoundException(id);
         }
         return stateRepository.findByTaskIdOrderBySeqAsc(id).stream()
-                .map(net.tyt.process.model.domain.TaskState::toDto)
+                .map(net.tyt.process.model.jpa.TaskStateEntity::toDomain)
                 .toList();
     }
 
@@ -113,7 +115,7 @@ public class TaskService {
             throw new TaskNotFoundException(id);
         }
         return stateRepository.findFirstByTaskIdOrderBySeqDesc(id)
-                .map(net.tyt.process.model.domain.TaskState::toDto)
+                .map(net.tyt.process.model.jpa.TaskStateEntity::toDomain)
                 .orElseThrow(() -> new IllegalStateException(
                         "История состояний задачи пуста: " + id));
     }
@@ -132,17 +134,17 @@ public class TaskService {
      */
     @Transactional
     public TaskState changeState(UUID id, TaskState request) {
-        net.tyt.process.model.domain.Task task = taskRepository.findById(id)
+        net.tyt.process.model.jpa.TaskEntity task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException(id));
         Long nextSeq = stateRepository.findFirstByTaskIdOrderBySeqDesc(id)
-                .map(net.tyt.process.model.domain.TaskState::getSeq)
+                .map(net.tyt.process.model.jpa.TaskStateEntity::getSeq)
                 .orElse(0L) + 1L;
         Instant now = clock.instant();
-        net.tyt.process.model.domain.TaskState saved = stateRepository.save(
-                new net.tyt.process.model.domain.TaskState(task,
+        net.tyt.process.model.jpa.TaskStateEntity saved = stateRepository.save(
+                new net.tyt.process.model.jpa.TaskStateEntity(task,
                         request.state().id(),
                         truncateStateName(request.state().name()), now, nextSeq));
-        return saved.toDto();
+        return saved.toDomain();
     }
 
     /**
@@ -162,26 +164,27 @@ public class TaskService {
      */
     @Transactional(readOnly = true)
     public TaskPage listTasks(int page, int size) {
-        Page<net.tyt.process.model.domain.Task> pageResult =
+        Page<net.tyt.process.model.jpa.TaskEntity> pageResult =
                 taskRepository.findAll(PageRequest.of(page, size,
                         Sort.by("createdAt").descending()));
         List<UUID> ids = pageResult.getContent().stream()
-                .map(net.tyt.process.model.domain.Task::getId)
+                .map(net.tyt.process.model.jpa.TaskEntity::getId)
                 .toList();
-        Map<UUID, net.tyt.process.model.domain.TaskState> latest =
+        Map<UUID, net.tyt.process.model.jpa.TaskStateEntity> latest =
                 ids.isEmpty() ? Map.of() : stateRepository.findLatestByTaskIdIn(ids).stream()
                         .collect(Collectors.toMap(
                                 s -> s.getTask().getId(),
                                 Function.identity()));
-        List<net.tyt.process.model.dto.TaskEntry> content = new ArrayList<>();
-        for (net.tyt.process.model.domain.Task t : pageResult.getContent()) {
-            net.tyt.process.model.domain.TaskState st = latest.get(t.getId());
+        List<net.tyt.process.model.domain.TaskEntry> content = new ArrayList<>();
+        for (net.tyt.process.model.jpa.TaskEntity t : pageResult.getContent()) {
+            net.tyt.process.model.jpa.TaskStateEntity st = latest.get(t.getId());
             if (st == null) {
                 throw new IllegalStateException("Отсутствует состояние задачи: " + t.getId());
             }
-            content.add(new net.tyt.process.model.dto.TaskEntry(
-                    t.toDto(isAcknoledged(st.getStateId(), t.getProcessInstanceId())),
-                    st.toDto()));
+            content.add(new net.tyt.process.model.domain.TaskEntry(
+                    t.toDomain().withAcknoledged(isAcknoledged(st.getStateId(),
+                            t.getProcessInstanceId())),
+                    st.toDomain()));
         }
         return new TaskPage(content, pageResult.getNumber(), pageResult.getSize(),
                 pageResult.getTotalElements(), pageResult.getTotalPages());
@@ -226,20 +229,20 @@ public class TaskService {
      */
     @Transactional
     public Task associateProcess(UUID id, TaskProcessLink link) {
-        net.tyt.process.model.domain.Task task = taskRepository.findById(id)
+        net.tyt.process.model.jpa.TaskEntity task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException(id));
         if (task.getProcessInstanceId() != null) {
             throw new TaskAlreadyInProcessException(id);
         }
         task.setProcessInstanceId(link.processInstanceId());
         task.setProcessKey(link.processKey());
-        return task.toDto(isAcknoledged(currentStateOf(task).getStateId(),
+        return task.toDomain().withAcknoledged(isAcknoledged(currentStateOf(task).getStateId(),
                 task.getProcessInstanceId()));
     }
 
     /** Текущая запись состояния задачи — с {@code max(seq)} (инвариант: непустая). */
-    private net.tyt.process.model.domain.TaskState currentStateOf(
-            net.tyt.process.model.domain.Task task) {
+    private net.tyt.process.model.jpa.TaskStateEntity currentStateOf(
+            net.tyt.process.model.jpa.TaskEntity task) {
         return stateRepository.findFirstByTaskIdOrderBySeqDesc(task.getId())
                 .orElseThrow(() -> new IllegalStateException(
                         "История состояний задачи пуста: " + task.getId()));

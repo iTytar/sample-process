@@ -103,6 +103,13 @@
   </dependencyManagement>
 
   <dependencies>
+    <!-- TASK-014 (ADR-002): общие контракты (ApiError, CloudEvent,
+         TaskEventPayload) — модуль process-common. -->
+    <dependency>
+      <groupId>net.tyt.process</groupId>
+      <artifactId>process-common</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>

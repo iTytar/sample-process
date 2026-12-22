@@ -1,160 +1,72 @@
 package net.tyt.process.model.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Задача (FR-01, design.md §5.1).
+ * DTO задачи — ровно 2 DTO, по одному на сущность (ADR-008, design.md §7.2).
+ * Тело POST /api/v1/tasks (вход) и GET/POST /api/v1/tasks/{id} (выход).
  *
- * <p>{@code id} генерируется приложением ({@link UUID#randomUUID()} в
- * конструкторе — ADR-002); {@code createdAt} присваивается системой.
- * Коллекция истории на сущности не отображается (ADR-002) — чтение
- * истории идёт через {@code TaskStateRepository} (design.md §5.4).
+ * <p>Системные поля: {@code id} (генерируется доменом) и
+ * {@code createdAt} (из {@code Clock}) — ограничений на входе не имеют,
+ * при создании из тела запроса игнорируются (§7.2).
+ *
+ * @param id        идентификатор задачи, UUID (система)
+ * @param name      название задачи — обязательно, 1..255 (FR-01)
+ * @param urgency   срочность — обязательна; LOW/MEDIUM/HIGH/CRITICAL (DEC-003);
+ *                  невалидное значение в JSON → 400 (design.md §7.3)
+ * @param assignee  исполнитель — опционально, 0..255, {@code null} допустим (DEC-009)
+ * @param createdAt момент создания, ISO-8601 UTC (система, ADR-003)
+ * @param acknoledged признак «задача в начальном состоянии и процесс не запущен»
+ *                   (переименован из {@code launchable} — DEC-006, TASK-013:
+ *                   чистое переименование, логика без изменений, ADR-006 §4):
+ *                   вычисляется в process-model как
+ *                   {@code state.id == "initial" && processInstanceId == null};
+ *                   системное, на входе POST /api/v1/tasks не участвует
+ *                   (игнорируется, §7.2). Boxed {@link Boolean}
+ *                   (DEC-009): при отсутствии поля в теле запроса —
+ *                   {@code null}, и Jackson 3 не падает на {@code null → boolean};
+ *                   в ответе всегда {@code true}/{@code false}.
+ * @param processKey ключ определения запущенного процесса — nullable; {@code null}
+ *                   до запуска (AC-10); системное/внешнее, на входе
+ *                   POST /api/v1/tasks не участвует (ADR-007, ревизия 2)
+ * @param processInstanceId идентификатор запущенного инстанса процесса —
+ *                   nullable; {@code null} до запуска (AC-08/AC-10);
+ *                   системное/внешнее, на входе POST /api/v1/tasks не участвует
+ *                   (ADR-007, ревизия 2)
  */
-@Entity
-@Table(name = "task")
-public class Task {
-
-    @Id
-    private UUID id;
-
-    @Column(name = "name", nullable = false, length = 255)
-    private String name;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "urgency", nullable = false, length = 16)
-    private Urgency urgency;
-
-    @Column(name = "assignee", length = 255)
-    private String assignee;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+public record Task(
+        UUID id,
+        @NotBlank(message = "не может быть пустым")
+        @Size(max = 255, message = "длина не должна превышать 255 символов")
+        String name,
+        @NotNull(message = "не может отсутствовать")
+        Urgency urgency,
+        @Size(max = 255, message = "длина не должна превышать 255 символов")
+        String assignee,
+        Instant createdAt,
+        Boolean acknoledged,
+        String processKey,
+        String processInstanceId) {
 
     /**
-     * Идентификатор запущенного инстанса процесса (Camunda) — nullable (ADR-007,
-     * ревизия 2, DEC-010): {@code null} до запуска; устанавливается обратной
-     * связью {@code POST /api/v1/tasks/{id}/process} и (резервно) потребителем.
-     * Основание защиты от повторного запуска (AC-08) и резервной корреляции (AC-04).
-     */
-    @Column(name = "process_instance_id", length = 64)
-    private String processInstanceId;
-
-    /**
-     * Ключ определения запущенного процесса — nullable (ADR-007, ревизия 2).
-     * Приходит только синхронной обратной связью; в событии движка отсутствует,
-     * поэтому в резервном сценарии остаётся {@code null}.
-     */
-    @Column(name = "process_key", length = 255)
-    private String processKey;
-
-    /** Для JPA. */
-    protected Task() {
-    }
-
-    /**
-     * Создаёт задачу с явным системным временем создания (передаёт
-     * сервис из инжектированного {@code Clock}, design.md §9).
-     */
-    public Task(String name, Urgency urgency, String assignee, Instant createdAt) {
-        this(UUID.randomUUID(), name, urgency, assignee, createdAt);
-    }
-
-    /**
-     * Создаёт задачу с заданным id — полный зеркальный маппинг из DTO
-     * (ADR-008: {@link #fromDto}) и отсоединённая ссылка на задачу
-     * (только id) в {@code TaskState.fromDto}. Служебный: сервисы
-     * сущности из него не сохраняют.
-     */
-    Task(UUID id, String name, Urgency urgency, String assignee, Instant createdAt) {
-        this.id = id;
-        this.name = name;
-        this.urgency = urgency;
-        this.assignee = assignee;
-        this.createdAt = createdAt;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public Urgency getUrgency() {
-        return urgency;
-    }
-
-    public String getAssignee() {
-        return assignee;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public String getProcessInstanceId() {
-        return processInstanceId;
-    }
-
-    public String getProcessKey() {
-        return processKey;
-    }
-
-    /**
-     * Устанавливает идентификатор инстанса процесса (ADR-007, ревизия 2):
-     * пишется синхронной обратной связью {@code associateProcess} и (резервно)
-     * потребителем. {@code null} не сбрасывает ранее записанный идентификатор
-     * (защита AC-08: после запуска задача не перезапускаема).
-     */
-    public void setProcessInstanceId(String processInstanceId) {
-        this.processInstanceId = processInstanceId;
-    }
-
-    /**
-     * Устанавливает ключ определения процесса (ADR-007, ревизия 2): пишется
-     * только синхронной обратной связью {@code associateProcess}.
-     */
-    public void setProcessKey(String processKey) {
-        this.processKey = processKey;
-    }
-
-    /**
-     * Сущность → {@link net.tyt.process.model.dto.Task} (ADR-008):
-     * полный маппинг всех полей; {@code acknoledged} (переименован из
-     * {@code launchable} — DEC-006, TASK-013) — внешнее (вычисляется
-     * в сервисе из текущего состояния по {@code state.id == "initial"}
-     * и {@code processInstanceId}, ADR-006 §4/ADR-007/DEC-010), поэтому
-     * передаётся аргументом. {@code processKey}/{@code processInstanceId}
-     * берутся из сущности (nullable-поля процесса, ревизия 2).
-     */
-    public net.tyt.process.model.dto.Task toDto(boolean acknoledged) {
-        return new net.tyt.process.model.dto.Task(
-                id, name, urgency, assignee, createdAt, acknoledged,
-                processKey, processInstanceId);
-    }
-
-    /**
-     * {@link net.tyt.process.model.dto.Task} → сущность (ADR-008):
-     * полный зеркальный маппинг всех 5 полей ({@code id}/{@code createdAt}
-     * зеркально).
+     * Возвращает копию record с выставленным признаком {@code acknoledged}
+     * (TASK-014, ADR-003): флаг — вычисляемое поле (сущность его не хранит),
+     * сервис, владеющий логикой, формирует итоговый record через этот метод
+     * после {@code jpa.TaskEntity#toDomain()} (возвращает
+     * {@code acknoledged = null}).
      *
-     * @param dto DTO (может быть {@code null})
-     * @return сущность или {@code null} для {@code null}-входа
+     * @param acknoledged признак «задача в начальном состоянии и процесс не
+     *                    запущен» ({@code state.id == "initial" &&
+     *                    processInstanceId == null}, ADR-006 §4)
+     * @return копия этого record с заданным флагом (прочие поля без изменений)
      */
-    public static Task fromDto(net.tyt.process.model.dto.Task dto) {
-        if (dto == null) {
-            return null;
-        }
-        return new Task(dto.id(), dto.name(), dto.urgency(),
-                dto.assignee(), dto.createdAt());
+    public Task withAcknoledged(boolean acknoledged) {
+        return new Task(id, name, urgency, assignee, createdAt,
+                acknoledged, processKey, processInstanceId);
     }
 }

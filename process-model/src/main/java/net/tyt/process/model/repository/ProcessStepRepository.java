@@ -1,6 +1,6 @@
 package net.tyt.process.model.repository;
 
-import net.tyt.process.model.domain.ProcessStep;
+import net.tyt.process.model.jpa.ProcessStepEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -19,18 +19,18 @@ import java.util.UUID;
  * чтобы последующее чтение (например, «первый оставшийся» шаг) не брало
  * устаревшую сущность из первого уровня.
  */
-public interface ProcessStepRepository extends JpaRepository<ProcessStep, UUID> {
+public interface ProcessStepRepository extends JpaRepository<ProcessStepEntity, UUID> {
 
     /**
      * Первый активный шаг инстанса по порядку старта ({@code startedAt ASC},
      * детерминированный tiebreak по {@code id} — ADR-005); используется и для
      * цели клика, и для «остаточного» шага после {@code COMPLETED} (ADR-006).
      */
-    Optional<ProcessStep> findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(
+    Optional<ProcessStepEntity> findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(
             String processInstanceId);
 
     /** Строка трекера по {@code (processInstanceId, stepId)}. */
-    Optional<ProcessStep> findByProcessInstanceIdAndStepId(String processInstanceId,
+    Optional<ProcessStepEntity> findByProcessInstanceIdAndStepId(String processInstanceId,
                                                            String stepId);
 
     /**
@@ -42,7 +42,7 @@ public interface ProcessStepRepository extends JpaRepository<ProcessStep, UUID> 
      */
     @Modifying(clearAutomatically = true)
     @Query("""
-            update net.tyt.process.model.domain.ProcessStep p
+            update net.tyt.process.model.jpa.ProcessStepEntity p
                set p.activeCount = p.activeCount + 1,
                    p.stepName = :stepName,
                    p.updatedAt = :updatedAt
@@ -62,7 +62,7 @@ public interface ProcessStepRepository extends JpaRepository<ProcessStep, UUID> 
      */
     @Modifying(clearAutomatically = true)
     @Query("""
-            update net.tyt.process.model.domain.ProcessStep p
+            update net.tyt.process.model.jpa.ProcessStepEntity p
                set p.activeCount = p.activeCount - 1,
                    p.updatedAt = :updatedAt
              where p.processInstanceId = :pi

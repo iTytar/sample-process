@@ -3,8 +3,8 @@ package net.tyt.process.model.kafka;
 import java.util.Optional;
 import java.util.UUID;
 
-import net.tyt.process.model.domain.Task;
-import net.tyt.process.model.event.CloudEvent;
+import net.tyt.process.model.jpa.TaskEntity;
+import net.tyt.process.common.event.CloudEvent;
 import net.tyt.process.model.exception.TaskNotFoundException;
 import net.tyt.process.model.repository.TaskRepository;
 import net.tyt.process.model.service.TaskEventService;
@@ -117,7 +117,7 @@ public class TaskEventConsumer {
         }
 
         try {
-            net.tyt.process.model.dto.TaskState state =
+            net.tyt.process.model.domain.TaskState state =
                     taskEventService.applyProcessEvent(taskId, eventType, eventId,
                             processInstanceId, taskDefinitionKey, taskName);
             log.info("Применено событие движка: taskId={}, eventType={}, eventId={}, "
@@ -161,7 +161,7 @@ public class TaskEventConsumer {
         String processInstanceId = (event.data() == null)
                 ? null : event.data().processInstanceId();
         if (processInstanceId != null && !processInstanceId.isBlank()) {
-            Optional<Task> byPi = taskRepository.findByProcessInstanceId(processInstanceId);
+            Optional<TaskEntity> byPi = taskRepository.findByProcessInstanceId(processInstanceId);
             if (byPi.isPresent()) {
                 log.debug("Резервная корреляция по processInstanceId: resolvedTaskId={}",
                         byPi.get().getId());

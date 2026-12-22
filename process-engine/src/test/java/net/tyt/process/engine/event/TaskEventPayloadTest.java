@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 
+import net.tyt.process.common.event.TaskEventPayload;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -22,7 +23,7 @@ class TaskEventPayloadTest {
         // (обратная совместимость, DEC-005/NFR-03) — существующие вызовы
         // (task-/process-уровень, тесты) компилируются.
         TaskEventPayload payload = new TaskEventPayload(
-                "pi-1", null, "sampleTask", TaskEvent.STARTED, NOW,
+                "pi-1", null, "sampleTask", TaskEvent.STARTED.name(), NOW,
                 "11111111-1111-1111-1111-111111111111");
 
         assertThat(payload.taskName()).isNull();
@@ -32,7 +33,7 @@ class TaskEventPayloadTest {
     void canonicalConstructorCarriesTaskName() {
         // Канонический 7-арг конструктор переносит taskName (node-level STARTED/COMPLETED).
         TaskEventPayload payload = new TaskEventPayload(
-                "pi-1", null, "sampleTask", TaskEvent.STARTED, NOW,
+                "pi-1", null, "sampleTask", TaskEvent.STARTED.name(), NOW,
                 "11111111-1111-1111-1111-111111111111",
                 "Sample auto task (demo)");
 

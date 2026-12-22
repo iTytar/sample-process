@@ -1,9 +1,9 @@
 package net.tyt.process.engine.kafka;
 
 import net.tyt.process.engine.EngineProperties;
-import net.tyt.process.engine.event.CloudEvent;
+import net.tyt.process.common.event.CloudEvent;
 import net.tyt.process.engine.event.TaskEvent;
-import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.common.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +43,8 @@ public class KafkaTaskEventPublisher implements TaskEventPublisher {
 
     @Override
     public void publish(TaskEvent event, TaskEventPayload payload) {
-        CloudEvent ce = CloudEvent.of(event, payload, props);
+        CloudEvent ce = CloudEvent.of(props.getKafka().getSource(),
+                props.getKafka().getTypePrefix() + "." + event.typeSuffix(), payload);
         String key = payload.processInstanceId();
         try {
             String json = objectMapper.writeValueAsString(ce);

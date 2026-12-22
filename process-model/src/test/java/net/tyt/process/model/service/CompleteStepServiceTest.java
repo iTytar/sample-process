@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-import net.tyt.process.model.client.EngineOutcome;
+import net.tyt.process.common.engine.EngineOutcome;
 import net.tyt.process.model.client.ProcessEngineClient;
 import net.tyt.process.model.domain.Urgency;
 import net.tyt.process.model.exception.EngineResponseException;
@@ -61,35 +61,32 @@ class CompleteStepServiceTest {
                 processEngineClient);
     }
 
-    private static net.tyt.process.model.domain.Task task(UUID id, String pi) {
-        // fromDto зеркалит id (process-поля из DTO не переносятся) →
+    private static net.tyt.process.model.jpa.TaskEntity task(UUID id, String pi) {
+        // fromDomain зеркалит id (process-поля из доменной модели не переносятся) →
         // processInstanceId устанавливаем явно
-        net.tyt.process.model.domain.Task task =
-                net.tyt.process.model.domain.Task.fromDto(
-                        new net.tyt.process.model.dto.Task(id, "Задача", Urgency.LOW,
+        net.tyt.process.model.jpa.TaskEntity task =
+                net.tyt.process.model.jpa.TaskEntity.fromDomain(
+                        new net.tyt.process.model.domain.Task(id, "Задача", Urgency.LOW,
                                 null, NOW, false, null, null));
         task.setProcessInstanceId(pi);
         return task;
     }
 
-    private static net.tyt.process.model.domain.ProcessStep step() {
-        net.tyt.process.model.domain.ProcessStep step =
-                org.mockito.Mockito.mock(net.tyt.process.model.domain.ProcessStep.class);
-        when(step.getStepId()).thenReturn(STEP_ID);
-        when(step.getStepName()).thenReturn(STEP_NAME);
-        return step;
+    private static net.tyt.process.model.domain.ProcessStepTracker step() {
+        return new net.tyt.process.model.domain.ProcessStepTracker(
+                java.util.UUID.randomUUID(), PI, STEP_ID, STEP_NAME, 1, NOW, NOW);
     }
 
     @Test
     void okReturnsTaskWithFirstActiveStep() {
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.of(task(id, PI)));
-        net.tyt.process.model.domain.ProcessStep target = step();
+        net.tyt.process.model.domain.ProcessStepTracker target = step();
         when(processStepService.firstActiveStep(PI)).thenReturn(Optional.of(target));
         when(processEngineClient.completeStep(PI, STEP_ID, STEP_NAME))
                 .thenReturn(EngineOutcome.ok());
 
-        net.tyt.process.model.dto.Task result = service.completeStep(id);
+        net.tyt.process.model.domain.Task result = service.completeStep(id);
 
         // цель клика — шаг из трекера (первый по startedAt ASC, ADR-005),
         // id/имя передаются движку (FR-02/AC-02)
@@ -143,7 +140,7 @@ class CompleteStepServiceTest {
         // 404 «нет инстанса» → deleteAllByProcessInstanceId + 409 (design §8)
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.of(task(id, PI)));
-        net.tyt.process.model.domain.ProcessStep target = step();
+        net.tyt.process.model.domain.ProcessStepTracker target = step();
         when(processStepService.firstActiveStep(PI)).thenReturn(Optional.of(target));
         when(processEngineClient.completeStep(PI, STEP_ID, STEP_NAME))
                 .thenReturn(EngineOutcome.instanceNotFound());
@@ -162,7 +159,7 @@ class CompleteStepServiceTest {
         // R10 — то же поведение для нераспознанного 404)
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.of(task(id, PI)));
-        net.tyt.process.model.domain.ProcessStep target = step();
+        net.tyt.process.model.domain.ProcessStepTracker target = step();
         when(processStepService.firstActiveStep(PI)).thenReturn(Optional.of(target));
         when(processEngineClient.completeStep(PI, STEP_ID, STEP_NAME))
                 .thenReturn(EngineOutcome.stepNotFound());
@@ -179,7 +176,7 @@ class CompleteStepServiceTest {
     void engineErrorThrows502() {
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.of(task(id, PI)));
-        net.tyt.process.model.domain.ProcessStep target = step();
+        net.tyt.process.model.domain.ProcessStepTracker target = step();
         when(processStepService.firstActiveStep(PI)).thenReturn(Optional.of(target));
         when(processEngineClient.completeStep(PI, STEP_ID, STEP_NAME))
                 .thenReturn(EngineOutcome.engineError(500));
@@ -196,7 +193,7 @@ class CompleteStepServiceTest {
     void engineErrorKeepsHttpStatus() {
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.of(task(id, PI)));
-        net.tyt.process.model.domain.ProcessStep target = step();
+        net.tyt.process.model.domain.ProcessStepTracker target = step();
         when(processStepService.firstActiveStep(PI)).thenReturn(Optional.of(target));
         when(processEngineClient.completeStep(PI, STEP_ID, STEP_NAME))
                 .thenReturn(EngineOutcome.engineError(503));
@@ -211,7 +208,7 @@ class CompleteStepServiceTest {
     void unavailableThrows503() {
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.of(task(id, PI)));
-        net.tyt.process.model.domain.ProcessStep target = step();
+        net.tyt.process.model.domain.ProcessStepTracker target = step();
         when(processStepService.firstActiveStep(PI)).thenReturn(Optional.of(target));
         when(processEngineClient.completeStep(PI, STEP_ID, STEP_NAME))
                 .thenReturn(EngineOutcome.unavailable());
@@ -227,10 +224,9 @@ class CompleteStepServiceTest {
         // шаг без имени (R8): null-имя передаётся движку (завершение по id)
         UUID id = UUID.randomUUID();
         when(taskRepository.findById(id)).thenReturn(Optional.of(task(id, PI)));
-        net.tyt.process.model.domain.ProcessStep noName =
-                org.mockito.Mockito.mock(net.tyt.process.model.domain.ProcessStep.class);
-        when(noName.getStepId()).thenReturn(STEP_ID);
-        when(noName.getStepName()).thenReturn(null);
+        net.tyt.process.model.domain.ProcessStepTracker noName =
+                new net.tyt.process.model.domain.ProcessStepTracker(
+                        UUID.randomUUID(), PI, STEP_ID, null, 1, NOW, NOW);
         when(processStepService.firstActiveStep(PI)).thenReturn(Optional.of(noName));
         when(processEngineClient.completeStep(PI, STEP_ID, null))
                 .thenReturn(EngineOutcome.ok());

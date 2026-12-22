@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
-import net.tyt.process.model.domain.ProcessStep;
+import net.tyt.process.model.jpa.ProcessStepEntity;
 import net.tyt.process.model.repository.ProcessStepRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,8 +47,8 @@ class ProcessStepServiceTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    private static ProcessStep row(String pi, String stepId, int activeCount) {
-        ProcessStep row = org.mockito.Mockito.mock(ProcessStep.class);
+    private static ProcessStepEntity row(String pi, String stepId, int activeCount) {
+        ProcessStepEntity row = org.mockito.Mockito.mock(ProcessStepEntity.class);
         // lenient: не все getter используются в каждом кейсе (strict stubs)
         org.mockito.Mockito.lenient().when(row.getProcessInstanceId()).thenReturn(pi);
         org.mockito.Mockito.lenient().when(row.getStepId()).thenReturn(stepId);
@@ -65,9 +65,9 @@ class ProcessStepServiceTest {
 
         service.recordStarted(PI, STEP_ID, "Шаг А", NOW);
 
-        ArgumentCaptor<ProcessStep> captor = ArgumentCaptor.forClass(ProcessStep.class);
+        ArgumentCaptor<ProcessStepEntity> captor = ArgumentCaptor.forClass(ProcessStepEntity.class);
         verify(repository).save(captor.capture());
-        ProcessStep saved = captor.getValue();
+        ProcessStepEntity saved = captor.getValue();
         assertThat(saved.getId()).isNotNull();
         assertThat(saved.getProcessInstanceId()).isEqualTo(PI);
         assertThat(saved.getStepId()).isEqualTo(STEP_ID);
@@ -80,14 +80,14 @@ class ProcessStepServiceTest {
 
     @Test
     void recordStartedIncrementsRowWhenPresent() {
-        ProcessStep existing = row(PI, STEP_ID, 1);
+        ProcessStepEntity existing = row(PI, STEP_ID, 1);
         when(repository.findByProcessInstanceIdAndStepId(PI, STEP_ID))
                 .thenReturn(Optional.of(existing));
 
         service.recordStarted(PI, STEP_ID, "Шаг А (v2)", NOW);
 
         verify(repository).incrementActiveCount(PI, STEP_ID, "Шаг А (v2)", NOW);
-        verify(repository, never()).save(any(ProcessStep.class));
+        verify(repository, never()).save(any(ProcessStepEntity.class));
     }
 
     @Test
@@ -98,7 +98,7 @@ class ProcessStepServiceTest {
 
         service.recordStarted(PI, STEP_ID, "   ", NOW);
 
-        ArgumentCaptor<ProcessStep> captor = ArgumentCaptor.forClass(ProcessStep.class);
+        ArgumentCaptor<ProcessStepEntity> captor = ArgumentCaptor.forClass(ProcessStepEntity.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getStepName()).isNull();
     }
@@ -122,7 +122,7 @@ class ProcessStepServiceTest {
         // ADR-002: unique-конфликт при параллельном insert → повтор как инкремент
         when(repository.findByProcessInstanceIdAndStepId(PI, STEP_ID))
                 .thenReturn(Optional.empty());
-        when(repository.save(any(ProcessStep.class)))
+        when(repository.save(any(ProcessStepEntity.class)))
                 .thenThrow(new DataIntegrityViolationException(
                         "Violation of unique constraint: uq_process_step_pi_step"));
 
@@ -136,8 +136,8 @@ class ProcessStepServiceTest {
     @Test
     void recordCompletedDecrementsWithoutDeleteWhenCountGreaterThanOne() {
         // multi-instance: count 2 → 1, строка остаётся (ADR-002)
-        ProcessStep before = row(PI, STEP_ID, 2);
-        ProcessStep after = row(PI, STEP_ID, 1);
+        ProcessStepEntity before = row(PI, STEP_ID, 2);
+        ProcessStepEntity after = row(PI, STEP_ID, 1);
         when(repository.findByProcessInstanceIdAndStepId(PI, STEP_ID))
                 .thenReturn(Optional.of(before), Optional.of(after));
 
@@ -150,8 +150,8 @@ class ProcessStepServiceTest {
     @Test
     void recordCompletedDeletesRowWhenCountReachesZero() {
         // count 1 → 0 → строка удаляется (ADR-002)
-        ProcessStep before = row(PI, STEP_ID, 1);
-        ProcessStep after = row(PI, STEP_ID, 0);
+        ProcessStepEntity before = row(PI, STEP_ID, 1);
+        ProcessStepEntity after = row(PI, STEP_ID, 0);
         when(repository.findByProcessInstanceIdAndStepId(PI, STEP_ID))
                 .thenReturn(Optional.of(before), Optional.of(after));
 
@@ -220,14 +220,17 @@ class ProcessStepServiceTest {
     // --- firstActiveStep ---
 
     @Test
-    void firstActiveStepDelegatesToRepository() {
-        ProcessStep expected = row(PI, STEP_ID, 1);
+    void firstActiveStepDelegatesToRepositoryAndMapsToDomain() {
+        // граница entity→domain (TASK-014, FR-06): репозиторий отдаёт
+        // сущность, сервис возвращает доменный ProcessStepTracker
+        ProcessStepEntity entity = new ProcessStepEntity(PI, STEP_ID, "Шаг А", NOW);
         when(repository.findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(PI))
-                .thenReturn(Optional.of(expected));
+                .thenReturn(Optional.of(entity));
 
-        Optional<ProcessStep> result = service.firstActiveStep(PI);
+        Optional<net.tyt.process.model.domain.ProcessStepTracker> result =
+                service.firstActiveStep(PI);
 
-        assertThat(result).contains(expected);
+        assertThat(result).contains(entity.toDomain());
     }
 
     @Test

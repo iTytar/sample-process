@@ -1,7 +1,7 @@
 package net.tyt.process.engine.service;
 
 import net.tyt.process.engine.event.TaskEvent;
-import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.common.event.TaskEventPayload;
 
 /**
  * Публикация событий task-узла (design.md §10, контракт unit-тестов, ADR-002/003).

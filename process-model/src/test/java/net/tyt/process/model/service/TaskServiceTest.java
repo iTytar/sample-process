@@ -18,12 +18,12 @@ import java.util.UUID;
 
 import net.tyt.process.model.TaskProperties;
 import net.tyt.process.model.domain.Urgency;
-import net.tyt.process.model.dto.ProcessStep;
-import net.tyt.process.model.dto.Task;
-import net.tyt.process.model.dto.TaskEntry;
-import net.tyt.process.model.dto.TaskPage;
-import net.tyt.process.model.dto.TaskProcessLink;
-import net.tyt.process.model.dto.TaskState;
+import net.tyt.process.model.domain.ProcessStep;
+import net.tyt.process.model.domain.Task;
+import net.tyt.process.model.domain.TaskEntry;
+import net.tyt.process.model.domain.TaskPage;
+import net.tyt.process.model.domain.TaskProcessLink;
+import net.tyt.process.model.domain.TaskState;
 import net.tyt.process.model.exception.TaskAlreadyInProcessException;
 import net.tyt.process.model.exception.TaskNotFoundException;
 import net.tyt.process.model.repository.TaskRepository;
@@ -76,10 +76,10 @@ class TaskServiceTest {
                 properties, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    private static net.tyt.process.model.domain.TaskState state(
-            net.tyt.process.model.domain.Task task, String stateId, String state,
+    private static net.tyt.process.model.jpa.TaskStateEntity state(
+            net.tyt.process.model.jpa.TaskEntity task, String stateId, String state,
             Instant startedAt, long seq) {
-        return new net.tyt.process.model.domain.TaskState(
+        return new net.tyt.process.model.jpa.TaskStateEntity(
                 task, stateId, state, startedAt, seq);
     }
 
@@ -87,9 +87,9 @@ class TaskServiceTest {
 
     @Test
     void createTaskSavesTaskWithSystemCreatedAtAndInitialRecordSeqOne() {
-        when(taskRepository.save(any(net.tyt.process.model.domain.Task.class)))
+        when(taskRepository.save(any(net.tyt.process.model.jpa.TaskEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         // id/createdAt — системные поля, на входе могут отсутствовать (§7.2)
@@ -97,10 +97,10 @@ class TaskServiceTest {
                 new Task(null, "Мигрировать сервис", Urgency.HIGH, "ivan.petrov", null,
                         false, null, null));
 
-        ArgumentCaptor<net.tyt.process.model.domain.Task> taskCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.Task.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskEntity> taskCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskEntity.class);
         verify(taskRepository).save(taskCaptor.capture());
-        net.tyt.process.model.domain.Task savedTask = taskCaptor.getValue();
+        net.tyt.process.model.jpa.TaskEntity savedTask = taskCaptor.getValue();
         assertThat(savedTask.getId()).isNotNull();
         assertThat(savedTask.getName()).isEqualTo("Мигрировать сервис");
         assertThat(savedTask.getUrgency()).isEqualTo(Urgency.HIGH);
@@ -109,10 +109,10 @@ class TaskServiceTest {
 
         // ровно одна начальная запись: {initial, СОЗДАНА}, startedAt = now, seq = 1
         // (TASK-013, ADR-006 §1: id — системная константа, name — из конфига)
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskStateEntity> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskStateEntity.class);
         verify(stateRepository).save(stateCaptor.capture());
-        net.tyt.process.model.domain.TaskState initial = stateCaptor.getValue();
+        net.tyt.process.model.jpa.TaskStateEntity initial = stateCaptor.getValue();
         assertThat(initial.getTask().getId()).isEqualTo(savedTask.getId());
         assertThat(initial.getStateId()).isEqualTo(TaskProperties.STATE_ID_INITIAL);
         assertThat(initial.getState()).isEqualTo("СОЗДАНА");
@@ -132,24 +132,24 @@ class TaskServiceTest {
     void createTaskIgnoresSystemFieldsFromRequest() {
         UUID requestedId = UUID.randomUUID();
         Instant requestedCreatedAt = NOW.plusSeconds(42);
-        when(taskRepository.save(any(net.tyt.process.model.domain.Task.class)))
+        when(taskRepository.save(any(net.tyt.process.model.jpa.TaskEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         service.createTask(new Task(requestedId, "Задача", Urgency.LOW, null, requestedCreatedAt,
                 false, null, null));
 
-        ArgumentCaptor<net.tyt.process.model.domain.Task> taskCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.Task.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskEntity> taskCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskEntity.class);
         verify(taskRepository).save(taskCaptor.capture());
-        net.tyt.process.model.domain.Task savedTask = taskCaptor.getValue();
+        net.tyt.process.model.jpa.TaskEntity savedTask = taskCaptor.getValue();
         // id — системный (генерируется доменом), createdAt — из Clock
         assertThat(savedTask.getId()).isNotEqualTo(requestedId);
         assertThat(savedTask.getCreatedAt()).isEqualTo(NOW).isNotEqualTo(requestedCreatedAt);
 
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskStateEntity> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskStateEntity.class);
         verify(stateRepository).save(stateCaptor.capture());
         assertThat(stateCaptor.getValue().getTask().getId()).isEqualTo(savedTask.getId());
     }
@@ -157,16 +157,16 @@ class TaskServiceTest {
     @Test
     void createTaskUsesInitialStateFromTaskProperties() {
         properties.getTask().setInitialState("НОВАЯ");
-        when(taskRepository.save(any(net.tyt.process.model.domain.Task.class)))
+        when(taskRepository.save(any(net.tyt.process.model.jpa.TaskEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         Task response = service.createTask(
                 new Task(null, "Задача", Urgency.LOW, null, null, false, null, null));
 
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskStateEntity> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskStateEntity.class);
         verify(stateRepository).save(stateCaptor.capture());
         // id — системный "initial", name — из конфига (ADR-006 §1)
         assertThat(stateCaptor.getValue().getStateId()).isEqualTo(TaskProperties.STATE_ID_INITIAL);
@@ -179,8 +179,8 @@ class TaskServiceTest {
 
     @Test
     void getTaskReturnsDtoWhenFound() {
-        net.tyt.process.model.domain.Task task =
-                new net.tyt.process.model.domain.Task("Задача", Urgency.LOW, null, NOW);
+        net.tyt.process.model.jpa.TaskEntity task =
+                new net.tyt.process.model.jpa.TaskEntity("Задача", Urgency.LOW, null, NOW);
         when(taskRepository.findById(task.getId())).thenReturn(Optional.of(task));
         // текущее состояние = {initial, СОЗДАНА}, processInstanceId = null
         // → acknoledged = true (ADR-006 §4)
@@ -292,21 +292,21 @@ class TaskServiceTest {
     @Test
     void changeStateAddsRecordWithSeqMaxPlusOne() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
                         state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         TaskState response = service.changeState(id,
                 new TaskState(null, null, new ProcessStep("stepA", "Шаг А"), null, null));
 
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskStateEntity> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskStateEntity.class);
         verify(stateRepository).save(stateCaptor.capture());
-        net.tyt.process.model.domain.TaskState added = stateCaptor.getValue();
+        net.tyt.process.model.jpa.TaskStateEntity added = stateCaptor.getValue();
         assertThat(added.getTask().getId()).isEqualTo(id);
         assertThat(added.getId()).isNotNull();
         assertThat(added.getStateId()).isEqualTo("stepA");
@@ -325,19 +325,19 @@ class TaskServiceTest {
     void changeStateWithoutIdKeepsNullStateId() {
         // id опционален (ADR-006 §6): запись legacy-формы (state_id = null)
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
                         state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         TaskState response = service.changeState(id,
                 new TaskState(null, null, new ProcessStep(null, "В РАБОТЕ"), null, null));
 
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskStateEntity> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskStateEntity.class);
         verify(stateRepository).save(stateCaptor.capture());
         assertThat(stateCaptor.getValue().getStateId()).isNull();
         assertThat(stateCaptor.getValue().getState()).isEqualTo("В РАБОТЕ");
@@ -348,19 +348,19 @@ class TaskServiceTest {
     @Test
     void changeStateTruncatesNameTo100() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
                         state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         service.changeState(id, new TaskState(null, null,
                 new ProcessStep(null, "x".repeat(150)), null, null));
 
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskStateEntity> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskStateEntity.class);
         verify(stateRepository).save(stateCaptor.capture());
         assertThat(stateCaptor.getValue().getState()).isEqualTo("x".repeat(100));
     }
@@ -370,22 +370,22 @@ class TaskServiceTest {
         UUID id = UUID.randomUUID();
         UUID requestedStateId = UUID.randomUUID();
         Instant requestedStartedAt = NOW.plusSeconds(42);
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
                         state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         service.changeState(id,
                 new TaskState(requestedStateId, id,
                         new ProcessStep("stepA", "Шаг А"), requestedStartedAt, 99L));
 
-        ArgumentCaptor<net.tyt.process.model.domain.TaskState> stateCaptor =
-                ArgumentCaptor.forClass(net.tyt.process.model.domain.TaskState.class);
+        ArgumentCaptor<net.tyt.process.model.jpa.TaskStateEntity> stateCaptor =
+                ArgumentCaptor.forClass(net.tyt.process.model.jpa.TaskStateEntity.class);
         verify(stateRepository).save(stateCaptor.capture());
-        net.tyt.process.model.domain.TaskState added = stateCaptor.getValue();
+        net.tyt.process.model.jpa.TaskStateEntity added = stateCaptor.getValue();
         // id — системный (новый UUID), startedAt — из Clock, seq — max + 1;
         // id состояния — из тела (не системный)
         assertThat(added.getId()).isNotEqualTo(requestedStateId);
@@ -408,12 +408,12 @@ class TaskServiceTest {
     @Test
     void changeStateDoesNotDeduplicateRepeats() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
                         state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         service.changeState(id, new TaskState(null, id,
@@ -422,25 +422,25 @@ class TaskServiceTest {
                 new ProcessStep(null, "В РАБОТЕ"), null, null));
 
         // append-only: повтор того же состояния — ещё одна запись
-        verify(stateRepository, times(2)).save(any(net.tyt.process.model.domain.TaskState.class));
+        verify(stateRepository, times(2)).save(any(net.tyt.process.model.jpa.TaskStateEntity.class));
     }
 
     @Test
     void changeStateDoesNotTouchProcessStepTracker() {
         // ручная смена состояния — трекер активных шагов не изменяется (ADR-006 §6)
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
                         state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         service.changeState(id, new TaskState(null, id,
                 new ProcessStep("stepA", "Шаг А"), null, null));
 
-        verify(stateRepository).save(any(net.tyt.process.model.domain.TaskState.class));
+        verify(stateRepository).save(any(net.tyt.process.model.jpa.TaskStateEntity.class));
         verifyNoMoreInteractions(stateRepository);
         verifyNoMoreInteractions(taskRepository);
     }
@@ -448,12 +448,12 @@ class TaskServiceTest {
     @Test
     void changeStatePropagatesSeqUniqueConstraintConflict() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
                         state(task, TaskProperties.STATE_ID_INITIAL, "СОЗДАНА", NOW, 1L)));
-        when(stateRepository.save(any(net.tyt.process.model.domain.TaskState.class)))
+        when(stateRepository.save(any(net.tyt.process.model.jpa.TaskStateEntity.class)))
                 .thenThrow(new DataIntegrityViolationException(
                         "Violation of UNIQUE or PRIMARY KEY constraint: uq_task_state_task_seq"));
 
@@ -471,15 +471,15 @@ class TaskServiceTest {
     void listTasksUsesPagingSortAndOneStateLookup() {
         UUID id1 = UUID.randomUUID();
         UUID id2 = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task1 =
-                new net.tyt.process.model.domain.Task("Задача 1", Urgency.HIGH,
+        net.tyt.process.model.jpa.TaskEntity task1 =
+                new net.tyt.process.model.jpa.TaskEntity("Задача 1", Urgency.HIGH,
                         "ivan.petrov", NOW);
-        net.tyt.process.model.domain.Task task2 =
-                new net.tyt.process.model.domain.Task("Задача 2", Urgency.LOW, null,
+        net.tyt.process.model.jpa.TaskEntity task2 =
+                new net.tyt.process.model.jpa.TaskEntity("Задача 2", Urgency.LOW, null,
                         NOW.plusSeconds(1));
         // связываем entity с заданными id для предсказуемого маппинга
-        net.tyt.process.model.domain.Task entity1 = bindId(task1, id1);
-        net.tyt.process.model.domain.Task entity2 = bindId(task2, id2);
+        net.tyt.process.model.jpa.TaskEntity entity1 = bindId(task1, id1);
+        net.tyt.process.model.jpa.TaskEntity entity2 = bindId(task2, id2);
         PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
         when(taskRepository.findAll(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity1, entity2), pageRequest, 2));
@@ -556,7 +556,7 @@ class TaskServiceTest {
     @Test
     void associateProcessWritesProcessFieldsWithoutStateAppend() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
@@ -571,7 +571,7 @@ class TaskServiceTest {
 
         // ревизия 3 (DEC-012/015): запись «НЕ ОПРЕДЕЛЕНО» НЕ добавляется (состояние
         // до первого события движка остаётся предыдущим — «СОЗДАНА»)
-        verify(stateRepository, never()).save(any(net.tyt.process.model.domain.TaskState.class));
+        verify(stateRepository, never()).save(any(net.tyt.process.model.jpa.TaskStateEntity.class));
 
         // после привязки processInstanceId != null → acknoledged = false (AC-08)
         assertThat(response.processInstanceId()).isEqualTo("pi-123");
@@ -593,7 +593,7 @@ class TaskServiceTest {
     @Test
     void associateProcessThrowsAlreadyInProcessWhenProcessInstanceIdSet() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         task.setProcessInstanceId("pi-1");
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
 
@@ -603,7 +603,7 @@ class TaskServiceTest {
                 .isInstanceOf(TaskAlreadyInProcessException.class)
                 .hasMessage("Задача уже в процессе: " + id);
         // никаких записей состояния не создаётся и поля не перезаписываются
-        verify(stateRepository, never()).save(any(net.tyt.process.model.domain.TaskState.class));
+        verify(stateRepository, never()).save(any(net.tyt.process.model.jpa.TaskStateEntity.class));
         assertThat(task.getProcessInstanceId()).isEqualTo("pi-1");
     }
 
@@ -612,7 +612,7 @@ class TaskServiceTest {
     @Test
     void getTaskNotAcknoledgedWhenProcessInstanceSet() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         task.setProcessInstanceId("pi-123");
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         // состояние == initial, но processInstanceId != null → не acknoledged (AC-08)
@@ -629,7 +629,7 @@ class TaskServiceTest {
     @Test
     void getTaskNotAcknoledgedWhenStateIsNotInitial() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         // состояние {undefined, …} (processInstanceId = null) → не acknoledged
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
@@ -645,7 +645,7 @@ class TaskServiceTest {
     @Test
     void getTaskNotAcknoledgedWhenStateIsStep() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         // состояние {stepA, …} (processInstanceId = null) → не acknoledged
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
@@ -660,7 +660,7 @@ class TaskServiceTest {
     @Test
     void getTaskNotAcknoledgedWhenStateIdIsNullLegacy() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         // legacy-запись (state_id = null) → не acknoledged (R12)
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
@@ -674,7 +674,7 @@ class TaskServiceTest {
     @Test
     void getTaskAcknoledgedWhenInitialAndNoProcessInstance() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task task = task(id);
+        net.tyt.process.model.jpa.TaskEntity task = task(id);
         when(taskRepository.findById(id)).thenReturn(Optional.of(task));
         when(stateRepository.findFirstByTaskIdOrderBySeqDesc(id))
                 .thenReturn(Optional.of(
@@ -690,8 +690,8 @@ class TaskServiceTest {
     @Test
     void listTasksNotAcknoledgedWhenProcessInstanceSet() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task entity = bindId(
-                new net.tyt.process.model.domain.Task("Задача", Urgency.HIGH,
+        net.tyt.process.model.jpa.TaskEntity entity = bindId(
+                new net.tyt.process.model.jpa.TaskEntity("Задача", Urgency.HIGH,
                         "ivan.petrov", NOW), id);
         entity.setProcessInstanceId("pi-123");
         PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
@@ -712,8 +712,8 @@ class TaskServiceTest {
     @Test
     void listTasksThrowsWhenTaskHasNoState() {
         UUID id = UUID.randomUUID();
-        net.tyt.process.model.domain.Task entity = bindId(
-                new net.tyt.process.model.domain.Task("Задача", Urgency.HIGH,
+        net.tyt.process.model.jpa.TaskEntity entity = bindId(
+                new net.tyt.process.model.jpa.TaskEntity("Задача", Urgency.HIGH,
                         "ivan.petrov", NOW), id);
         PageRequest pageRequest = PageRequest.of(0, 20, Sort.by("createdAt").descending());
         when(taskRepository.findAll(any(Pageable.class)))
@@ -727,15 +727,15 @@ class TaskServiceTest {
     }
 
     /** Отсоединённая (detached) сущность Task с заданным id — для мок-сценариев. */
-    private static net.tyt.process.model.domain.Task task(UUID id) {
-        return net.tyt.process.model.domain.Task.fromDto(
+    private static net.tyt.process.model.jpa.TaskEntity task(UUID id) {
+        return net.tyt.process.model.jpa.TaskEntity.fromDomain(
                 new Task(id, "Задача", Urgency.LOW, null, NOW, false, null, null));
     }
 
-    /** Сущность Task с явно заданным id (обходной путь: fromDto + зеркальный id). */
-    private static net.tyt.process.model.domain.Task bindId(
-            net.tyt.process.model.domain.Task source, UUID id) {
-        return net.tyt.process.model.domain.Task.fromDto(
+    /** Сущность Task с явно заданным id (обходной путь: fromDomain + зеркальный id). */
+    private static net.tyt.process.model.jpa.TaskEntity bindId(
+            net.tyt.process.model.jpa.TaskEntity source, UUID id) {
+        return net.tyt.process.model.jpa.TaskEntity.fromDomain(
                 new Task(id, source.getName(), source.getUrgency(),
                         source.getAssignee(), source.getCreatedAt(), false, null, null));
     }

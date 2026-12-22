@@ -18,6 +18,13 @@
   <description>Сервис доменных моделей: Task с историей состояний, REST API (порт 8081), файловый H2 (TASK-002)</description>
 
   <dependencies>
+    <!-- TASK-014 (ADR-002): общие контракты (ApiError, CloudEvent,
+         TaskEventPayload, EngineOutcome) — модуль process-common. -->
+    <dependency>
+      <groupId>net.tyt.process</groupId>
+      <artifactId>process-common</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>

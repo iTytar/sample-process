@@ -1,4 +1,4 @@
-package net.tyt.process.model.dto;
+package net.tyt.process.model.domain;
 
 /**
  * Строка списка задач с пагинацией: задача + её текущее состояние

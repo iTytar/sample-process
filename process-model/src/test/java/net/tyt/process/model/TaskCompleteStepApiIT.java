@@ -18,8 +18,8 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import net.tyt.process.model.domain.Urgency;
-import net.tyt.process.model.event.CloudEvent;
-import net.tyt.process.model.event.TaskEventPayload;
+import net.tyt.process.common.event.CloudEvent;
+import net.tyt.process.common.event.TaskEventPayload;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -15,8 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.tyt.process.model.domain.Urgency;
-import net.tyt.process.model.event.CloudEvent;
-import net.tyt.process.model.event.TaskEventPayload;
+import net.tyt.process.common.event.CloudEvent;
+import net.tyt.process.common.event.TaskEventPayload;
 import net.tyt.process.model.kafka.TaskEventConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -107,7 +107,7 @@ public class TaskEventService {
      *                               потребителя: пропуск + ack)
      */
     @Transactional
-    public net.tyt.process.model.dto.TaskState applyProcessEvent(
+    public net.tyt.process.model.domain.TaskState applyProcessEvent(
             UUID taskId, String eventType, String eventId, String processInstanceId,
             String taskDefinitionKey) {
         return applyProcessEvent(taskId, eventType, eventId, processInstanceId,
@@ -151,13 +151,13 @@ public class TaskEventService {
      *                               потребителя: пропуск + ack)
      */
     @Transactional
-    public net.tyt.process.model.dto.TaskState applyProcessEvent(
+    public net.tyt.process.model.domain.TaskState applyProcessEvent(
             UUID taskId, String eventType, String eventId, String processInstanceId,
             String taskDefinitionKey, String taskName) {
-        net.tyt.process.model.domain.Task task = taskRepository.findById(taskId)
+        net.tyt.process.model.jpa.TaskEntity task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
 
-        Optional<net.tyt.process.model.domain.TaskState> previous =
+        Optional<net.tyt.process.model.jpa.TaskStateEntity> previous =
                 stateRepository.findFirstByTaskIdOrderBySeqDesc(taskId);
 
         // Дедупликация (ADR-004): повторная доставка того же события — early
@@ -167,7 +167,7 @@ public class TaskEventService {
             log.debug("Событие уже обработано (дедупликация): taskId={}, eventType={}, "
                     + "sourceEventId={} → skip", taskId, eventType, eventId);
             return previous
-                    .map(net.tyt.process.model.domain.TaskState::toDto)
+                    .map(net.tyt.process.model.jpa.TaskStateEntity::toDomain)
                     .orElseThrow(() -> new IllegalStateException(
                             "История состояний задачи пуста: " + taskId));
         }
@@ -191,7 +191,7 @@ public class TaskEventService {
             log.debug("Событие пропущено — процесс уже завершён (терминальное состояние "
                             + "не затирается): taskId={}, eventType={}, sourceEventId={}",
                     taskId, eventType, eventId);
-            return previous.get().toDto();
+            return previous.get().toDomain();
         }
 
         // Новая state-машина (TASK-013, ADR-006 §3): состояние — ProcessStep
@@ -201,10 +201,10 @@ public class TaskEventService {
                 taskDefinitionKey, taskName, clock.instant());
 
         Long nextSeq = previous
-                .map(net.tyt.process.model.domain.TaskState::getSeq)
+                .map(net.tyt.process.model.jpa.TaskStateEntity::getSeq)
                 .orElse(0L) + 1L;
-        net.tyt.process.model.domain.TaskState saved = stateRepository.save(
-                new net.tyt.process.model.domain.TaskState(
+        net.tyt.process.model.jpa.TaskStateEntity saved = stateRepository.save(
+                new net.tyt.process.model.jpa.TaskStateEntity(
                         task, transition.stateId(), transition.stateName(),
                         clock.instant(), nextSeq, eventId));
 
@@ -223,11 +223,11 @@ public class TaskEventService {
                         + "taskName={}, state='{}'→'{}' (id '{}'→'{}')",
                 taskId, eventType, eventId, nextSeq, processInstanceId, taskDefinitionKey,
                 taskName,
-                previous.map(net.tyt.process.model.domain.TaskState::getState).orElse(null),
+                previous.map(net.tyt.process.model.jpa.TaskStateEntity::getState).orElse(null),
                 transition.stateName(),
-                previous.map(net.tyt.process.model.domain.TaskState::getStateId).orElse(null),
+                previous.map(net.tyt.process.model.jpa.TaskStateEntity::getStateId).orElse(null),
                 transition.stateId());
-        return saved.toDto();
+        return saved.toDomain();
     }
 
     /**
@@ -268,7 +268,7 @@ public class TaskEventService {
         }
         if ("COMPLETED".equals(eventType)) {
             if (keyPresent) {
-                Optional<net.tyt.process.model.domain.ProcessStep> remaining =
+                Optional<net.tyt.process.model.domain.ProcessStepTracker> remaining =
                         Optional.empty();
                 if (piPresent) {
                     // порядок ADR-002: сначала recordCompleted, затем чтение
@@ -281,11 +281,11 @@ public class TaskEventService {
                     // остаточный активный шаг (DEC-005: состояние = текущий
                     // ожидающий шаг; суперседирует «COMPLETED → НЕ ОПРЕДЕЛЕНО
                     // всегда» для in-process, DEC-020 TASK-008)
-                    net.tyt.process.model.domain.ProcessStep step = remaining.get();
-                    String stateName = step.getStepName() != null
-                            ? truncateState(step.getStepName())
-                            : "! " + step.getStepId();
-                    return new StateTransition(step.getStepId(), stateName);
+                    net.tyt.process.model.domain.ProcessStepTracker step = remaining.get();
+                    String stateName = step.stepName() != null
+                            ? truncateState(step.stepName())
+                            : "! " + step.stepId();
+                    return new StateTransition(step.stepId(), stateName);
                 }
                 return new StateTransition(TaskProperties.STATE_ID_UNDEFINED,
                         "НЕ ОПРЕДЕЛЕНО");

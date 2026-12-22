@@ -1,5 +1,6 @@
 package net.tyt.process.model.client;
 
+import net.tyt.process.common.engine.EngineOutcome;
 import net.tyt.process.model.TaskProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,7 +71,7 @@ public class ProcessEngineClient {
                     .uri("/api/v1/processes/{processInstanceId}/steps/complete",
                             processInstanceId)
                     .body(new CompleteStepRequest(
-                            new net.tyt.process.model.dto.ProcessStep(stepId, stepName)))
+                            new net.tyt.process.model.domain.ProcessStep(stepId, stepName)))
                     .retrieve()
                     .toBodilessEntity();
             log.debug("Движок завершил шаг: pi={}, stepId={}, stepName={}",
@@ -117,6 +118,6 @@ public class ProcessEngineClient {
      *
      * @param step шаг ({@code id} — activity id, {@code name} — nullable)
      */
-    public record CompleteStepRequest(net.tyt.process.model.dto.ProcessStep step) {
+    public record CompleteStepRequest(net.tyt.process.model.domain.ProcessStep step) {
     }
 }

@@ -20,6 +20,7 @@
   <description>Родительский POM многомодульного проекта sample-process (TASK-001)</description>
 
   <modules>
+    <module>process-common</module>
     <module>process-gateway</module>
     <module>process-ui</module>
     <module>process-model</module>

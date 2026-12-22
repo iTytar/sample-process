@@ -4,7 +4,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 
-import net.tyt.process.model.domain.ProcessStep;
+import net.tyt.process.model.domain.ProcessStepTracker;
+import net.tyt.process.model.jpa.ProcessStepEntity;
 import net.tyt.process.model.repository.ProcessStepRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,21 +55,21 @@ public class ProcessStepService {
         }
         String name = (stepName == null || stepName.isBlank())
                 ? null : truncateStepName(stepName);
-        Optional<ProcessStep> existing =
+        Optional<ProcessStepEntity> existing =
                 repository.findByProcessInstanceIdAndStepId(processInstanceId, stepId);
         if (existing.isPresent()) {
             repository.incrementActiveCount(processInstanceId, stepId, name, now);
-            log.debug("ProcessStep: инкремент: pi={}, stepId={}, stepName={}",
+            log.debug("ProcessStepEntity: инкремент: pi={}, stepId={}, stepName={}",
                     processInstanceId, stepId, name);
             return;
         }
         try {
-            repository.save(new ProcessStep(processInstanceId, stepId, name, now));
-            log.debug("ProcessStep: insert: pi={}, stepId={}, stepName={}",
+            repository.save(new ProcessStepEntity(processInstanceId, stepId, name, now));
+            log.debug("ProcessStepEntity: insert: pi={}, stepId={}, stepName={}",
                     processInstanceId, stepId, name);
         } catch (DataIntegrityViolationException e) {
             // unique-конфликт (параллельный insert той же строки) → инкремент (ADR-002)
-            log.debug("ProcessStep: unique-конфликт при insert → инкремент: "
+            log.debug("ProcessStepEntity: unique-конфликт при insert → инкремент: "
                     + "pi={}, stepId={}", processInstanceId, stepId);
             repository.incrementActiveCount(processInstanceId, stepId, name, now);
         }
@@ -87,20 +88,20 @@ public class ProcessStepService {
             log.debug("ProcessStepService.recordCompleted: blank pi/stepId → no-op");
             return;
         }
-        Optional<ProcessStep> existing =
+        Optional<ProcessStepEntity> existing =
                 repository.findByProcessInstanceIdAndStepId(processInstanceId, stepId);
         if (existing.isEmpty()) {
-            log.debug("ProcessStep: строки нет для COMPLETED → no-op: "
+            log.debug("ProcessStepEntity: строки нет для COMPLETED → no-op: "
                     + "pi={}, stepId={}", processInstanceId, stepId);
             return;
         }
         repository.decrementActiveCount(processInstanceId, stepId, clock.instant());
         // декремент атомен (bulk JPQL): читаем фактический счётчик после него
-        Optional<ProcessStep> after =
+        Optional<ProcessStepEntity> after =
                 repository.findByProcessInstanceIdAndStepId(processInstanceId, stepId);
         if (after.isPresent() && after.get().getActiveCount() <= 0) {
             repository.deleteByProcessInstanceIdAndStepId(processInstanceId, stepId);
-            log.debug("ProcessStep: activeCount → 0, строка удалена: "
+            log.debug("ProcessStepEntity: activeCount → 0, строка удалена: "
                     + "pi={}, stepId={}", processInstanceId, stepId);
         }
     }
@@ -115,7 +116,7 @@ public class ProcessStepService {
             return;
         }
         repository.deleteAllByProcessInstanceId(processInstanceId);
-        log.debug("ProcessStep: трекер инстанса очищен: pi={}", processInstanceId);
+        log.debug("ProcessStepEntity: трекер инстанса очищен: pi={}", processInstanceId);
     }
 
     /**
@@ -131,7 +132,7 @@ public class ProcessStepService {
             return;
         }
         repository.deleteByProcessInstanceIdAndStepId(processInstanceId, stepId);
-        log.warn("ProcessStep: самоисцеление — строка шага удалена по 404 движка: "
+        log.warn("ProcessStepEntity: самоисцеление — строка шага удалена по 404 движка: "
                 + "pi={}, stepId={}", processInstanceId, stepId);
     }
 
@@ -141,12 +142,13 @@ public class ProcessStepService {
      * {@code COMPLETED} (ADR-006 §3). Blank {@code pi} → пусто.
      */
     @Transactional(readOnly = true)
-    public Optional<ProcessStep> firstActiveStep(String processInstanceId) {
+    public Optional<ProcessStepTracker> firstActiveStep(String processInstanceId) {
         if (processInstanceId == null || processInstanceId.isBlank()) {
             return Optional.empty();
         }
         return repository.findFirstByProcessInstanceIdOrderByStartedAtAscIdAsc(
-                processInstanceId);
+                processInstanceId)
+                .map(ProcessStepEntity::toDomain);
     }
 
     /** Ограничение длины {@code stepName} (колонка length=255). */

@@ -3,10 +3,10 @@ package net.tyt.process.model.service;
 import java.util.Optional;
 import java.util.UUID;
 
-import net.tyt.process.model.client.EngineOutcome;
+import net.tyt.process.common.engine.EngineOutcome;
 import net.tyt.process.model.client.ProcessEngineClient;
-import net.tyt.process.model.domain.ProcessStep;
-import net.tyt.process.model.dto.Task;
+import net.tyt.process.model.domain.ProcessStepTracker;
+import net.tyt.process.model.domain.Task;
 import net.tyt.process.model.exception.EngineResponseException;
 import net.tyt.process.model.exception.EngineUnavailableException;
 import net.tyt.process.model.exception.TaskHasNoActiveStepException;
@@ -76,7 +76,7 @@ public class CompleteStepService {
      */
     public Task completeStep(UUID taskId) {
         // 1–2. задача + guard процесса (readOnly-чтение, вне явной транзакции)
-        net.tyt.process.model.domain.Task task = taskRepository.findById(taskId)
+        net.tyt.process.model.jpa.TaskEntity task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
         String pi = task.getProcessInstanceId();
         if (pi == null) {
@@ -84,25 +84,25 @@ public class CompleteStepService {
         }
 
         // 3. цель клика — первый активный шаг по startedAt ASC (ADR-005)
-        Optional<ProcessStep> step = processStepService.firstActiveStep(pi);
+        Optional<ProcessStepTracker> step = processStepService.firstActiveStep(pi);
         if (step.isEmpty()) {
             log.warn("Активный шаг не найден в трекере: taskId={}, pi={}", taskId, pi);
             throw new TaskHasNoActiveStepException(taskId);
         }
-        ProcessStep target = step.get();
+        ProcessStepTracker target = step.get();
 
         // 4. REST-вызов движку — вне БД-транзакции (design §6)
         EngineOutcome outcome =
-                processEngineClient.completeStep(pi, target.getStepId(), target.getStepName());
+                processEngineClient.completeStep(pi, target.stepId(), target.stepName());
 
         // 5. маппинг исходов + самоисцеление трекера по 404 (design §8)
         switch (outcome.kind()) {
             case OK -> {
                 log.info("Шаг процесса завершён по клику: taskId={}, pi={}, "
-                        + "stepId={}", taskId, pi, target.getStepId());
+                        + "stepId={}", taskId, pi, target.stepId());
                 // pi != null (guard выше) → acknoledged = false по ADR-006 §4
                 // (state.id == "initial" && processInstanceId == null)
-                return task.toDto(false);
+                return task.toDomain().withAcknoledged(false);
             }
             case INSTANCE_NOT_FOUND -> {
                 // инстанса нет — очищаем весь трекер инстанса (write-транзакция)
@@ -115,9 +115,9 @@ public class CompleteStepService {
             case STEP_NOT_FOUND -> {
                 // шага с id нет — удаляем только целевую строку (R10: безопасный
                 // вариант для нераспознанного 404, write-транзакция)
-                processStepService.removeStep(pi, target.getStepId());
+                processStepService.removeStep(pi, target.stepId());
                 log.warn("Самоисцеление: строка шага удалена (404 «нет шага с id»): "
-                        + "taskId={}, pi={}, stepId={}", taskId, pi, target.getStepId());
+                        + "taskId={}, pi={}, stepId={}", taskId, pi, target.stepId());
                 throw new TaskHasNoActiveStepException("Шаг уже завершён: " + pi);
             }
             case ENGINE_ERROR -> {

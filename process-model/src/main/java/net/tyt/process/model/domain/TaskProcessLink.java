@@ -1,4 +1,4 @@
-package net.tyt.process.model.dto;
+package net.tyt.process.model.domain;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

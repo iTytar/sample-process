@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import net.tyt.process.engine.event.TaskEvent;
-import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.common.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.camunda.bpm.engine.delegate.DelegateExecution;
 import org.camunda.bpm.engine.delegate.ExecutionListener;
@@ -60,7 +60,7 @@ class ProcessCompletionListenerTest {
         // событие уровня процесса: taskId/taskDefinitionKey = null (ADR-003)
         assertThat(payload.taskId()).isNull();
         assertThat(payload.taskDefinitionKey()).isNull();
-        assertThat(payload.eventType()).isEqualTo(TaskEvent.PROCESS_COMPLETED);
+        assertThat(payload.eventType()).isEqualTo(TaskEvent.PROCESS_COMPLETED.name());
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
         // TASK-010 (DEC-003): событие уровня процесса имя шага не несёт → taskName = null
         assertThat(payload.taskName()).isNull();

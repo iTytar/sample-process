@@ -3,7 +3,7 @@ package net.tyt.process.engine.listener;
 import java.time.Instant;
 
 import net.tyt.process.engine.event.TaskEvent;
-import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.common.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.camunda.bpm.engine.delegate.DelegateExecution;
 import org.camunda.bpm.engine.delegate.ExecutionListener;
@@ -54,7 +54,7 @@ public class ProcessCompletionListener implements ExecutionListener {
                 execution.getProcessInstanceId(),
                 null,
                 null,
-                TaskEvent.PROCESS_COMPLETED,
+                TaskEvent.PROCESS_COMPLETED.name(),
                 Instant.now(),
                 (String) execution.getVariable("taskId"));
         log.info("Шаг процесса [PROCESS_COMPLETED]: processInstanceId={}, businessKey={}",

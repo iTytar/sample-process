@@ -10,9 +10,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 import net.tyt.process.engine.EngineProperties;
-import net.tyt.process.engine.event.CloudEvent;
+import net.tyt.process.common.event.CloudEvent;
 import net.tyt.process.engine.event.TaskEvent;
-import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.common.event.TaskEventPayload;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,7 +52,7 @@ class KafkaTaskEventPublisherTest {
     @Test
     void publishSendsCloudEventsJsonToTopicWithProcessInstanceKey() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_KEY, TASK_KEY,
-                TaskEvent.STARTED, NOW, TASK_ID);
+                TaskEvent.STARTED.name(), NOW, TASK_ID);
 
         publisher.publish(TaskEvent.STARTED, payload);
 
@@ -74,13 +74,13 @@ class KafkaTaskEventPublisherTest {
         assertThat(parsed.time()).isEqualTo(NOW);
         assertThat(parsed.data().processInstanceId()).isEqualTo(PI_ID);
         assertThat(parsed.data().taskDefinitionKey()).isEqualTo(TASK_KEY);
-        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.STARTED);
+        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.STARTED.name());
     }
 
     @Test
     void publishCompletedSendsCorrectType() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, null, TASK_KEY,
-                TaskEvent.COMPLETED, NOW, TASK_ID);
+                TaskEvent.COMPLETED.name(), NOW, TASK_ID);
 
         publisher.publish(TaskEvent.COMPLETED, payload);
 
@@ -89,14 +89,14 @@ class KafkaTaskEventPublisherTest {
                 org.mockito.ArgumentMatchers.any(String.class), json.capture());
         CloudEvent parsed = objectMapper.readValue(json.getValue(), CloudEvent.class);
         assertThat(parsed.type()).isEqualTo("net.tyt.process.task.completed");
-        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.COMPLETED);
+        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.COMPLETED.name());
         assertThat(parsed.data().taskId()).isNull(); // node-уровень: taskId = null (DEC-018)
     }
 
     @Test
     void publishTaskCreatedSendsTaskCreatedTypeWithNonNullTaskId() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
-                TaskEvent.TASK_CREATED, NOW, TASK_ID);
+                TaskEvent.TASK_CREATED.name(), NOW, TASK_ID);
 
         publisher.publish(TaskEvent.TASK_CREATED, payload);
 
@@ -105,14 +105,14 @@ class KafkaTaskEventPublisherTest {
                 org.mockito.ArgumentMatchers.any(String.class), json.capture());
         CloudEvent parsed = objectMapper.readValue(json.getValue(), CloudEvent.class);
         assertThat(parsed.type()).isEqualTo("net.tyt.process.task.task-created");
-        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.TASK_CREATED);
+        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.TASK_CREATED.name());
         assertThat(parsed.data().taskId()).isEqualTo(TASK_ID); // task-уровень: не-null
     }
 
     @Test
     void publishTaskCompletedSendsTaskCompletedTypeWithNonNullTaskId() throws Exception {
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_ID, TASK_KEY,
-                TaskEvent.TASK_COMPLETED, NOW, TASK_ID);
+                TaskEvent.TASK_COMPLETED.name(), NOW, TASK_ID);
 
         publisher.publish(TaskEvent.TASK_COMPLETED, payload);
 
@@ -121,7 +121,7 @@ class KafkaTaskEventPublisherTest {
                 org.mockito.ArgumentMatchers.any(String.class), json.capture());
         CloudEvent parsed = objectMapper.readValue(json.getValue(), CloudEvent.class);
         assertThat(parsed.type()).isEqualTo("net.tyt.process.task.task-completed");
-        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.TASK_COMPLETED);
+        assertThat(parsed.data().eventType()).isEqualTo(TaskEvent.TASK_COMPLETED.name());
         assertThat(parsed.data().taskId()).isEqualTo(TASK_ID); // task-уровень: не-null
     }
 
@@ -135,7 +135,7 @@ class KafkaTaskEventPublisherTest {
                 kafkaTemplate, evil, props);
 
         TaskEventPayload payload = new TaskEventPayload(PI_ID, TASK_KEY, TASK_KEY,
-                TaskEvent.STARTED, NOW, TASK_ID);
+                TaskEvent.STARTED.name(), NOW, TASK_ID);
 
         assertThatThrownBy(() -> broken.publish(TaskEvent.STARTED, payload))
                 .isInstanceOf(IllegalStateException.class)

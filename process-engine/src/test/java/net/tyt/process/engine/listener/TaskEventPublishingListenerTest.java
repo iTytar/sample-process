@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import net.tyt.process.engine.event.TaskEvent;
-import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.common.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.camunda.bpm.engine.delegate.DelegateExecution;
 import org.camunda.bpm.engine.delegate.ExecutionListener;
@@ -77,7 +77,7 @@ class TaskEventPublishingListenerTest {
         assertThat(payload.taskDefinitionKey()).isEqualTo(TASK_KEY);
         // node-уровень: taskId = null всегда (не через TaskService) — DEC-018
         assertThat(payload.taskId()).isNull();
-        assertThat(payload.eventType()).isEqualTo(TaskEvent.STARTED);
+        assertThat(payload.eventType()).isEqualTo(TaskEvent.STARTED.name());
         assertThat(payload.timestamp()).isNotNull();
         // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);
@@ -100,7 +100,7 @@ class TaskEventPublishingListenerTest {
         assertThat(payload.taskId()).isNull();
         assertThat(payload.processInstanceId()).isEqualTo(PI_ID);
         assertThat(payload.taskDefinitionKey()).isEqualTo(TASK_KEY);
-        assertThat(payload.eventType()).isEqualTo(TaskEvent.COMPLETED);
+        assertThat(payload.eventType()).isEqualTo(TaskEvent.COMPLETED.name());
         assertThat(payload.timestamp()).isNotNull();
         // TASK-008/ADR-002: businessKey = id задачи (из переменной taskId)
         assertThat(payload.businessKey()).isEqualTo(BUSINESS_KEY);

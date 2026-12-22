@@ -1,111 +1,32 @@
 package net.tyt.process.model.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
-
-import java.time.Instant;
-import java.util.UUID;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 /**
- * Строка трекера активного (ожидающего) шага процесса (TASK-013, ADR-002
- * рев. 2, DEC-005 п.1) — таблица {@code process_step}.
+ * Состояние задачи как шаг процесса (TASK-013, ADR-006): единый тип
+ * {@code {id, name}} на всех этапах жизненного цикла задачи — в унисон с
+ * DTO {@code ProcessStep{id, name}} движка из TASK-012 (DEC-005 п.1).
  *
- * <p>Одна строка на {@code (processInstanceId, stepId)} (activity id =
- * {@code taskDefinitionKey}) со счётчиком {@code activeCount} (≥ 1 —
- * multi-instance/цикл, ADR-002). Заполняется событием
- * {@code STARTED} (добавляет/инкремент), снимается {@code COMPLETED}
- * (декремент, 0 → удаление), снимает всё {@code PROCESS_COMPLETED}.
+ * <p>Используется в {@link TaskState#state()} (вход {@code PUT /state} и
+ * выход GET-эндпоинтов) и как тело запроса к движку
+ * ({@code client/ProcessEngineClient}, ADR-001).
  *
- * <p>Трекер — внутреннее свойство инстанса процесса (не задачи): целевой
- * шаг для клика (ADR-005) и «остаточный» шаг после {@code COMPLETED}
- * (ADR-006). {@code id} — UUID, генерируется приложением (конвенция
- * {@link Task}/{@link TaskState}).
+ * <p>На входе {@code PUT /state}: {@code id} опционален
+ * ({@code null} → запись legacy-формы, не кликабельна), {@code name}
+ * обязателен 1..100. В выходных DTO {@code id} может быть {@code null}
+ * (legacy-записи/ручная смена без id); {@code name} — всегда непусто.
+ *
+ * @param id   id состояния: activity id ({@code taskDefinitionKey}) для
+ *             процессных шагов; системные id
+ *             ({@code initial}/{@code undefined}/{@code completed}/
+ *             {@code unknown}, ADR-006 §1) для не-шаговых; nullable
+ * @param name имя состояния (текст отображения) — обязательно, 1..100
  */
-@Entity
-@Table(name = "process_step",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uq_process_step_pi_step",
-                columnNames = {"process_instance_id", "step_id"}),
-        indexes = @Index(name = "ix_process_step_pi",
-                columnList = "process_instance_id"))
-public class ProcessStep {
-
-    @Id
-    private UUID id;
-
-    @Column(name = "process_instance_id", nullable = false, length = 64)
-    private String processInstanceId;
-
-    @Column(name = "step_id", nullable = false, length = 255)
-    private String stepId;
-
-    /** Последнее {@code taskName} из {@code STARTED}; {@code null} у узла без label. */
-    @Column(name = "step_name", length = 255)
-    private String stepName;
-
-    /** Сколько экземпляров этого {@code stepId} одновременно активно (≥ 1). */
-    @Column(name = "active_count", nullable = false)
-    private int activeCount;
-
-    /** Время <b>первого</b> {@code STARTED} — «первый по порядку старта» (ADR-005). */
-    @Column(name = "started_at", nullable = false)
-    private Instant startedAt;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    /** Для JPA. */
-    protected ProcessStep() {
-    }
-
-    /**
-     * Создаёт строку трекера с системным id и первым активным экземпляром.
-     *
-     * @param processInstanceId идентификатор инстанса процесса (обязательно)
-     * @param stepId            activity id ({@code taskDefinitionKey}, обязательно)
-     * @param stepName          имя узла (nullable — без label)
-     * @param startedAt         время первого {@code STARTED} (из {@code Clock})
-     */
-    public ProcessStep(String processInstanceId, String stepId, String stepName,
-                       Instant startedAt) {
-        this.id = UUID.randomUUID();
-        this.processInstanceId = processInstanceId;
-        this.stepId = stepId;
-        this.stepName = stepName;
-        this.activeCount = 1;
-        this.startedAt = startedAt;
-        this.updatedAt = startedAt;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public String getProcessInstanceId() {
-        return processInstanceId;
-    }
-
-    public String getStepId() {
-        return stepId;
-    }
-
-    public String getStepName() {
-        return stepName;
-    }
-
-    public int getActiveCount() {
-        return activeCount;
-    }
-
-    public Instant getStartedAt() {
-        return startedAt;
-    }
-
-    public Instant getUpdatedAt() {
-        return updatedAt;
-    }
+public record ProcessStep(
+        @Size(max = 255, message = "длина не должна превышать 255 символов")
+        String id,
+        @NotBlank(message = "не может быть пустым")
+        @Size(max = 100, message = "длина не должна превышать 100 символов")
+        String name) {
 }

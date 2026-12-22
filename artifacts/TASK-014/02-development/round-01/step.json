@@ -1,0 +1,160 @@
+{
+  "task": "TASK-014",
+  "step": "02-development",
+  "round": 1,
+  "role": "developer",
+  "date": "2026-12-22",
+  "status": "DONE",
+  "verdict": "READY_FOR_REVIEW",
+  "tasks_closed": ["T-01", "T-02", "T-03", "T-04", "T-05", "T-06"],
+  "tasks_remaining": [],
+  "inputs": [
+    "artifacts/TASK-014/00-intake/requirements.md (FR-01..07, NFR-01..05, AC-01..05)",
+    "artifacts/TASK-014/00-intake/decisions.md (DEC-001..005; Q-ARCH-01 = A, DEC-005)",
+    "artifacts/TASK-014/01-architecture/design.md (рев. 1, §3..§15)",
+    "artifacts/TASK-014/01-architecture/adr/ADR-001..004",
+    "artifacts/TASK-014/01-architecture/tasks.md (T-01..T-06)",
+    "artifacts/TASK-014/01-architecture/approval.md"
+  ],
+  "outputs": [
+    "plan.md",
+    "changes.md",
+    "self-check.md",
+    "questions-to-manager.md",
+    "step.json"
+  ],
+  "changed_files": {
+    "root": [
+      "pom.xml (modules: process-common первым)"
+    ],
+    "process-common (новый модуль, 10 файлов)": [
+      "pom.xml",
+      "src/main/java/net/tyt/process/common/api/ApiError.java",
+      "src/main/java/net/tyt/process/common/event/TaskEventPayload.java",
+      "src/main/java/net/tyt/process/common/event/CloudEvent.java",
+      "src/main/java/net/tyt/process/common/engine/EngineOutcome.java",
+      "src/test/java/net/tyt/process/common/event/CloudEventTest.java",
+      "src/test/java/net/tyt/process/common/event/TaskEventPayloadTest.java",
+      "src/test/java/net/tyt/process/common/api/ApiErrorTest.java"
+    ],
+    "process-model/src/main (новые)": [
+      "domain/ProcessStepTracker.java",
+      "jpa/TaskEntity.java (git mv из domain/Task.java)",
+      "jpa/TaskStateEntity.java (git mv из domain/TaskState.java)",
+      "jpa/ProcessStepEntity.java (git mv из domain/ProcessStep.java)"
+    ],
+    "process-model/src/main (перенесённые dto→domain)": [
+      "domain/Task.java",
+      "domain/TaskState.java",
+      "domain/ProcessStep.java",
+      "domain/TaskPage.java",
+      "domain/TaskEntry.java",
+      "domain/TaskProcessLink.java"
+    ],
+    "process-model/src/main (изменённые)": [
+      "repository/TaskRepository.java",
+      "repository/TaskStateRepository.java",
+      "repository/ProcessStepRepository.java",
+      "service/TaskService.java",
+      "service/TaskEventService.java",
+      "service/ProcessStepService.java",
+      "service/CompleteStepService.java",
+      "kafka/TaskEventConsumer.java",
+      "controller/TaskController.java",
+      "client/ProcessEngineClient.java",
+      "exception/GlobalExceptionHandler.java",
+      "pom.xml (+process-common)"
+    ],
+    "process-model/src/main (удалённые)": [
+      "dto/ApiError.java",
+      "dto/Task.java",
+      "dto/TaskState.java",
+      "dto/TaskEntry.java",
+      "dto/TaskPage.java",
+      "dto/TaskProcessLink.java",
+      "dto/ProcessStep.java",
+      "event/CloudEvent.java",
+      "event/TaskEventPayload.java",
+      "client/EngineOutcome.java"
+    ],
+    "process-model/src/test (новые)": [
+      "jpa/TaskEntityTest.java (7 тестов)",
+      "jpa/TaskStateEntityTest.java (9 тестов)",
+      "jpa/ProcessStepEntityTest.java (5 тестов)"
+    ],
+    "process-model/src/test (изменённые, unit)": [
+      "service/TaskServiceTest.java",
+      "service/TaskEventServiceTest.java",
+      "service/ProcessStepServiceTest.java",
+      "service/CompleteStepServiceTest.java",
+      "kafka/TaskEventConsumerTest.java",
+      "client/ProcessEngineClientTest.java",
+      "controller/TaskControllerTest.java",
+      "exception/GlobalExceptionHandlerTest.java"
+    ],
+    "process-model/src/test (изменённые, IT — только импорты, DEC-005)": [
+      "TaskCompleteStepApiIT.java",
+      "TaskEventConsumerIT.java",
+      "ProcessStepStateIT.java"
+    ],
+    "process-model/src/test (удалённые)": [
+      "domain/TaskDtoTest.java",
+      "domain/TaskStateDtoTest.java",
+      "event/TaskEventPayloadTest.java"
+    ],
+    "process-engine/src/main (изменённые)": [
+      "kafka/KafkaTaskEventPublisher.java",
+      "listener/TaskEventPublishingListener.java",
+      "listener/TaskEventPublishingTaskListener.java",
+      "listener/ProcessCompletionListener.java",
+      "service/TaskEventPublisher.java",
+      "exception/GlobalExceptionHandler.java",
+      "pom.xml (+process-common)"
+    ],
+    "process-engine/src/main (удалённые)": [
+      "dto/ApiError.java",
+      "event/CloudEvent.java",
+      "event/TaskEventPayload.java"
+    ],
+    "process-engine/src/test (изменённые)": [
+      "event/CloudEventTest.java",
+      "event/TaskEventPayloadTest.java",
+      "kafka/KafkaTaskEventPublisherTest.java",
+      "listener/ProcessCompletionListenerTest.java",
+      "listener/TaskEventPublishingListenerTest.java",
+      "listener/TaskEventPublishingTaskListenerTest.java"
+    ],
+    "не затронуто": [
+      "process-ui/** (0 изменений)",
+      "process-gateway/** (0 изменений)",
+      "engine.event.TaskEvent (enum без изменений)",
+      "model.domain.Urgency (без изменений)"
+    ]
+  },
+  "commands": {
+    "./mvnw -B -pl process-common -am test": "BUILD SUCCESS — Tests run: 8, Failures: 0, Errors: 0",
+    "./mvnw -B -pl process-model -am test": "BUILD SUCCESS — Tests run: 146, Failures: 0, Errors: 0",
+    "./mvnw -B -pl process-engine -am test": "BUILD SUCCESS — Tests run: 153, Failures: 0, Errors: 0",
+    "./mvnw -B verify (финальный, весь reactor, unit + IT)": "BUILD SUCCESS, 03:09 min — 308 unit + 159 IT, 0 failures, 0 errors, 0 skipped"
+  },
+  "checks": {
+    "grep model.dto process-model/src": "0 ссылок (AC-03)",
+    "@Entity вне model.jpa": "нет (AC-01): только jpa/{TaskEntity,TaskStateEntity,ProcessStepEntity}.java",
+    "дубли ApiError/CloudEvent/TaskEventPayload/EngineOutcome в model/engine": "0 (AC-04)",
+    "ссылки net.tyt.process.model.event": "0",
+    "engine.event": "только TaskEvent.java (AC-04)",
+    "new TaskEventPayload( в engine main": "3 (по 1 в каждом слушателе)",
+    "3 model-IT (DEC-005)": "только импорты model.event.*→common.event.* (git diff: по 2 строки), JSON-ассерты без изменений",
+    "process-ui/process-gateway": "0 изменений (NFR-05)",
+    "jackson-annotations в process-common": "2.21 из BOM root — ожидаемо (ADR-002 п.5)"
+  },
+  "artifacts": [
+    "plan.md",
+    "changes.md",
+    "self-check.md",
+    "questions-to-manager.md"
+  ],
+  "open_questions": [],
+  "notes": "T-01..T-06 исполнены по design.md рев. 1, ADR-001..004 и tasks.md: модуль process-common с 4 общими контрактами (T-01), JPA-слой в model.jpa с *Entity (T-02), dto→domain + ProcessStepTracker + Task.withAcknoledged (T-03), toDomain()/fromDomain() на границе с 21 round-trip unit-тестом (T-04, AC-02), переключение model на common + удаление дублей + DEC-005 (только импорты 3 IT) (T-05), переключение engine на common: event.name(), CloudEvent.of(source,type,payload), удаление дублей (T-06). Внешние REST/Kafka API, JSON-форматы и схема БД без изменений (NFR-01/02). Финальный ./mvnw -B verify зелёный (весь reactor, unit + IT). Коммит раунда и manifest.json/history.md — зона менеджера (по указанию не выполнялись); TODO.md не трогался. Запущено/остановлено: только форграунд-сборки Maven; Embedded Kafka/Spring-контексты остановлены самими тестами; внешних процессов/контейнеров не запускалось.",
+  "next_step": "architecture_review"
+}

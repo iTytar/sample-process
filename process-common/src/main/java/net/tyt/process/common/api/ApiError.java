@@ -1,17 +1,18 @@
-package net.tyt.process.engine.dto;
+package net.tyt.process.common.api;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.Instant;
 import java.util.List;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 /**
- * Единый формат ошибок API (design.md §7, как TASK-002 §7.3, NFR-06).
+ * Единый формат ошибок API (общий контракт process-model и process-engine,
+ * TASK-014, ADR-002).
  *
- * <p>{@code fields} присутствует только для 400 (ошибки валидации);
+ * <p>{@code fields} присутствует только для 400 (ошибки Bean Validation);
  * в остальных ответах поле отсутствует (NON_NULL).
  *
- * @param timestamp момент ошибки, ISO-8601 UTC
+ * @param timestamp момент ошибки, ISO-8601 UTC (ADR-003)
  * @param status    HTTP-код
  * @param error     стандартное reason-имя статуса (например, "Not Found")
  * @param message   человекочитаемое сообщение на русском; для 500 — фиксированное

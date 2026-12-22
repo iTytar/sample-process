@@ -3,7 +3,7 @@ package net.tyt.process.engine.listener;
 import java.time.Instant;
 
 import net.tyt.process.engine.event.TaskEvent;
-import net.tyt.process.engine.event.TaskEventPayload;
+import net.tyt.process.common.event.TaskEventPayload;
 import net.tyt.process.engine.service.TaskEventPublisher;
 import org.camunda.bpm.engine.delegate.DelegateTask;
 import org.camunda.bpm.engine.delegate.TaskListener;
@@ -65,7 +65,7 @@ public class TaskEventPublishingTaskListener implements TaskListener {
                 delegateTask.getProcessInstanceId(),
                 delegateTask.getId(),
                 delegateTask.getTaskDefinitionKey(),
-                event,
+                event.name(),
                 Instant.now(),
                 (String) delegateTask.getVariable("taskId"));
         // Тask-уровневое событие жизненного цикла ресурса Camunda Task (user/external).

@@ -1,7 +1,7 @@
-package net.tyt.process.model.client;
+package net.tyt.process.common.engine;
 
 /**
- * Исход REST-вызова «завершить шаг» движку (TASK-013, ADR-001):
+ * Исход REST-вызова «завершить шаг» движка (TASK-013, ADR-001):
  *
  * <ul>
  *   <li>{@code OK} — движок принял команду (HTTP 204);</li>

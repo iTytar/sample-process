@@ -1,13 +1,13 @@
 package net.tyt.process.model.repository;
 
-import net.tyt.process.model.domain.Task;
+import net.tyt.process.model.jpa.TaskEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 import java.util.UUID;
 
 /** Репозиторий задач (design.md §5.4). */
-public interface TaskRepository extends JpaRepository<Task, UUID> {
+public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
 
     /**
      * Резервная ветка корреляции события с задачей по инстансу процесса
@@ -19,5 +19,5 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
      * @return задача с данным {@code processInstanceId} (single — ровно один
      *         инстанс на задачу, защита AC-08), либо {@link Optional#empty()}
      */
-    Optional<Task> findByProcessInstanceId(String processInstanceId);
+    Optional<TaskEntity> findByProcessInstanceId(String processInstanceId);
 }

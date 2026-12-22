@@ -11,10 +11,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 import net.tyt.process.model.domain.Urgency;
-import net.tyt.process.model.dto.ProcessStep;
-import net.tyt.process.model.dto.Task;
-import net.tyt.process.model.dto.TaskProcessLink;
-import net.tyt.process.model.dto.TaskState;
+import net.tyt.process.model.domain.ProcessStep;
+import net.tyt.process.model.domain.Task;
+import net.tyt.process.model.domain.TaskProcessLink;
+import net.tyt.process.model.domain.TaskState;
 import net.tyt.process.model.exception.EngineResponseException;
 import net.tyt.process.model.exception.EngineUnavailableException;
 import net.tyt.process.model.exception.TaskAlreadyInProcessException;

@@ -6,10 +6,10 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 
-import net.tyt.process.model.dto.Task;
-import net.tyt.process.model.dto.TaskPage;
-import net.tyt.process.model.dto.TaskProcessLink;
-import net.tyt.process.model.dto.TaskState;
+import net.tyt.process.model.domain.Task;
+import net.tyt.process.model.domain.TaskPage;
+import net.tyt.process.model.domain.TaskProcessLink;
+import net.tyt.process.model.domain.TaskState;
 import net.tyt.process.model.exception.InvalidPaginationException;
 import net.tyt.process.model.service.CompleteStepService;
 import net.tyt.process.model.service.TaskService;

@@ -3,7 +3,7 @@ package net.tyt.process.model.exception;
 import java.time.Instant;
 import java.util.List;
 
-import net.tyt.process.model.dto.ApiError;
+import net.tyt.process.common.api.ApiError;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
