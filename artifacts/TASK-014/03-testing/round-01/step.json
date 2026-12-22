@@ -1,0 +1,34 @@
+{
+  "task": "TASK-014",
+  "step": "testing",
+  "round": 1,
+  "role": "tester",
+  "status": "DONE",
+  "verdict": "PASS",
+  "artifacts": ["test-plan.md", "test-report.md", "defects.md", "questions-to-manager.md", "step.json"],
+  "results": {
+    "full_verify": "./mvnw -B verify — BUILD SUCCESS (02:03 min, 2026-12-22T11:23:03+03:00, exit 0): process-parent SUCCESS; process-common 8 unit / 0 IT SUCCESS; process-ui npm ci + vite build SUCCESS; process-gateway 1 unit + 2 IT SUCCESS; process-model 144 unit + 91 IT SUCCESS; process-engine 153 unit + 66 IT SUCCESS; итого 306 unit + 159 IT, 0 failures/errors/skipped",
+    "it_changes": "Новые IT не добавлены, существующие IT не изменялись: AC-01/03/04 структурные (покрыты проверками исходников), AC-02 — 21 unit round-trip (jpa/TaskEntityTest 7, jpa/TaskStateEntityTest 9, jpa/ProcessStepEntityTest 5), AC-05 — 91 model-IT + 66 engine-IT (16 классов) без изменения JSON-ассертов; в 3 model-IT по DEC-005 изменены только импорты (git diff: по 2 строки на файл)",
+    "structural_checks": {
+      "AC-01": "grep @Entity process-model/src/main — ровно 3 файла jpa/{TaskEntity,TaskStateEntity,ProcessStepEntity}; в model.domain @Entity нет (8 domain-классов); JPA-маппинг сохранён (task/task_state/process_step, @Enumerated(STRING) Urgency); PersistenceIT 1/1",
+      "AC-03": "find model -type d dto — пусто; 0 ссылок на model.dto во всех src",
+      "AC-04": "process-common — первый модуль root pom; ровно 4 контракта (api.ApiError, event.CloudEvent+of, event.TaskEventPayload(String eventType), engine.EngineOutcome); 0 дублей в model/engine (find); engine.event — только TaskEvent.java; dependency:tree common: compile — только jackson-annotations:2.21 (NFR-04)"
+    },
+    "dec005_check": "git diff fcbdc3e..HEAD по TaskCompleteStepApiIT/TaskEventConsumerIT/ProcessStepStateIT — только импорты (model.event.* → common.event.*), JSON-ассерты/логика не тронуты; остальные 4 model-IT и все 16 engine-IT — 0 изменений; process-ui/** и process-gateway/** — 0 изменений"
+  },
+  "ac_coverage": {
+    "AC-01": "PASS — структурные проверки + PersistenceIT 1/1",
+    "AC-02": "PASS — сигнатуры toDomain/fromDomain по design §7 (code-review) + 21 round-trip unit-тест зелёные в verify",
+    "AC-03": "PASS — пакет model.dto отсутствует, 8 классов в model.domain, 0 ссылок",
+    "AC-04": "PASS — модуль + ровно 4 контракта + 0 дублей + engine.event только TaskEvent + зависимости common минимальные",
+    "AC-05": "PASS — verify BUILD SUCCESS (465 тестов, 0 fail/err); REST/Kafka JSON-контракты подтверждены существующими IT без изменения ассертов (DEC-005 соблюдён)"
+  },
+  "defects": [],
+  "observations": [
+    "OBS-01 (информация): self-check разработчика указывает 146 unit process-model, фактический прогон — 144 (0 failures; на AC не влияет); рекомендуется скорректировать цифру в self-check"
+  ],
+  "open_questions": [],
+  "cleanup": "Запущено: ./mvnw -B verify (background, завершён, exit 0) и ./mvnw -B -pl process-common dependency:tree (foreground, завершён). Docker/MCP/фоновые сервисы не запускались; embedded Kafka/Tomcat/H2 остановлены сборкой. Временные логи /tmp/opencode/task014-verify.log и /tmp/opencode/task014-common-deptree.log — выдержки в test-report.md, файлы удалены (rm, подтверждено)",
+  "git_zones": "Изменено только artifacts/TASK-014/03-testing/round-01/**. src/main/**, pom.xml*, *IT.java, 02-development/**, 01-architecture/** — не тронуты. Git-коммиты не выполнялись (зона менеджера)",
+  "next_step": "delivery round-01 (вердикт PASS, вопросов и дефектов нет)"
+}
