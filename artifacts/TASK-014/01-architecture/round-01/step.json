@@ -1,0 +1,53 @@
+{
+  "task_id": "TASK-014",
+  "step": "01-architecture",
+  "step_name": "ARCHITECTURE_REVIEW",
+  "round": 1,
+  "role": "architect",
+  "date": "2026-12-22",
+  "status": "DONE",
+  "verdict": "APPROVED",
+  "reviewed": {
+    "design_revision": 1,
+    "development_round": 1,
+    "commit": "1fd7ab0 (TASK-014: 02-development round-01; база d8c5096)",
+    "inputs": [
+      "artifacts/TASK-014/02-development/round-01/{plan.md,changes.md,self-check.md,step.json}",
+      "artifacts/TASK-014/01-architecture/design.md (рев. 1), adr/ADR-001..004, tasks.md",
+      "artifacts/TASK-014/00-intake/decisions.md (DEC-001..005)",
+      "фактический код: process-common/**, process-model/** (jpa, domain, repository, service, client, kafka, exception), process-engine/** (dto, event, listener, kafka, service, exception), root pom.xml, poms process-model/process-engine"
+    ]
+  },
+  "checked": [
+    "структура пакетов/модулей по §3 (common = ровно 4 контракта; model.domain = 8 классов; jpa = 3 *Entity; dto/event/client.EngineOutcome удалены; engine.event = только TaskEvent)",
+    "конверсии toDomain/fromDomain по §7 и ADR-003 (acknoledged — derived, withAcknoledged в 5 местах; sourceEventId — persistence-only; firstActiveStep → Optional<ProcessStepTracker>)",
+    "границы сервисов на domain-типах (FR-06, §7.2) — таблица сверена построчно",
+    "NFR-01: 3 model-IT — только по 2 строки импортов (DEC-005, git diff); Kafka/REST JSON без изменений (eventType=event.name(), порядок полей record сохранён, ApiError построчно идентичен)",
+    "NFR-02: @Table/@Column без изменений, Urgency @Enumerated(STRING) в domain, JPQL FQN — 2 репозитория по списку T-02",
+    "self-check.md: все grep-критерии воспроизведены и подтверждены; результат verify принят по отчёту разработчика (повторный прогон — на Testing round)",
+    "зоны записи: process-ui/**, process-gateway/** — 0 изменений; *IT.java — ровно 3 файла, только импорты",
+    "дополнительно: engine CloudEventTest (7 тестов под common-фабрику, ассерты NFR-01 сохранены) и diff ApiError (R087) — только package + 1 строка javadoc, JSON-контракт без изменений"
+  ],
+  "outputs": [
+    "01-architecture/round-01/review.md (попунктовая сверка, расхождения, вердикт)",
+    "01-architecture/round-01/step.json",
+    "01-architecture/round-01/questions-to-manager.md (Q-ARCH-02)"
+  ],
+  "discrepancies": {
+    "blocker": 0,
+    "major": 0,
+    "minor": 1,
+    "nit": 0,
+    "items": [
+      "D-01 (minor): неоднозначность design §7 («все хранимые поля зеркально») / §7.1 п.3 («Task — 7 полей») при ADR-003 («как текущий fromDto»): TaskEntity.fromDomain не переносит processKey/processInstanceId из домена (5 полей, как старый fromDto) — поведение не изменилось (NFR-01), семантика зафиксирована javadoc и тестом. Код не менять; уточнить формулировку design в рев. 2 — Q-ARCH-02"
+    ]
+  },
+  "open_questions": 1,
+  "open_question_ids": ["Q-ARCH-02 (уточнение формулировки design §7/§7.1 по TaskEntity.fromDomain; не блокирующий)"],
+  "risks": [
+    "AC-05 (verify зелёный) подтверждено отчётом разработчика; финальный прогон — на Testing round",
+    "Q-ARCH-02 требует рев. 2 design.md (формулровка, код не трогать) — оформить при ближайшей ревизии или в TESTING-артефактах"
+  ],
+  "next_step": "testing (03-testing/round-01: mvn -B verify, AC-01..05, JSON-ассерты IT не менять)",
+  "notes": "Root step.json архитектора (01-architecture/step.json, round 1) не перезаписан — артефакты ревью в round-01/. Git-коммит, manifest.json/history.md — зона менеджера (по указанию не выполнялись)."
+}

@@ -1,4 +1,4 @@
-# TASK-014 — Дизайн (01-architecture, round 1, рев. 1)
+# TASK-014 — Дизайн (01-architecture, round 1, рев. 2)
 
 Рефакторинг внутреннего Java-кода **без изменения внешнего поведения**: JPA-слой в
 пакет `jpa` с сущностями `*Entity` и конверсией `toDomain()/fromDomain()`,
@@ -224,7 +224,8 @@ net.tyt.process.engine
 ```java
 // net.tyt.process.model.jpa.TaskEntity
 public Task toDomain();                          // acknoledged = null (сведённое поле, §7.1)
-public static TaskEntity fromDomain(Task domain); // null → null; все хранимые поля зеркально
+public static TaskEntity fromDomain(Task domain); // null → null; все поля доменной модели зеркально
+                                                  // (process-поля — persistence-only, не переносятся; ADR-003)
 
 // net.tyt.process.model.jpa.TaskStateEntity
 public TaskState toDomain();                     // taskId = task.getId() (без lazy-инициализации);
@@ -403,3 +404,4 @@ Spring/Kafka — те же.
 | Рев. | Дата | Основание | Изменения |
 |---|---|---|---|
 | 1 | 2026-12-22 | ARCHITECTURE round 1 (DEC-001..003) | Первичная версия |
+| 2 | 2026-12-22 | DEC-006 (Q-ARCH-02, ARCHITECTURE_REVIEW round 01, D-01) | §7: формулировка `TaskEntity.fromDomain` — «все поля доменной модели зеркально (process-поля — persistence-only, не переносятся; ADR-003)»; текстовая правка, код и поведение не меняются |
