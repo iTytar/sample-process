@@ -24,3 +24,7 @@ REST/Kafka API (пути, статусы, форматы JSON) остаются 
 ## DEC-006 — Q-ARCH-02: уточнение формулировки design §7 (TaskEntity.fromDomain)
 
 Расхождение D-01 (minor) из `01-architecture/round-01/review.md`: формулировка design §7 «все хранимые поля зеркально» противоречит ADR-003/§7.1 («как текущий fromDto»). Утверждаемая интерпретация: `TaskEntity.fromDomain(Task)` переносит **все хранимые пользовательские поля доменной модели** — 5 полей: `id, name, urgency, assignee, createdAt`; `processKey`/`processInstanceId` (есть в `domain.Task`, но системные поля процесса) **не переносятся** в `fromDomain` (пишутся только синхронной обратной связью `associateProcess` через `setProcessKey/setProcessInstanceId`); `acknoledged` — derived, в сущность не пишется. Поведение идентично прежней `fromDto`, NFR-01 соблюдён. **Код не меняется**; формулировка в `design.md` уточнена в рев. 2 (текстовая правка §7 + история ревизий, основание — DEC-006). Источник: ответ менеджера на Q-ARCH-02 (2026-12-22), review.md round-01 (APPROVED).
+
+## DEC-007 — Задача принята пользователем (ACCEPTED_BY_USER)
+
+Пользователь принял TASK-014 в DELIVERY round 1 без замечаний (2026-12-22). Основание — `04-delivery/round-01/delivery-report.md`: AC 5/5 подтверждены (testing PASS, `./mvnw -B verify` — BUILD SUCCESS, 306 unit + 159 IT, 0 failures), review APPROVED, дефектов нет. Переход: ACCEPTANCE.
